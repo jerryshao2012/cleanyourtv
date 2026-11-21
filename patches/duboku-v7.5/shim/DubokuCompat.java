@@ -155,7 +155,7 @@ public final class DubokuCompat {
 
     public static boolean isProxyHost(String hostname) {
         if (hostname == null) return false;
-        if (hostname.contains("iyf.tv")) return true;
+        if (hostname.contains("iyf.tv") || hostname.contains("tmdb.org")) return true;
         synchronized (sLock) {
             String val = sCacheProps.getProperty("proxy." + hostname);
             if (val != null) {
@@ -344,11 +344,13 @@ public final class DubokuCompat {
             if (idx > 0) {
                 rawUrl = url.substring(idx + 5);
             }
-            String[] proxies = new String[] {
-                "https://cleanyourtv-img-proxy.netlify.app/img?url=" + rawUrl,
-                "https://wsrv.nl/?url=" + rawUrl,
-                "https://images.weserv.nl/?url=" + rawUrl
-            };
+            String[] proxies = isChinaEnvironment()
+                ? new String[] { "https://cleanyourtv-img-proxy.netlify.app/img?url=" + rawUrl }
+                : new String[] {
+                    "https://cleanyourtv-img-proxy.netlify.app/img?url=" + rawUrl,
+                    "https://wsrv.nl/?url=" + rawUrl,
+                    "https://images.weserv.nl/?url=" + rawUrl
+                };
             for (String p : proxies) {
                 String target = applySchemeCompat(p);
                 if (target.equals(url)) {
