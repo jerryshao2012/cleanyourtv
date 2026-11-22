@@ -31,9 +31,9 @@ public final class DubokuCompat {
 
     // Default Seed IPs (Cloudflare & TMDB)
     private static final byte[][] DEFAULT_CF_IPS = new byte[][] {
-        new byte[] { (byte) 104, (byte) 26, (byte) 2, (byte) 208 },
-        new byte[] { (byte) 104, (byte) 26, (byte) 3, (byte) 208 },
-        new byte[] { (byte) 172, (byte) 67, (byte) 73, (byte) 62 }
+        new byte[] { (byte) 104, (byte) 16, (byte) 132, (byte) 229 },
+        new byte[] { (byte) 162, (byte) 159, (byte) 135, (byte) 42 },
+        new byte[] { (byte) 104, (byte) 17, (byte) 24, (byte) 14 }
     };
 
     private static final byte[][] DEFAULT_TMDB_IPS = new byte[][] {
