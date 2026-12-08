@@ -38,6 +38,18 @@ class LanClockRefreshTest(unittest.TestCase):
         self.assertIn("sClockRefresh", sync_smali)
         self.assertIn("->syncLanClock()V", toggle_smali)
 
+    def test_family_clock_in_memory_wall_step_and_cloud_self_heal(self):
+        fc_java = (PATCH / "FamilyClock.java").read_text()
+        fc_smali = (PATCH / "smali_classes3/com/supertws/dubokutv/FamilyClock.smali").read_text()
+        for text in (fc_java, fc_smali):
+            self.assertIn("sLastElapsed", text)
+            self.assertIn("sLastWall", text)
+            self.assertNotIn('"lastElapsed"', text)
+            self.assertNotIn('"lastWall"', text)
+        self.assertIn('editor.putLong("appliedOffset", offset);', fc_java)
+        accept_smali = fc_smali.split(".method private static accept(", 1)[1].split(".end method", 1)[0]
+        self.assertIn('"appliedOffset"', accept_smali)
+
 
 if __name__ == "__main__":
     unittest.main()
