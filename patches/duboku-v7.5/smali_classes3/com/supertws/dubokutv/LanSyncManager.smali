@@ -66,8 +66,6 @@
 .field private static sPendingHandoffName:Ljava/lang/String;
 
 .field private static final sPendingProgress:Ljava/util/concurrent/ConcurrentHashMap;
-.field static final sPendingProgressRevision:Ljava/util/concurrent/ConcurrentHashMap;
-.field private static volatile sLatestAckedDirtyRevision:J
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "Ljava/util/concurrent/ConcurrentHashMap<",
@@ -77,6 +75,10 @@
         }
     .end annotation
 .end field
+
+.field static final sPendingProgressRevision:Ljava/util/concurrent/ConcurrentHashMap;
+
+.field private static volatile sLatestAckedDirtyRevision:J
 
 .field private static final sIncomingProgress:Ljava/util/concurrent/ConcurrentHashMap;
 
