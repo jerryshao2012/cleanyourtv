@@ -11,6 +11,8 @@ final class FamilyClock {
     private static final long MAX_OFFSET_MS = 300_000L;
     private static final long MAX_SAMPLE_AGE_MS = 21_600_000L;
     private static final long UNCALIBRATED_MS = 86_400_000L;
+    private static long sLastElapsed = -1L;
+    private static long sLastWall = -1L;
 
     private FamilyClock() { }
 
@@ -18,13 +20,14 @@ final class FamilyClock {
         if (context == null) return System.currentTimeMillis();
         SharedPreferences prefs = prefs(context);
         long elapsed = SystemClock.elapsedRealtime();
-        long previousElapsed = prefs.getLong("lastElapsed", -1L);
+        long wall = System.currentTimeMillis();
+        long previousElapsed = sLastElapsed;
         long elapsedDelta = previousElapsed < 0 || elapsed < previousElapsed ? 0L : elapsed - previousElapsed;
         long target = prefs.getLong("targetOffset", 0L);
         long applied = prefs.getLong("appliedOffset", 0L);
-        long previousWall = prefs.getLong("lastWall", -1L);
+        long previousWall = sLastWall;
         if (previousElapsed >= 0 && elapsed >= previousElapsed && previousWall > 0) {
-            long correction = SyncClockMath.wallStepCorrection(System.currentTimeMillis() - previousWall, elapsedDelta);
+            long correction = SyncClockMath.wallStepCorrection(wall - previousWall, elapsedDelta);
             target += correction;
             applied += correction;
         }
@@ -33,11 +36,12 @@ final class FamilyClock {
         if (difference > maxSlew) applied += maxSlew;
         else if (difference < -maxSlew) applied -= maxSlew;
         else applied = target;
-        long effective = SyncClockMath.correctedTime(System.currentTimeMillis(), applied,
+        long effective = SyncClockMath.correctedTime(wall, applied,
                 prefs.getLong("lastEffective", 0L), elapsedDelta);
+        sLastElapsed = elapsed;
+        sLastWall = wall;
         prefs.edit().putLong("targetOffset", target).putLong("appliedOffset", applied).putLong("lastEffective", effective)
-                .putLong("lastWall", System.currentTimeMillis())
-                .putLong("lastElapsed", elapsed).apply();
+                .apply();
         return effective;
     }
 
@@ -87,10 +91,15 @@ final class FamilyClock {
                 return;
             }
         }
-        prefs.edit().putLong("targetOffset", offset).putLong("uncertainty", uncertainty)
+        SharedPreferences.Editor editor = prefs.edit().putLong("targetOffset", offset).putLong("uncertainty", uncertainty)
                 .putLong("sampleElapsed", elapsed).putBoolean("trusted", trusted)
                 .putString("source", source).remove("candidateOffset").remove("candidateSource")
-                .remove("candidateCount").apply();
+                .remove("candidateCount");
+        if (trusted && "cloud".equals(source)
+                && Math.abs(offset - prefs.getLong("appliedOffset", 0L)) > MAX_OFFSET_MS) {
+            editor.putLong("appliedOffset", offset);
+        }
+        editor.apply();
     }
 
     static synchronized long uncertainty(Context context) {

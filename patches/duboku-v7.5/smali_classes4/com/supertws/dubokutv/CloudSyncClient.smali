@@ -2134,7 +2134,7 @@
     return v2
 .end method
 
-.method public static synchronized markCloudDirty(Landroid/content/Context;)V
+.method public static markCloudDirty(Landroid/content/Context;)V
     .registers 7
 
     invoke-static {p0}, Lcom/supertws/dubokutv/CloudSyncClient;->initialize(Landroid/content/Context;)V
