@@ -1,0 +1,1118 @@
+package com.supertws.dubokutv;
+
+import android.app.Activity;
+import android.content.ContentValues;
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkRequest;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.widget.Toast;
+import org.json.JSONObject;
+
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.nio.charset.StandardCharsets;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+public class LanSyncManager {
+    private static final String TAG = "LanSyncManager";
+    private static final int PORT = 9876;
+    private static volatile LanSyncManager sInstance;
+    private final Context mContext;
+    private volatile boolean mReceiverRunning = false;
+    private volatile DatagramSocket mReceiverSocket;
+    private static volatile String sCurrentDeviceId = Build.MODEL + "_" + (Build.SERIAL != null ? Build.SERIAL : "tv");
+    private static final Pattern EP_PATTERN = Pattern.compile("(\\d+)");
+    
+    private static final HandoffProgress sHandoff = new HandoffProgress();
+    private static HandoffProgress.Record sPendingHandoff;
+    private static String sPendingHandoffName;
+    private static volatile String sLastSentName = null;
+    private static volatile String sLastSentEpisode = null;
+    private static volatile long sLastSentProgressMs = -1;
+    private static volatile long sLastRequestSyncTime = 0;
+    private static volatile long sLastIncomingSyncResponseAt;
+    private static final long SYNC_RESPONSE_DEBOUNCE_MS = 2000L;
+    private static final long ACK_TIMEOUT_MS = 3000L;
+    private static final long CLOCK_PROBE_INTERVAL_MS = 1_800_000L;
+    private static final ScheduledExecutorService sSyncQueue = Executors.newSingleThreadScheduledExecutor();
+    private static final ConcurrentHashMap<String, ScheduledFuture<?>> sPendingProgress = new ConcurrentHashMap<>();
+    static final ConcurrentHashMap<String, long[]> sPendingProgressRevision = new ConcurrentHashMap<>();
+    private static volatile long sLatestAckedDirtyRevision = -1L;
+    private static final ConcurrentHashMap<String, String> sIncomingProgress = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Long> sClockProbes = new ConcurrentHashMap<>();
+    private static volatile long sLastClockProbeAt;
+    private static volatile ScheduledFuture<?> sClockRefresh;
+    private static ConnectivityManager.NetworkCallback sNetworkCallback;
+
+    // Active player context tracking
+    public static volatile Object sActiveExoPlayer = null;
+    public static volatile Activity sActiveActivity = null;
+    public static volatile Object sActiveVideoAddress = null;
+    public static volatile Object sActiveRefreshCallback = null;
+    private static String sLastFinalFlushName;
+    private static String sLastFinalFlushEpisode;
+    private static long sLastFinalFlushPosition = -1L;
+    private static long sLastFinalFlushAt;
+
+    private LanSyncManager(Context context) {
+        mContext = context;
+    }
+
+    public static LanSyncManager getInstance(Context context) {
+        if (sInstance == null) {
+            synchronized (LanSyncManager.class) {
+                if (sInstance == null && context != null) {
+                    sInstance = new LanSyncManager(context.getApplicationContext());
+                    if (FamilyIdentity.get(sInstance.mContext).isLanSyncEnabled()) sInstance.startReceiver();
+                }
+            }
+        }
+        return sInstance;
+    }
+
+    public static Context getAppContext() {
+        return sInstance != null ? sInstance.mContext : null;
+    }
+
+    public static int parseEpisodeNum(String ep) {
+        if (ep == null) return 0;
+        Matcher m = EP_PATTERN.matcher(ep);
+        if (m.find()) {
+            try {
+                return Integer.parseInt(m.group(1));
+            } catch (Exception ignored) {}
+        }
+        return 0;
+    }
+
+    public synchronized void startReceiver() {
+        if (mReceiverRunning || !FamilyIdentity.get(mContext).isLanSyncEnabled()) return;
+        mReceiverRunning = true;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                DatagramSocket socket = null;
+                try {
+                    socket = new DatagramSocket(PORT);
+                    mReceiverSocket = socket;
+                    socket.setBroadcast(true);
+                    byte[] buf = new byte[8192];
+                    Log.i(TAG, "LanSync UDP Receiver running on port " + PORT + " [Device=" + sCurrentDeviceId + "]");
+                    while (mReceiverRunning) {
+                        DatagramPacket packet = new DatagramPacket(buf, buf.length);
+                        socket.receive(packet);
+                        String jsonStr = new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8);
+                        handleIncomingJson(jsonStr, packet.getAddress() != null ? packet.getAddress().getHostAddress() : null);
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Receiver stopped: " + e.getMessage());
+                } finally {
+                    if (socket != null && !socket.isClosed()) {
+                        socket.close();
+                    }
+                    if (mReceiverSocket == socket) {
+                        mReceiverSocket = null;
+                        mReceiverRunning = false;
+                    }
+                }
+            }
+        });
+        t.setDaemon(true);
+        t.setName("LanSync-Receiver");
+        t.start();
+    }
+
+    public synchronized void stopReceiver() {
+        mReceiverRunning = false;
+        DatagramSocket socket = mReceiverSocket;
+        if (socket != null) socket.close();
+    }
+
+    private static boolean isLanSyncEnabled() {
+        Context context = getAppContext();
+        return context != null && FamilyIdentity.get(context).isLanSyncEnabled();
+    }
+
+
+    private static void sendProgressAck(String targetDevice, String messageId, String targetIp, String status) {
+        Context context = getAppContext();
+        if (context == null || !FamilyIdentity.validId(targetDevice) || !FamilyIdentity.validId(messageId)
+                || !FamilyIdentity.get(context).peers().contains(targetDevice)) return;
+        try {
+            JSONObject ack = new JSONObject().put("action", "PROGRESS_ACK").put("from", sCurrentDeviceId)
+                    .put("to", targetDevice).put("messageId", messageId).put("status", status);
+            sendUdpPacket(ack.toString(), targetIp);
+            Log.i(TAG, "Progress ACK sent");
+        } catch (Exception e) { Log.w(TAG, "Progress ACK deferred: " + e.getClass().getSimpleName()); }
+    }
+
+    private static String incomingProgressKey(String fromDevice, String messageId) {
+        return fromDevice + ":" + messageId;
+    }
+
+    private static boolean claimIncomingProgress(String fromDevice, String messageId, String senderIp) {
+        if (messageId == null || messageId.isEmpty()) return true;
+        String key = incomingProgressKey(fromDevice, messageId);
+        // shortcut: evicted retries can repeat idempotent writes; use a TTL cache if traffic grows.
+        if (sIncomingProgress.size() > 256) sIncomingProgress.clear();
+        String previous = sIncomingProgress.putIfAbsent(key, "pending");
+        if (previous == null) {
+            return true;
+        }
+        if (!"pending".equals(previous)) sendProgressAck(fromDevice, messageId, senderIp, previous);
+        return false;
+    }
+
+    static void completeIncomingProgress(String fromDevice, String messageId, String status) {
+        if (messageId != null && !messageId.isEmpty()) {
+            sIncomingProgress.replace(incomingProgressKey(fromDevice, messageId), "pending", status);
+        }
+    }
+
+    public static void onLanSyncSettingChanged(boolean enabled) {
+        LanSyncManager manager = sInstance;
+        if (manager == null) return;
+        if (enabled) {
+            manager.startReceiver();
+            requestSyncFromLan();
+            syncLanClock();
+        } else {
+            manager.stopReceiver();
+            ScheduledFuture<?> refresh = sClockRefresh;
+            if (refresh != null) refresh.cancel(false);
+            sClockRefresh = null;
+        }
+    }
+
+    private void handleIncomingJson(String jsonStr, String senderIp) {
+        if (!isLanSyncEnabled()) return;
+        try {
+            JSONObject json = new JSONObject(jsonStr);
+            String fromDevice = json.optString("from", "");
+            if (sCurrentDeviceId.equals(fromDevice)) {
+                return; // Ignore own broadcast
+            }
+
+            String action = json.optString("action", "");
+            FamilyIdentity identity = FamilyIdentity.get(mContext);
+            if ("FAMILY_DISCOVER".equals(action)) {
+                try { sendUdpPacket(identity.offer(json.optString("nonce", "")).toString(), senderIp); }
+                catch (Exception e) { Log.w(TAG, "Could not send family offer"); }
+                return;
+            }
+            if ("FAMILY_OFFER".equals(action)) {
+                if (identity.adopt(json)) CloudSyncClient.fetchKnownPeers(mContext);
+                syncLanClock();
+                return;
+            }
+            if ("TIME_PROBE".equals(action)) {
+                String nonce = json.optString("nonce", "");
+                String target = json.optString("to", "");
+                long t1 = json.optLong("t1", -1L);
+                if (!FamilyIdentity.validId(fromDevice) || !identity.peers().contains(fromDevice)
+                        || !FamilyIdentity.validId(nonce) || !("*".equals(target) || sCurrentDeviceId.equals(target)) || t1 < 0) return;
+                new Thread(() -> {
+                    try {
+                        Thread.sleep(Math.abs(sCurrentDeviceId.hashCode() % 180));
+                        long t2 = FamilyClock.now(mContext), t3 = FamilyClock.now(mContext);
+                        JSONObject reply = new JSONObject().put("action", "TIME_REPLY").put("from", sCurrentDeviceId)
+                                .put("to", fromDevice).put("nonce", nonce).put("t1", t1).put("t2", t2).put("t3", t3)
+                                .put("uncertaintyMs", FamilyClock.uncertainty(mContext)).put("trusted", FamilyClock.isTrusted(mContext));
+                        sendUdpPacket(reply.toString(), senderIp);
+                    } catch (Exception e) { Log.w(TAG, "LAN clock reply deferred: " + e.getClass().getSimpleName()); }
+                }, "LanSync-TimeReply").start();
+                return;
+            }
+            if ("TIME_REPLY".equals(action)) {
+                String target = json.optString("to", ""), nonce = json.optString("nonce", "");
+                Long t1 = sClockProbes.get(nonce);
+                if (!FamilyIdentity.validId(fromDevice) || !identity.peers().contains(fromDevice)
+                        || !sCurrentDeviceId.equals(target) || !FamilyIdentity.validId(nonce) || t1 == null
+                        || t1.longValue() != json.optLong("t1", -2L)) return;
+                long t2 = json.optLong("t2", -1L), t3 = json.optLong("t3", -1L);
+                long t4 = System.currentTimeMillis();
+                long offsetMs = SyncClockMath.offsetMillis(t1, t2, t3, t4);
+                long rttMs = SyncClockMath.roundTripMillis(t1, t2, t3, t4);
+                FamilyClock.observeLanTime(mContext, fromDevice, t1, t2, t3, t4,
+                        json.optLong("uncertaintyMs", 86_400_000L), json.optBoolean("trusted", false));
+                Log.i(TAG, "LAN clock reply from " + fromDevice + " sampleOffsetMs=" + offsetMs
+                        + " rttMs=" + rttMs + " familyUncertaintyMs=" + FamilyClock.uncertainty(mContext));
+                return;
+            }
+            if ("PROGRESS_ACK".equals(action)) {
+                String messageId = json.optString("messageId", "");
+                String status = json.optString("status", "");
+                if (FamilyIdentity.validId(fromDevice) && identity.peers().contains(fromDevice)
+                        && sCurrentDeviceId.equals(json.optString("to", ""))
+                        && FamilyIdentity.validId(messageId)
+                        && ("applied".equals(status) || "already_current".equals(status))) {
+                    ScheduledFuture<?> timeout = sPendingProgress.remove(messageId);
+                    if (timeout != null) {
+                        Log.i(TAG, "Progress ACK received");
+                        long[] revision = sPendingProgressRevision.remove(messageId);
+                        if (revision != null) {
+                            if (revision[0] > sLatestAckedDirtyRevision) sLatestAckedDirtyRevision = revision[0];
+                            if (sPendingProgress.isEmpty()) {
+                                long acknowledgedRevision = sLatestAckedDirtyRevision;
+                                sLatestAckedDirtyRevision = -1L;
+                                CloudSyncClient.initialize(mContext);
+                                android.content.SharedPreferences prefs = mContext.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
+                                if (acknowledgedRevision == prefs.getLong("cloudDirtyRevision", 0L)
+                                        && prefs.getBoolean("cloudDirty", false)) {
+                                    prefs.edit().putBoolean("cloudDirty", false).apply();
+                                    if (prefs.getLong("cloudDirtyRevision", 0L) != acknowledgedRevision) {
+                                        prefs.edit().putBoolean("cloudDirty", true).apply();
+                                        ProgressSyncJobService.schedule(mContext);
+                                    }
+                                    Log.i("R2Sync", "LAN ACK satisfied cloud dirty revision");
+                                }
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+            if (!FamilyIdentity.validId(fromDevice) || !identity.peers().contains(fromDevice)) {
+                Log.w(TAG, "Rejected LAN sync packet from unknown device");
+                return;
+            }
+            if ("REQUEST_SYNC".equals(action)) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (sLastIncomingSyncResponseAt != 0 && now - sLastIncomingSyncResponseAt < SYNC_RESPONSE_DEBOUNCE_MS) {
+                    Log.d(TAG, "Skipped duplicate REQUEST_SYNC response");
+                    return;
+                }
+                sLastIncomingSyncResponseAt = now;
+                Log.i(TAG, "Received REQUEST_SYNC from " + fromDevice + " (" + senderIp + "), responding with all local records...");
+                respondAllRecords(senderIp);
+                return;
+            }
+
+            final String name = json.optString("name", "");
+            if (name.isEmpty()) return;
+
+            final String id = json.optString("id");
+            final String episode = json.optString("episode");
+            final long progressInMillis = json.optLong("progressInMillis");
+            final long durationInMillis = json.optLong("durationInMillis");
+            final long remoteModifiedAt = json.optLong("modifiedAt");
+            final String packetId = json.optString("messageId", "");
+            final String messageId = FamilyIdentity.validId(packetId) ? packetId
+                    : "snapshot:" + id + ":" + episode + ":" + progressInMillis;
+            final JSONObject versionJson = json.optJSONObject("clockVersion");
+            final String videoPageUrl = json.optString("videoPageUrl");
+            final String detailPageUrl = json.optString("detailPageUrl");
+            final String posterUrl = json.optString("posterUrl");
+
+            if ((detailPageUrl != null && detailPageUrl.contains("example.com"))
+                    || (videoPageUrl != null && videoPageUrl.contains("example.com"))) {
+                Log.w(TAG, "Rejected dummy test packet with example.com for: " + name);
+                return;
+            }
+
+            if (!claimIncomingProgress(fromDevice, messageId, senderIp)) return;
+
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    synchronized (LanSyncManager.class) {
+                        if (!isLanSyncEnabled()) return;
+                        SQLiteDatabase db = null;
+                        try {
+                            db = mContext.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+                            if (db == null) return;
+
+                            Cursor c = db.rawQuery("SELECT id, episode, progressInMillis, modifiedAt, durationInMillis, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1",
+                                    new String[]{name, detailPageUrl});
+                            String existingId = null;
+                            String existingEp = null;
+                            long existingProg = 0;
+                            long existingModAt = 0;
+                            long existingDur = 0;
+                            String existingVideo = null;
+                            String existingDetail = null;
+                            String existingPoster = null;
+                            if (c != null) {
+                                if (c.moveToFirst()) {
+                                    existingId = c.getString(0);
+                                    existingEp = c.getString(1);
+                                    existingProg = c.getLong(2);
+                                    existingModAt = c.getLong(3);
+                                    existingDur = c.getLong(4);
+                                    existingVideo = c.getString(5);
+                                    existingDetail = c.getString(6);
+                                    existingPoster = c.getString(7);
+                                }
+                                c.close();
+                            }
+
+                            SyncVersion remoteVersion = SyncVersionStore.fromJson(versionJson);
+                            if (remoteVersion == null) remoteVersion = new SyncVersion(Math.max(0L, remoteModifiedAt), 0L, fromDevice);
+                            String localDeviceId = identity.deviceId();
+                            SyncVersion localVersion = SyncVersionStore.get(mContext, name,
+                                    existingDetail == null || existingDetail.isEmpty() ? detailPageUrl : existingDetail,
+                                    existingModAt, localDeviceId);
+
+                            boolean accept = false;
+                            if (existingId == null) {
+                                accept = true;
+                            } else {
+                                int versionOrder = SyncVersion.compare(remoteVersion.utcMillis, remoteVersion.logicalCounter,
+                                        remoteVersion.deviceId, localVersion.utcMillis, localVersion.logicalCounter,
+                                        localVersion.deviceId);
+                                if (versionOrder > 0) accept = true;
+                            }
+
+                            if (!accept) {
+                                completeIncomingProgress(fromDevice, messageId, "already_current");
+                                Log.d(TAG, "Ignored progress for: " + name + " (remote: " + episode + " @" + (progressInMillis/1000) + "s [mod=" + remoteModifiedAt + "], local: " + existingEp + " @" + (existingProg/1000) + "s [mod=" + existingModAt + "])");
+                                sendProgressAck(fromDevice, messageId, senderIp, "already_current");
+                                return;
+                            }
+
+                            // Preserve valid local URLs if incoming remote values are empty or invalid
+                            String finalPoster = (posterUrl != null && (posterUrl.startsWith("http://") || posterUrl.startsWith("https://")))
+                                    ? posterUrl : (existingPoster != null ? existingPoster : "");
+                            String finalDetail = (detailPageUrl != null && !detailPageUrl.isEmpty() && !detailPageUrl.contains("example.com"))
+                                    ? detailPageUrl : (existingDetail != null ? existingDetail : "");
+                            String finalVideo = (videoPageUrl != null && !videoPageUrl.isEmpty() && !videoPageUrl.contains("example.com"))
+                                    ? videoPageUrl : (existingVideo != null ? existingVideo : "");
+
+                            String finalId = (id != null && !id.isEmpty()) ? id : existingId;
+                            if (finalId == null || finalId.isEmpty()) finalId = name;
+
+                            ContentValues cv = new ContentValues();
+                            cv.put("id", finalId);
+                            cv.put("name", name);
+                            cv.put("episode", episode);
+                            cv.put("progressInMillis", progressInMillis);
+                            cv.put("durationInMillis", durationInMillis > 0 ? durationInMillis : existingDur);
+                            cv.put("createdAt", System.currentTimeMillis());
+                            long storedModifiedAt = Math.max(remoteModifiedAt, remoteVersion.utcMillis);
+                            cv.put("modifiedAt", storedModifiedAt > 0 ? storedModifiedAt : FamilyClock.now(mContext));
+                            cv.put("videoPageUrl", finalVideo);
+                            cv.put("detailPageUrl", finalDetail);
+                            cv.put("posterUrl", finalPoster);
+                            if (!isLanSyncEnabled()) return;
+                            onRemoteProgress(name, storedModifiedAt);
+                            int updated = existingId == null ? 0 : db.updateWithOnConflict(
+                                    "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_REPLACE);
+                            if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
+                                throw new IllegalStateException("Record write failed");
+                            }
+                            sHandoff.offer(name, episode, progressInMillis, finalVideo, remoteModifiedAt);
+
+                            // Close write connection first to ensure changes are flushed and locks released
+                            // before triggering Room to re-query
+                            try {
+                                db.close();
+                                db = null;
+                            } catch (Exception ignored) {}
+                            SyncVersionStore.rememberRemote(mContext, name, finalDetail, remoteVersion, localDeviceId);
+                            completeIncomingProgress(fromDevice, messageId, "applied");
+                            sendProgressAck(fromDevice, messageId, senderIp, "applied");
+
+                            // Throttle UI recomposition: if same episode, only bump UI if integer percentage changed
+                            boolean shouldBumpUi = true;
+                            if (existingId != null && episode != null && episode.equals(existingEp)) {
+                                long effDur = durationInMillis > 0 ? durationInMillis : existingDur;
+                                if (effDur > 0) {
+                                    int oldPct = (int) (existingProg * 100 / effDur);
+                                    int newPct = (int) (progressInMillis * 100 / effDur);
+                                    if (oldPct == newPct) {
+                                        shouldBumpUi = false;
+                                    }
+                                }
+                            }
+
+                            if (shouldBumpUi) {
+                                bumpSyncVersion();
+                            }
+                            Log.i(TAG, "Synced newer remote progress for: " + name + " " + episode + " @" + (progressInMillis/1000) + "s from " + fromDevice + " (bumpUi=" + shouldBumpUi + ")");
+                        } catch (Exception e) {
+                            Log.w(TAG, "Error writing sync record: " + e.getMessage());
+                        } finally {
+                            if (db != null) {
+                                try { db.close(); } catch (Exception ignored) {}
+                            }
+                        }
+                    }
+                }
+            }).start();
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to parse incoming UDP json: " + e.getMessage());
+        }
+    }
+
+    private void respondAllRecords(final String targetIp) {
+        if (!isLanSyncEnabled()) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                SQLiteDatabase db = null;
+                try {
+                    if (!isLanSyncEnabled()) return;
+                    db = mContext.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+                    if (db == null) return;
+                    Cursor c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
+                    if (c != null) {
+                        while (c.moveToNext()) {
+                            if (!isLanSyncEnabled()) break;
+                            JSONObject json = new JSONObject();
+                            json.put("from", sCurrentDeviceId);
+                            json.put("id", c.getString(0));
+                            json.put("name", c.getString(1));
+                            json.put("episode", c.getString(2));
+                            json.put("progressInMillis", c.getLong(3));
+                            json.put("durationInMillis", c.getLong(4));
+                            json.put("createdAt", c.getLong(5));
+                            json.put("modifiedAt", c.getLong(6));
+                            json.put("clockVersion", SyncVersionStore.toJson(SyncVersionStore.get(mContext,
+                                    c.getString(1), c.getString(8), c.getLong(6), sCurrentDeviceId)));
+                            json.put("videoPageUrl", c.getString(7));
+                            json.put("detailPageUrl", c.getString(8));
+                            json.put("posterUrl", c.getString(9));
+
+                            sendUdpPacket(json.toString(), targetIp);
+                            Thread.sleep(30);
+                        }
+                        c.close();
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Error in respondAllRecords: " + e.getMessage());
+                } finally {
+                    if (db != null) {
+                        try { db.close(); } catch (Exception ignored) {}
+                    }
+                }
+            }
+        }).start();
+    }
+
+    public static void requestSyncFromLan() {
+        if (!isLanSyncEnabled()) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (!isLanSyncEnabled()) return;
+                    JSONObject json = new JSONObject();
+                    json.put("from", sCurrentDeviceId);
+                    json.put("action", "REQUEST_SYNC");
+                    sendUdpPacket(json.toString(), null);
+                    Log.i(TAG, "Sent REQUEST_SYNC broadcast to LAN");
+                } catch (Exception e) {
+                    Log.w(TAG, "Error sending REQUEST_SYNC: " + e.getMessage());
+                }
+            }
+        }).start();
+    }
+
+    public static void requestSyncDebounced() {
+        long now = System.currentTimeMillis();
+        if (now - sLastRequestSyncTime < 3000) {
+            return; // Debounce within 3 seconds
+        }
+        sLastRequestSyncTime = now;
+        requestSyncFromLan();
+    }
+
+    public static synchronized void syncLanClock() {
+        if (!isLanSyncEnabled()) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        long sinceLastProbe = now - sLastClockProbeAt;
+        long nextDelay = sinceLastProbe < 30_000L ? 30_000L - sinceLastProbe : CLOCK_PROBE_INTERVAL_MS;
+        ScheduledFuture<?> refresh = sClockRefresh;
+        if (refresh != null) refresh.cancel(false);
+        sClockRefresh = sSyncQueue.schedule(LanSyncManager::syncLanClock, nextDelay, TimeUnit.MILLISECONDS);
+        if (sinceLastProbe < 30_000L) return;
+        sLastClockProbeAt = now;
+        new Thread(() -> {
+            String nonce = UUID.randomUUID().toString();
+            long t1 = System.currentTimeMillis();
+            sClockProbes.put(nonce, t1);
+            sSyncQueue.schedule(() -> sClockProbes.remove(nonce), 5000L, TimeUnit.MILLISECONDS);
+            try {
+                JSONObject probe = new JSONObject().put("action", "TIME_PROBE").put("from", sCurrentDeviceId)
+                        .put("to", "*").put("nonce", nonce).put("t1", t1);
+                sendUdpPacket(probe.toString(), null);
+            } catch (Exception e) { sClockProbes.remove(nonce); Log.w(TAG, "LAN clock probe deferred: " + e.getClass().getSimpleName()); }
+        }, "LanSync-TimeProbe").start();
+    }
+
+    private static void sendUdpPacket(String jsonStr, String directIp) {
+        sendUdpPacketResult(jsonStr, directIp);
+    }
+
+    private static boolean sendUdpPacketResult(String jsonStr, String directIp) {
+        if (!isLanSyncEnabled()) return false;
+        DatagramSocket socket = null;
+        boolean sent = false;
+        try {
+            byte[] data = jsonStr.getBytes(StandardCharsets.UTF_8);
+            socket = new DatagramSocket();
+            socket.setBroadcast(true);
+
+            if (directIp != null && !directIp.isEmpty()) {
+                InetAddress addr = InetAddress.getByName(directIp);
+                socket.send(new DatagramPacket(data, data.length, addr, 9876));
+                socket.send(new DatagramPacket(data, data.length, addr, 9877));
+                sent = true;
+            }
+
+            // Global broadcast
+            InetAddress globalBrd = InetAddress.getByName("255.255.255.255");
+            socket.send(new DatagramPacket(data, data.length, globalBrd, 9876));
+            socket.send(new DatagramPacket(data, data.length, globalBrd, 9877));
+            sent = true;
+
+            // Interface-specific broadcast addresses
+            try {
+                Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                while (interfaces != null && interfaces.hasMoreElements()) {
+                    NetworkInterface iface = interfaces.nextElement();
+                    if (iface.isLoopback() || !iface.isUp()) continue;
+                    for (java.net.InterfaceAddress addr : iface.getInterfaceAddresses()) {
+                        InetAddress broadcast = addr.getBroadcast();
+                        if (broadcast != null) {
+                            socket.send(new DatagramPacket(data, data.length, broadcast, 9876));
+                            socket.send(new DatagramPacket(data, data.length, broadcast, 9877));
+                            sent = true;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        } catch (Exception e) {
+            Log.w(TAG, "sendUdpPacket error: " + e.getMessage());
+        } finally {
+            if (socket != null && !socket.isClosed()) {
+                socket.close();
+            }
+        }
+        return sent;
+    }
+
+    public static void broadcastProgress(final Object recordObj) {
+        publishPlaybackProgress(recordObj, false, null);
+    }
+
+    private static void publishPlaybackProgress(final Object recordObj, final boolean critical,
+                                                final SyncVersion committedVersion) {
+        if (recordObj == null) return;
+        Context context = getAppContext();
+        CloudSyncClient.markCloudDirty(context);
+        if (!isLanSyncEnabled()) {
+            if (SyncDecision.requiresCloudUpload(critical, false, false)) CloudSyncClient.onCommittedSave(critical);
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (!isLanSyncEnabled()) { CloudSyncClient.onCommittedSave(critical); return; }
+                    pa.c rec = (pa.c) recordObj;
+                    String dramaName = rec.b;
+                    String episodeName = rec.c;
+                    long progressMs = rec.d;
+                    String messageId = UUID.randomUUID().toString();
+                    long dirtyRevision = context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE)
+                            .getLong("cloudDirtyRevision", 0L);
+
+                    // Only filter if BOTH episode AND progress within 2 seconds are identical
+                    synchronized (LanSyncManager.class) {
+                    if (!critical && dramaName != null && dramaName.equals(sLastSentName)
+                            && episodeName != null && episodeName.equals(sLastSentEpisode)
+                            && Math.abs(progressMs - sLastSentProgressMs) < 2000) {
+                        return; // video is paused at same position, avoid spamming
+                    }
+                    sLastSentName = dramaName;
+                    sLastSentEpisode = episodeName;
+                    sLastSentProgressMs = progressMs;
+                    }
+
+                    JSONObject json = new JSONObject();
+                    json.put("from", sCurrentDeviceId);
+                    json.put("id", rec.a);
+                    json.put("name", rec.b);
+                    json.put("episode", rec.c);
+                    json.put("progressInMillis", rec.d);
+                    json.put("durationInMillis", rec.e);
+                    json.put("modifiedAt", rec.g);
+                    SyncVersion version = committedVersion == null
+                            ? SyncVersionStore.get(getAppContext(), rec.b, rec.i, rec.g, sCurrentDeviceId)
+                            : committedVersion;
+                    json.put("clockVersion", SyncVersionStore.toJson(version));
+                    json.put("messageId", messageId);
+                    json.put("videoPageUrl", rec.h);
+                    json.put("detailPageUrl", rec.i);
+                    json.put("posterUrl", rec.j);
+
+                    ScheduledFuture<?> timeout = null;
+                    if (!critical) {
+                        timeout = sSyncQueue.schedule(new Runnable() {
+                            @Override public void run() {
+                                if (sPendingProgress.remove(messageId) != null) {
+                                    sPendingProgressRevision.remove(messageId);
+                                    CloudSyncClient.onCommittedSave(false);
+                                }
+                            }
+                        }, ACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                        sPendingProgress.put(messageId, timeout);
+                        sPendingProgressRevision.put(messageId, new long[] { dirtyRevision });
+                        sSyncQueue.schedule(() -> { if (sPendingProgress.containsKey(messageId)) sendUdpPacket(json.toString(), null); }, 250L, TimeUnit.MILLISECONDS);
+                        sSyncQueue.schedule(() -> { if (sPendingProgress.containsKey(messageId)) sendUdpPacket(json.toString(), null); }, 500L, TimeUnit.MILLISECONDS);
+                    }
+                    if (!sendUdpPacketResult(json.toString(), null)) {
+                        ScheduledFuture<?> pending = sPendingProgress.remove(messageId);
+                        sPendingProgressRevision.remove(messageId);
+                        if (pending != null) pending.cancel(false);
+                        if (!critical) CloudSyncClient.onCommittedSave(false);
+                    }
+                    Log.i(TAG, "Broadcasted progress update: " + dramaName + " " + episodeName + " @" + (progressMs/1000) + "s");
+                } catch (Exception e) {
+                    Log.w(TAG, "Failed to broadcast progress: " + e.getMessage());
+                    if (!critical) CloudSyncClient.onCommittedSave(false);
+                }
+            }
+        }).start();
+    }
+
+    public static void registerActivePlayer(Object exoPlayer, Activity activity, Object videoAddress, Object refreshCallback) {
+        if (exoPlayer != null) sActiveExoPlayer = exoPlayer;
+        if (activity != null) sActiveActivity = activity;
+        if (videoAddress != null) sActiveVideoAddress = videoAddress;
+        if (refreshCallback != null) sActiveRefreshCallback = refreshCallback;
+        try {
+            if (videoAddress != null) {
+                qa.f0 va = (qa.f0) videoAddress;
+                Log.i(TAG, "registerActivePlayer: drama=" + va.b + ", ep=" + va.c + ", callback=" + (sActiveRefreshCallback != null));
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static void registerActiveVideo(Object videoAddress, Object refreshCallback) {
+        if (videoAddress != null) sActiveVideoAddress = videoAddress;
+        if (refreshCallback != null) sActiveRefreshCallback = refreshCallback;
+        try {
+            if (videoAddress != null) {
+                qa.f0 va = (qa.f0) videoAddress;
+                Log.i(TAG, "registerActiveVideo: drama=" + va.b + ", ep=" + va.c + ", callback=" + (sActiveRefreshCallback != null));
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static boolean checkSyncOnPlay(Object playerObj) {
+        try {
+            if (playerObj == null || sActiveVideoAddress == null) return false;
+            qa.f0 current = (qa.f0) sActiveVideoAddress;
+            PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
+            PlaybackSaveGuard.INSTANCE.onUserPlay(current.b);
+            androidx.media3.exoplayer.h0 player = (androidx.media3.exoplayer.h0) playerObj;
+            HandoffProgress.Record remote = sHandoff.select(current.b, current.c, player.M());
+            if (remote == null) return false;
+            if (remote.episode.equals(current.c)) {
+                player.s(5, remote.position);
+                showToast("已同步到 " + (remote.position / 1000) + "秒");
+                return false;
+            }
+            String episodeId = null;
+            List episodes = current.n;
+            if (episodes != null) {
+                for (Object item : episodes) {
+                    qa.s ep = (qa.s) item;
+                    if (remote.episode.equals(ep.b)) { episodeId = ep.a; break; }
+                }
+            }
+            if (sActiveRefreshCallback == null || episodeId == null || episodeId.isEmpty()) return false;
+            sPendingHandoff = remote;
+            sPendingHandoffName = current.b;
+            try {
+                ((rb.k) sActiveRefreshCallback).invoke(episodeId);
+            } catch (Throwable t) {
+                sPendingHandoff = null;
+                sPendingHandoffName = null;
+                throw t;
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "checkSyncOnPlay error: " + t.getMessage(), t);
+            return false;
+        }
+    }
+
+    public static void applyPendingHandoff(Object playerObj) {
+        try {
+            HandoffProgress.Record pending = sPendingHandoff;
+            if (pending == null || sActiveVideoAddress == null) return;
+            qa.f0 current = (qa.f0) sActiveVideoAddress;
+            if (!pending.episode.equals(current.c) || !sPendingHandoffName.equals(current.b)) return;
+            ((androidx.compose.foundation.layout.s0) playerObj).s(5, pending.position);
+            sPendingHandoff = null;
+            sPendingHandoffName = null;
+            showToast("已同步到 " + pending.episode + " " + (pending.position / 1000) + "秒");
+        } catch (Throwable t) {
+            Log.w(TAG, "applyPendingHandoff error: " + t.getMessage(), t);
+        }
+    }
+
+    public static pa.c resolveLatestRecord(Object recordObj, Object movieDetailsObj) {
+        pa.c currentRecord = (pa.c) recordObj;
+        try {
+            Context ctx = getAppContext();
+            if (ctx == null) return currentRecord;
+
+            String dramaName = null;
+            String detailPageUrl = null;
+
+            if (movieDetailsObj != null) {
+                try {
+                    qa.p md = (qa.p) movieDetailsObj;
+                    dramaName = md.f;
+                    detailPageUrl = md.b;
+                } catch (Throwable ignored) {}
+            }
+            if (currentRecord != null) {
+                if (dramaName == null || dramaName.isEmpty()) dramaName = currentRecord.b;
+                if (detailPageUrl == null || detailPageUrl.isEmpty()) detailPageUrl = currentRecord.i;
+            }
+
+            if ((dramaName == null || dramaName.isEmpty()) && (detailPageUrl == null || detailPageUrl.isEmpty())) {
+                return currentRecord;
+            }
+
+            SQLiteDatabase db = ctx.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+            if (db == null) return currentRecord;
+
+            Cursor c = null;
+            if (dramaName != null && !dramaName.isEmpty() && detailPageUrl != null && !detailPageUrl.isEmpty()) {
+                c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR detailPageUrl = ? ORDER BY modifiedAt DESC LIMIT 1",
+                        new String[]{dramaName, detailPageUrl});
+            } else if (dramaName != null && !dramaName.isEmpty()) {
+                c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? ORDER BY modifiedAt DESC LIMIT 1",
+                        new String[]{dramaName});
+            } else {
+                c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE detailPageUrl = ? ORDER BY modifiedAt DESC LIMIT 1",
+                        new String[]{detailPageUrl});
+            }
+
+            if (c != null) {
+                if (c.moveToFirst()) {
+                    String id = c.getString(0);
+                    String name = c.getString(1);
+                    String episode = c.getString(2);
+                    long progress = c.getLong(3);
+                    long duration = c.getLong(4);
+                    long created = c.getLong(5);
+                    long modified = c.getLong(6);
+                    String videoUrl = c.getString(7);
+                    String detailUrl = c.getString(8);
+                    String posterUrl = c.getString(9);
+                    c.close();
+                    db.close();
+
+                    Log.i(TAG, "resolveLatestRecord for " + name + ": resolved episode=" + episode + ", progress=" + (progress/1000) + "s");
+                    return new pa.c(
+                        id != null ? id : "",
+                        name != null ? name : "",
+                        episode != null ? episode : "",
+                        progress,
+                        duration,
+                        created,
+                        modified,
+                        videoUrl != null ? videoUrl : "",
+                        detailUrl != null ? detailUrl : "",
+                        posterUrl != null ? posterUrl : ""
+                    );
+                }
+                c.close();
+            }
+            db.close();
+        } catch (Throwable t) {
+            Log.w(TAG, "resolveLatestRecord error: " + t.getMessage());
+        }
+        return currentRecord;
+    }
+
+    private static void showToast(final String msg) {
+        try {
+            if (sActiveActivity != null) {
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            Toast.makeText(sActiveActivity, msg, Toast.LENGTH_SHORT).show();
+                        } catch (Throwable ignored) {}
+                    }
+                });
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static void onAppCreate(Context context) {
+        LanSyncManager manager = getInstance(context);
+        FamilyIdentity identity = FamilyIdentity.get(manager.mContext);
+        identity.ensure();
+        sCurrentDeviceId = identity.deviceId();
+        CloudSyncClient.initialize(manager.mContext);
+        registerCloudRecovery(manager.mContext);
+        CloudSyncClient.fetchOnStartup(manager.mContext);
+        syncLanClock();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                if (currentLanEnabled(manager.mContext)) try {
+                    JSONObject discover = new JSONObject().put("action", "FAMILY_DISCOVER").put("from", sCurrentDeviceId)
+                            .put("nonce", java.util.UUID.randomUUID().toString());
+                    sendUdpPacket(discover.toString(), null);
+                } catch (Exception e) { Log.w(TAG, "Family discovery deferred: " + e.getClass().getSimpleName()); }
+                try { Thread.sleep(2000L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                FamilyIdentity current = FamilyIdentity.get(manager.mContext);
+                CloudSyncClient.registerFamily(current.familyId(), current.familySecret());
+                if (current.isLanSyncEnabled()) {
+                    try { sendUdpPacket(current.offer(java.util.UUID.randomUUID().toString()).toString(), null); }
+                    catch (Exception ignored) { }
+                }
+            }
+        }, "LanSync-Family").start();
+        requestSyncFromLan();
+    }
+
+    private static boolean currentLanEnabled(Context context) {
+        return FamilyIdentity.get(context).isLanSyncEnabled();
+    }
+
+    private static synchronized void registerCloudRecovery(final Context context) {
+        if (sNetworkCallback != null || Build.VERSION.SDK_INT < 21) return;
+        ConnectivityManager connectivity = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (connectivity == null) return;
+        sNetworkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network network) {
+                CloudSyncClient.onNetworkAvailable(context);
+                syncLanClock();
+            }
+        };
+        try {
+            connectivity.registerNetworkCallback(new NetworkRequest.Builder().addCapability(12).build(), sNetworkCallback);
+        } catch (RuntimeException e) {
+            sNetworkCallback = null;
+            Log.w(TAG, "Cloud recovery monitor unavailable: " + e.getClass().getSimpleName());
+        }
+    }
+
+    public static void onActivityResume(Activity activity) {
+        sActiveActivity = activity;
+        requestSyncDebounced();
+        syncLanClock();
+        CloudSyncClient.fetchOnResume(activity.getApplicationContext());
+    }
+
+    public static void onActivityPause(Activity activity) {
+        if (!flushActivePlayback()) CloudSyncClient.onActivityPause();
+    }
+
+    private static synchronized boolean flushActivePlayback() {
+        Object player = sActiveExoPlayer;
+        Object address = sActiveVideoAddress;
+        Context context = getAppContext();
+        if (player == null || address == null || context == null) return false;
+        SQLiteDatabase db = null;
+        Cursor cursor = null;
+        try {
+            qa.f0 current = (qa.f0) address;
+            androidx.media3.exoplayer.h0 exoPlayer = (androidx.media3.exoplayer.h0) player;
+            int playerState = exoPlayer.T();
+            if (!PlaybackEvent.canFlushFinalPosition(playerState)) {
+                Log.w(TAG, "Final playback flush skipped: player state=" + playerState);
+                return false;
+            }
+            long position = PlaybackEvent.finalPosition(exoPlayer.M(), Long.MAX_VALUE);
+            if (position < 0 || current.b == null || current.c == null) return false;
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (PlaybackEvent.isDuplicateFinalFlush(sLastFinalFlushName, sLastFinalFlushEpisode,
+                    sLastFinalFlushPosition, sLastFinalFlushAt, current.b, current.c, position, now)) {
+                Log.i(TAG, "Skipped duplicate final playback flush");
+                return true;
+            }
+            CloudSyncClient.markCloudDirty(context);
+            pa.c record;
+            synchronized (LanSyncManager.class) {
+                db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+                cursor = db.rawQuery("SELECT id,name,episode,progressInMillis,durationInMillis,createdAt,modifiedAt,videoPageUrl,detailPageUrl,posterUrl FROM records WHERE name = ? AND episode = ? ORDER BY modifiedAt DESC LIMIT 1",
+                        new String[]{current.b, current.c});
+                if (!cursor.moveToFirst()) return false;
+                String id = cursor.getString(0), name = cursor.getString(1), episode = cursor.getString(2);
+                long duration = cursor.getLong(4), created = cursor.getLong(5), oldModified = cursor.getLong(6);
+                String video = cursor.getString(7), detail = cursor.getString(8), poster = cursor.getString(9);
+                cursor.close(); cursor = null;
+                if (duration <= 0 || oldModified == Long.MAX_VALUE) return false;
+                position = PlaybackEvent.finalPosition(position, duration);
+                long modified = Math.max(FamilyClock.now(context), oldModified + 1L);
+                ContentValues values = new ContentValues();
+                values.put("progressInMillis", position); values.put("modifiedAt", modified);
+                db.beginTransaction();
+                try {
+                    if (db.update("records", values, "id = ?", new String[]{id}) != 1) return false;
+                    db.setTransactionSuccessful();
+                } finally { db.endTransaction(); }
+                record = new pa.c(id, name, episode, position, duration, created, modified, video, detail, poster);
+            }
+            if (db != null) { db.close(); db = null; }
+            bumpSyncVersion();
+            PlaybackSaveGuard.INSTANCE.initialize(context);
+            PlaybackSaveGuard.INSTANCE.committed(record.b, record.c, record.d);
+            SyncVersion version = SyncVersionStore.localCommit(context, record.b, record.i,
+                    record.g, FamilyIdentity.get(context).deviceId());
+            publishPlaybackProgress(record, true, version);
+            CloudSyncClient.onCommittedSave(true);
+            sLastFinalFlushName = record.b;
+            sLastFinalFlushEpisode = record.c;
+            sLastFinalFlushPosition = record.d;
+            sLastFinalFlushAt = android.os.SystemClock.elapsedRealtime();
+            Log.i(TAG, "Flushed final playback position before pause");
+            return true;
+        } catch (Throwable e) {
+            Log.w(TAG, "Final playback flush deferred: " + e.getClass().getSimpleName());
+            return false;
+        } finally {
+            if (cursor != null) cursor.close();
+            if (db != null) db.close();
+        }
+    }
+
+    public static void onHistoryOpened() {
+        requestSyncDebounced();
+        Context context = getAppContext();
+        if (context != null) CloudSyncClient.fetchOnHistory(context);
+    }
+
+    public static boolean skipUnchangedPlaybackSave(Object record) {
+        pa.c rec = (pa.c) record;
+        PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
+        boolean playing = false;
+        try { playing = sActiveExoPlayer != null && ((androidx.compose.foundation.layout.s0) sActiveExoPlayer).m(); }
+        catch (Throwable ignored) { }
+        return PlaybackSaveGuard.INSTANCE.shouldSkip(rec.b, rec.c, rec.d, playing);
+    }
+
+    public static void onRemoteProgress(String name, long modified) {
+        try {
+            if (name != null && sActiveVideoAddress != null && name.equals(((qa.f0) sActiveVideoAddress).b)) {
+                PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
+                PlaybackSaveGuard.INSTANCE.remoteUpdated(name, modified);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    public static void onPlaybackSaveCommitted(Object record) {
+        pa.c rec = (pa.c) record;
+        PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
+        boolean critical = PlaybackSaveGuard.INSTANCE.isNewPlaybackEvent(rec.b, rec.c)
+                || PlaybackEvent.nearEnd(rec.d, rec.e);
+        if (!PlaybackSaveGuard.INSTANCE.committedIfCurrent(rec.b, rec.c, rec.d, rec.g)) return;
+        Context context = getAppContext();
+        String deviceId = FamilyIdentity.get(context).deviceId();
+        SyncVersion version = SyncVersionStore.localCommit(context, rec.b, rec.i, rec.g, deviceId);
+        publishPlaybackProgress(record, critical, version);
+        if (critical) CloudSyncClient.onCommittedSave(true);
+    }
+
+    /** Merges one validated peer snapshot in place; stale rows never trigger any delete. */
+    public static boolean mergeCloudSnapshot(JSONObject snapshot, String peerId) {
+        return CloudSnapshotMerger.merge(snapshot);
+    }
+
+    public static void offerCloudHandoff(String name, String episode, long position, String url, long modified) {
+        onRemoteProgress(name, modified);
+        sHandoff.offer(name, episode, position, url, modified);
+    }
+
+    /** Called only after the Room save coroutine has completed successfully. */
+    public static void onRecordSaved() {
+        CloudSyncClient.onCommittedSave();
+    }
+
+    public static String formatButtonText(Object recordObj, Object movieDetailsObj, String fallbackText) {
+        try {
+            pa.c record = resolveLatestRecord(recordObj, movieDetailsObj);
+            if (record != null && record.c != null && !record.c.isEmpty()) {
+                int percent = 0;
+                if (record.e > 0) {
+                    percent = (int) Math.round((record.d * 100.0) / record.e);
+                }
+                String ep = record.c;
+                if (!ep.contains("第") && !ep.contains("集")) {
+                    ep = "第" + ep + "集";
+                }
+                return "继续播放 " + ep + " " + percent + "%";
+            }
+        } catch (Throwable ignored) {}
+        return fallbackText;
+    }
+
+
+    public static final kotlinx.coroutines.flow.r2 sSyncVersionFlow = kotlinx.coroutines.flow.j.b(0);
+
+    public static Object sRoomDb = null;
+
+    public static void bumpSyncVersion() {
+        if (sRoomDb != null) {
+            try {
+                // 1. Invoke ((androidx.room.x) sRoomDb).g().b()
+                java.lang.reflect.Method gMethod = sRoomDb.getClass().getMethod("g");
+                Object tracker = gMethod.invoke(sRoomDb);
+                if (tracker != null) {
+                    java.lang.reflect.Method bMethod = tracker.getClass().getMethod("b");
+                    bMethod.invoke(tracker);
+                    Log.i(TAG, "Triggered Room invalidationTracker.refreshVersionsSync()");
+
+                    // 2. Force Room ObservedTableVersions (androidx.room.p) to increment tableId 0 ("records").
+                    // Writes via external SQLiteDatabase connections do NOT fire Room's connection-scoped TEMP triggers.
+                    try {
+                        java.lang.reflect.Field bField = tracker.getClass().getDeclaredField("b");
+                        bField.setAccessible(true);
+                        Object j0Tracker = bField.get(tracker);
+                        if (j0Tracker != null) {
+                            java.lang.reflect.Field iField = j0Tracker.getClass().getDeclaredField("i");
+                            iField.setAccessible(true);
+                            Object observedVersions = iField.get(j0Tracker);
+                            if (observedVersions != null) {
+                                java.lang.reflect.Method bVersionsMethod = observedVersions.getClass().getMethod("b", java.util.Set.class);
+                                bVersionsMethod.invoke(observedVersions, java.util.Collections.singleton(Integer.valueOf(0)));
+                                Log.i(TAG, "Triggered ObservedTableVersions.b for table 0 (records)");
+                            }
+                        }
+                    } catch (Throwable t2) {
+                        Log.w(TAG, "Failed to update ObservedTableVersions: " + t2.getMessage());
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to refresh Room tracker: " + t.getMessage());
+            }
+        }
+        if (sSyncVersionFlow != null) {
+            try {
+                int next = ((Integer) sSyncVersionFlow.getValue()) + 1;
+                sSyncVersionFlow.j(next);
+                Log.i(TAG, "bumpSyncVersion to " + next);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+}
