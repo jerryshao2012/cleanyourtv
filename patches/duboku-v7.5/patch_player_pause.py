@@ -41,4 +41,39 @@ clean_body, removed = hook_pattern.subn("", body)
 if removed == 0 and "LanSyncManager;->onActivityPause(Landroid/app/Activity;)V" in body:
     raise SystemExit(f"Unrecognized pause hook in n0.smali: {path}")
 updated = source[:method_start] + hook + clean_body + source[method_end:]
+
+state_marker = ".method public final i(I)V\n    .locals 6\n"
+state_start = updated.find(state_marker)
+if state_start < 0 or updated.find(state_marker, state_start + len(state_marker)) >= 0:
+    raise SystemExit(f"Unexpected n0.smali i(I)V layout: {path}")
+state_end = updated.find(".end method", state_start)
+if state_end < 0:
+    raise SystemExit(f"Unexpected n0.smali i(I)V layout: {path}")
+state_body_start = state_start + len(state_marker)
+state_body = updated[state_body_start:state_end]
+resume_pattern = re.compile(
+    r"(?ms)^    const/4 v0, 0x3\n"
+    r".*?^    if-ne p1, v0, (?P<done>:cond_[\w$]+)\n"
+    r".*?^    invoke-static \{v0, v1, v2, v3\}, Lcom/supertws/dubokutv/LanSyncManager;->maybeAutoNextOnResume\(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;\)Z\n"
+    r".*?^    return-void\n"
+    r"(?:(?:[ \t]*\n)*(?:    \.line \d+\n(?:[ \t]*\n)*)?    (?P=done)\n)?"
+)
+resume_hook = """.method public final i(I)V
+    .locals 6
+    const/4 v0, 0x3
+    if-ne p1, v0, :cond_sync_resume_done
+    iget-object v0, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->y:Landroidx/media3/exoplayer/ExoPlayer;
+    iget-object v1, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->c:Lqa/f0;
+    iget-object v2, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->b:Lcom/supertws/dubokutv/data/models/PlayModeSelection;
+    iget-object v3, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->d:Lrb/k;
+    invoke-static {v0, v1, v2, v3}, Lcom/supertws/dubokutv/LanSyncManager;->maybeAutoNextOnResume(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
+    move-result v0
+    if-eqz v0, :cond_sync_resume_done
+    return-void
+    :cond_sync_resume_done
+"""
+clean_state_body, removed_resume = resume_pattern.subn("", state_body)
+if removed_resume == 0 and "LanSyncManager;->maybeAutoNextOnResume(" in state_body:
+    raise SystemExit(f"Unrecognized resume hook in n0.smali: {path}")
+updated = updated[:state_start] + resume_hook + clean_state_body + updated[state_end:]
 path.write_text(updated)

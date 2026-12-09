@@ -40,10 +40,14 @@ class PatchPlayerPauseIdempotentTest(unittest.TestCase):
                 + HOOK
                 + "    iget p1, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->a:I\n"
                 + ".end method\n"
+                + ".method public final i(I)V\n    .locals 6\n"
+                + "    iget v0, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->a:I\n"
+                + ".end method\n"
             )
             subprocess.run([sys.executable, str(PATCHER), str(target)], check=True)
             first = target.read_text()
             self.assertEqual(first.count("LanSyncManager;->onActivityPause("), 1)
+            self.assertEqual(first.count("LanSyncManager;->maybeAutoNextOnResume("), 1)
             subprocess.run([sys.executable, str(PATCHER), str(target)], check=True)
             self.assertEqual(target.read_text(), first)
 
