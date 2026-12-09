@@ -9,7 +9,8 @@ One-way sync from remote URL to local directory:
 """
 
 import argparse
-import base64
+import http.cookiejar
+import json
 import os
 import re
 import shutil
@@ -30,12 +31,56 @@ YSUPAN_BASE = "https://xiaomihezi.ysupan.com"
 HOST_REACHABLE = {}
 
 HEADERS = {
-    "Referer": f"{YSUPAN_BASE}/f_ht/ajcx/000ht.html?bbh=1183",
+    "Referer": f"{YSUPAN_BASE}/",
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     ),
 }
+
+_SESSION = {"opener": None, "token": None, "dlmc": "xiaomihezi", "ym": "ysupan.com"}
+
+
+def _ensure_session():
+    """Fetch landing page once to obtain antiforgery cookie, token, and space metadata."""
+    if _SESSION["opener"] is not None and _SESSION["token"]:
+        return _SESSION
+    cj = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    req = urllib.request.Request(f"{YSUPAN_BASE}/", headers=HEADERS)
+    html = opener.open(req, timeout=15).read().decode("utf-8", errors="ignore")
+    tok_match = re.search(r'data-verification-token="([^"]+)"', html)
+    if not tok_match:
+        raise RuntimeError("页面中未找到 data-verification-token")
+    dlmc_match = re.search(r'data-dlmc="([^"]+)"', html)
+    ym_match = re.search(r'"ym"\s*:\s*"([^"]+)"', html)
+    _SESSION["opener"] = opener
+    _SESSION["token"] = tok_match.group(1)
+    if dlmc_match:
+        _SESSION["dlmc"] = dlmc_match.group(1)
+    if ym_match:
+        _SESSION["ym"] = ym_match.group(1)
+    return _SESSION
+
+
+def _post_legacy_api(operation, payload):
+    """Call ysupan /legacy-api/<operation> with antiforgery token + session cookie."""
+    sess = _ensure_session()
+    body = urllib.parse.urlencode({
+        "dlmc": sess["dlmc"],
+        "payload": json.dumps(payload, separators=(",", ":")),
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"{YSUPAN_BASE}/legacy-api/{operation}",
+        data=body,
+        headers={
+            **HEADERS,
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+            "RequestVerificationToken": sess["token"],
+        },
+    )
+    with sess["opener"].open(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="ignore"))
 
 
 def is_host_reachable(hostname, port=443, timeout=1.5):
@@ -87,20 +132,15 @@ def sanitize_folder_name(name):
 
 
 def fetch_remote_categories():
-    """Fetch folder IDs and names from remote."""
-    url = f"{YSUPAN_BASE}/f_ht/ajcx/ml.aspx?cz=ml_dq&_dlmc=xiaomihezi&_dlmm="
+    """Fetch folder IDs and names from remote /legacy-api/directories."""
     try:
-        req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            content = resp.read().decode("utf-8", errors="ignore")
-        if "]" not in content:
-            return []
-        raw_html = base64.b64decode(content.split("]")[1]).decode("utf-8", errors="ignore")
+        data = _post_legacy_api("directories", {})
         folders = []
-        for m in re.finditer(r'id="ml_([0-9]+)"[^>]*>.*?<a[^>]*>([^<]+)</a>', raw_html, re.DOTALL):
-            mlbh = int(m.group(1))
-            cat_name = sanitize_folder_name(m.group(2).strip())
-            folders.append((mlbh, cat_name))
+        for item in data.get("lb") or []:
+            mlbh = item.get("bh")
+            title = (item.get("bt") or "").strip()
+            if isinstance(mlbh, int) and title:
+                folders.append((mlbh, sanitize_folder_name(title)))
         return folders
     except Exception as e:
         print(f"读取远程目录失败: {e}")
@@ -108,26 +148,31 @@ def fetch_remote_categories():
 
 
 def fetch_folder_apks(mlbh, cat_name):
-    """Fetch all APK entries in a remote category."""
-    url = f"{YSUPAN_BASE}/f_ht/ajcx/wj.aspx?cz=dq&jsq=0&mlbh={mlbh}&wjpx=1&_dlmc=xiaomihezi&_dlmm="
+    """Fetch all APK entries in a remote category via /legacy-api/records."""
     items = []
     try:
-        req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            content = resp.read().decode("utf-8", errors="ignore")
-        if "]" not in content:
+        data = _post_legacy_api("records", {"mlbh": mlbh, "kqmm": "", "wjbh": 0, "ip1": ""})
+        sess = _ensure_session()
+        xzpz = ((data.get("ml") or {}).get("xzpz") or "").split(",")[0]
+        if not xzpz:
             return []
-        raw_html = base64.b64decode(content.split("]")[1]).decode("utf-8", errors="ignore")
-        for m in re.finditer(r'<li[^>]*>.*?<a[^>]+href="([^"]+)"[^>]*>([^<]+)</a>(?:.*?<label>([^<]*)</label>)?', raw_html, re.DOTALL):
-            href, name = m.group(1), m.group(2).strip()
-            desc = (m.group(3) or "").strip()
-            if name.lower().endswith(".apk"):
-                items.append({
-                    "name": name,
-                    "url": href,
-                    "category": cat_name,
-                    "desc": desc,
-                })
+        for rec in data.get("lb") or []:
+            name = (rec.get("wjm") or "").strip()
+            fwq = (rec.get("fwq") or "").strip().lower()
+            pz = (rec.get("pz") or "").strip()
+            if not name.lower().endswith(".apk") or not fwq or not pz:
+                continue
+            host = "y.ys168.com:8100" if fwq == "x" else f"ys-{fwq}.{sess['ym']}"
+            href = (
+                f"https://{host}/v0/{urllib.parse.quote(sess['dlmc'], safe='')}/"
+                f"{xzpz}/{urllib.parse.quote(pz, safe='')}/{name}?lx=xz"
+            )
+            items.append({
+                "name": name,
+                "url": href,
+                "category": cat_name,
+                "desc": (rec.get("bt") or "").strip(),
+            })
     except Exception as e:
         print(f"  [warn] 读取分类 {cat_name} 出错: {e}")
     return items
