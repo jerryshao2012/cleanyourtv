@@ -23,6 +23,10 @@
 
     invoke-static {v6, v15}, Lcom/supertws/dubokutv/LanSyncManager;->registerActiveVideo(Ljava/lang/Object;Ljava/lang/Object;)V
 
+    move-wide/from16 v7, p1
+
+    invoke-static {v6, v7, v8}, Lcom/supertws/dubokutv/LanSyncManager;->recordResumeStartOffset(Ljava/lang/Object;J)V
+
     move-object/from16 v4, p9
 
     move-object/from16 v7, p10

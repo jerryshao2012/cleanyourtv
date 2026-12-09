@@ -86,7 +86,7 @@ class FamilyPanelNavigationTest(unittest.TestCase):
         script = BUILD.read_text()
         self.assertIn('smali_classes6', script)
         self.assertIn("-name 'FamilySyncPanel$*.smali'", script)
-        self.assertIn("FamilySyncRoute.smali", script)
+        self.assertTrue((PATCH / "smali_classes3/com/supertws/dubokutv/presentation/screens/profile/FamilySyncRoute.smali").exists())
         self.assertTrue(list((PATCH / "smali_classes6/com/supertws/dubokutv").glob("FamilySyncPanel*.smali")))
         self.assertTrue((PATCH / "smali_classes6/com/supertws/dubokutv/FamilyAuthClient.smali").exists())
         self.assertTrue(list((PATCH / "smali_classes6/com/supertws/dubokutv").glob("FamilySyncPanel$$ExternalSyntheticLambda*.smali")))

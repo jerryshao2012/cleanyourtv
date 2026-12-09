@@ -1,0 +1,29 @@
+from pathlib import Path
+import unittest
+
+
+PATCH = Path(__file__).resolve().parents[1]
+
+
+class ResumeAutoNextTest(unittest.TestCase):
+    def test_java_and_smali_implement_15s_threshold_and_hooks(self):
+        java = (PATCH / "LanSyncManager.java").read_text()
+        smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager.smali").read_text()
+        p0 = (PATCH / "smali_classes3/com/supertws/dubokutv/presentation/screens/videoPlayer/p0.smali").read_text()
+        patcher = (PATCH / "patch_player_pause.py").read_text()
+
+        self.assertIn("RESUME_AUTO_NEXT_THRESHOLD_MS = 15_000L", java)
+        self.assertIn("maybeAutoNextOnResume(", java)
+        self.assertIn("recordResumeStartOffset(", java)
+
+        self.assertIn(".method public static recordResumeStartOffset(Ljava/lang/Object;J)V", smali)
+        self.assertIn(".method static shouldAutoNextOnResume(JJZLjava/lang/String;)Z", smali)
+        self.assertIn("const-wide/16 v1, 0x3a98", smali)
+        self.assertIn(".method public static maybeAutoNextOnResume(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", smali)
+
+        self.assertIn("LanSyncManager;->recordResumeStartOffset(Ljava/lang/Object;J)V", p0)
+        self.assertIn("LanSyncManager;->maybeAutoNextOnResume(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", patcher)
+
+
+if __name__ == "__main__":
+    unittest.main()

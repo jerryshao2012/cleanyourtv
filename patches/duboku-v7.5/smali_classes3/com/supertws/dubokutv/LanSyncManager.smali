@@ -51,6 +51,10 @@
 
 .field private static volatile sLastIncomingSyncResponseAt:J
 
+.field private static volatile sLastResumeKey:Ljava/lang/String;
+
+.field private static volatile sPendingResumeOffset:J
+
 .field private static volatile sLastRequestSyncTime:J
 
 .field private static volatile sLastSentEpisode:Ljava/lang/String;
@@ -505,6 +509,8 @@
     const/4 v3, 0x5
 
     invoke-virtual {p0, v3, v1, v2}, Landroidx/compose/foundation/layout/s0;->s(IJ)V
+
+    sput-wide v1, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
 
     .line 687
     const/4 p0, 0x0
@@ -3293,8 +3299,219 @@
     return-void
 .end method
 
+.method public static recordResumeStartOffset(Ljava/lang/Object;J)V
+    .registers 8
+
+    :try_start_0
+    if-nez p0, :cond_nonnull
+
+    return-void
+
+    :cond_nonnull
+    check-cast p0, Lqa/f0;
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+
+    iget-object v1, p0, Lqa/f0;->b:Ljava/lang/String;
+
+    if-nez v1, :cond_b_ok
+
+    const-string v1, ""
+
+    :cond_b_ok
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const/4 v1, 0x0
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
+
+    iget-object v1, p0, Lqa/f0;->c:Ljava/lang/String;
+
+    if-nez v1, :cond_c_ok
+
+    const-string v1, ""
+
+    :cond_c_ok
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_new_key
+
+    return-void
+
+    :cond_new_key
+    sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
+
+    const-wide/16 v1, 0x0
+
+    cmp-long v3, p1, v1
+
+    if-lez v3, :cond_zero
+
+    goto :goto_store
+
+    :cond_zero
+    move-wide p1, v1
+
+    :goto_store
+    sput-wide p1, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    :catchall_0
+    return-void
+.end method
+
+.method static shouldAutoNextOnResume(JJZLjava/lang/String;)Z
+    .registers 10
+
+    const/4 v0, 0x0
+
+    if-nez p4, :cond_check_pos
+
+    return v0
+
+    :cond_check_pos
+    const-wide/16 v1, 0x0
+
+    cmp-long v3, p0, v1
+
+    if-lez v3, :cond_ret_false
+
+    cmp-long v3, p2, v1
+
+    if-lez v3, :cond_ret_false
+
+    if-eqz p5, :cond_ret_false
+
+    invoke-virtual {p5}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v3
+
+    if-eqz v3, :cond_check_diff
+
+    return v0
+
+    :cond_check_diff
+    sub-long/2addr p2, p0
+
+    const-wide/16 v1, 0x3a98
+
+    cmp-long v3, p2, v1
+
+    if-gtz v3, :cond_ret_false
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :cond_ret_false
+    return v0
+.end method
+
+.method public static maybeAutoNextOnResume(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
+    .registers 12
+
+    const/4 v7, 0x0
+
+    :try_start_0
+    sget-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
+
+    const-wide/16 v2, 0x0
+
+    cmp-long v4, v0, v2
+
+    if-gtz v4, :cond_has_offset
+
+    return v7
+
+    :cond_has_offset
+    sput-wide v2, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
+
+    if-eqz p0, :cond_ret_false
+
+    if-eqz p1, :cond_ret_false
+
+    if-nez p3, :cond_check_mode
+
+    return v7
+
+    :cond_check_mode
+    check-cast p1, Lqa/f0;
+
+    instance-of v4, p2, Ljava/lang/Enum;
+
+    if-eqz v4, :cond_not_auto
+
+    check-cast p2, Ljava/lang/Enum;
+
+    invoke-virtual {p2}, Ljava/lang/Enum;->name()Ljava/lang/String;
+
+    move-result-object v4
+
+    const-string v5, "AutoNext"
+
+    invoke-virtual {v5, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v4
+
+    goto :goto_dur
+
+    :cond_not_auto
+    const/4 v4, 0x0
+
+    :goto_dur
+    check-cast p0, Landroidx/media3/exoplayer/h0;
+
+    invoke-virtual {p0}, Landroidx/media3/exoplayer/h0;->R()J
+
+    move-result-wide v2
+
+    iget-object v5, p1, Lqa/f0;->k:Ljava/lang/String;
+
+    invoke-static/range {v0 .. v5}, Lcom/supertws/dubokutv/LanSyncManager;->shouldAutoNextOnResume(JJZLjava/lang/String;)Z
+
+    move-result v6
+
+    if-nez v6, :cond_do_next
+
+    return v7
+
+    :cond_do_next
+    check-cast p3, Lrb/k;
+
+    invoke-interface {p3, v5}, Lrb/k;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :cond_ret_false
+    return v7
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    :catchall_0
+    return v7
+.end method
+
 .method public static onActivityPause(Landroid/app/Activity;)V
     .registers 2
+
+    const/4 v0, 0x0
+
+    sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
 
     .line 843
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->flushActivePlayback()Z
