@@ -106,11 +106,8 @@ for path in lib/arm64-v8a/libdubokutv.so lib/arm64-v8a/libdubokushim.so \
     }
 done
 
-cp "$WORK/release.apk" "$ROOT/apks/common/独播库TV_v7.5.apk"
 cp "$WORK/release.apk" "$ROOT/apks/common/Updated独播库TV_v7.5.apk"
 cp "$WORK/release.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
-cmp "$ROOT/apks/common/独播库TV_v7.5.apk" "$ROOT/apks/common/Updated独播库TV_v7.5.apk"
-cmp "$ROOT/apks/common/独播库TV_v7.5.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
-shasum -a 256 "$ROOT/apks/common/独播库TV_v7.5.apk" \
-    "$ROOT/apks/common/Updated独播库TV_v7.5.apk" \
+cmp "$ROOT/apks/common/Updated独播库TV_v7.5.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
+shasum -a 256 "$ROOT/apks/common/Updated独播库TV_v7.5.apk" \
     "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
