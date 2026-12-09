@@ -325,7 +325,7 @@ $BT/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android \
 
 - **需求**：TV 端选集默认正序（第01集排在最前），电视剧集数较多时，用户更习惯倒序查看最新更新剧集（从最后一集排到第一集）。
 - **实现**：
-  - 定位 TV 详情页选集列表渲染点：[`TvEpisodeList`（i0.smali）](file:///Users/jerryshao/Documents/cleantv/apks/patches/duboku-v7.5/smali_classes3/com/supertws/dubokutv/presentation/screens/moviedetail/i0.smali#L810-L820)。
+  - 定位 TV 详情页选集列表渲染点：[`TvEpisodeList`（i0.smali）](smali_classes3/com/supertws/dubokutv/presentation/screens/moviedetail/i0.smali)。
   - 在遍历 `episodeList` 渲染选集按钮前，增加 `invoke-static {v1}, Lkotlin/collections/r;->H0(Ljava/lang/Iterable;)Ljava/util/List;`（`CollectionsKt.reversed(Iterable)`），仅在 UI 渲染层将剧集倒序排列。
   - **核心保障**：底层数据模型 `Lqa/p;->o` 及播放器传参 `Lqa/f0;->n` 均保持不变，因此播放器内部的“自动下一集”、“剧集定位”等业务逻辑依然保持正向连贯，不受影响。
 

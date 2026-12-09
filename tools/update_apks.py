@@ -16,6 +16,10 @@ import sys
 import urllib.parse
 import urllib.request
 
+if any(a in ("-h", "--help") for a in sys.argv[1:]):
+    print((__doc__ or "").strip())
+    sys.exit(0)
+
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.abspath(os.path.join(TOOLS_DIR, "../.."))
 APKS_DIR = os.path.join(ROOT_DIR, "apks", "common")
