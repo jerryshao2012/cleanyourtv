@@ -272,7 +272,7 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 
 Sony 上按“家庭”退出的根因是 `FamilyIdentity` 在 `classes3.dex` 和 `classes6.dex` 不一致：运行时先加载旧 classes3 类，找不到 `enableSyncDefaultsIfUnset(Context)` 并抛出 `NoSuchMethodError`。现已将相同 smali 放入两个 dex，并让 `build_universal_apks.sh` 校验两份 smali 逐字节一致及发行目录与 `cleanyourtv` 镜像一致。Sony 家庭页确认显示 familyId `214cbca3-5707-46cf-b305-1c4aa924773d`；Worker 记录账号授权与账号查询成功，但该次 OAuth 没观察到快照 GET。
 
-Worker 当前生产版本 `ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`。通用 APK versionCode 33 / minSdk 22，SHA-256 `0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`，保留数据安装到 Sony、Hisense Fire TV（`192.168.87.37`）和 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`192.168.87.38`），三台启动后进程正常。小米盒子 3 未安装，手动包为 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`。
+Worker 当前生产版本 `ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`。通用 APK versionCode 33 / minSdk 22，SHA-256 `0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`，保留数据安装到 Sony、Hisense Fire TV（`192.168.87.37`）和 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`192.168.87.245`），三台启动后进程正常。小米盒子 3 未安装，手动包为 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`。
 
 ### 11.1 旧版加入码 API（当前 UI 不提供）
 

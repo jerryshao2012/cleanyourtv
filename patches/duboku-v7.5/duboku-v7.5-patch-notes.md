@@ -597,7 +597,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 
 - Sony 按“家庭”后退出的根因是 `FamilyIdentity` 同时存在于 `classes3.dex` 和 `classes6.dex`：`classes3` 优先加载了旧类，缺少新面板调用的 `enableSyncDefaultsIfUnset(Context)`，触发 `NoSuchMethodError`。修复为两个 dex 使用相同 smali，并在通用构建中逐字节比较 `FamilyIdentity` 的两份实现，同时检查发行目录与 `cleanyourtv` 镜像一致。
 - Sony Bravia UR3 上确认家庭页可正常显示，familyId 为 `214cbca3-5707-46cf-b305-1c4aa924773d`；Worker 日志确认账号授权与家庭账号查询成功。登录期间没有观察到快照 GET，因此本次只确认账号关联和加入家庭，不宣称快照同步已验收。
-- 通用 APK versionCode 33、minSdk 22，SHA-256：`0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`。保留应用数据覆盖安装到 Sony、Hisense Fire TV（`192.168.87.37`）及 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`192.168.87.38`）；三台启动后进程正常。
+- 通用 APK versionCode 33、minSdk 22，SHA-256：`0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`。保留应用数据覆盖安装到 Sony、Hisense Fire TV（`192.168.87.37`）及 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`192.168.87.245`）；三台启动后进程正常。
 - 小米盒子 3 保留手动安装包 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`，与通用包 SHA-256 相同；本轮未对它执行安装。
 - Worker 生产版本：`ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`。家庭面板、开关和 dex 一致性回归测试通过；完整通用 APK 构建成功。
 
