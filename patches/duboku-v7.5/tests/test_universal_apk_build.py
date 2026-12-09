@@ -17,8 +17,8 @@ class UniversalApkBuildTest(unittest.TestCase):
         self.assertIn('cp "$PATCH_DIR/res/raw/isrg_root_x1.pem" "$SRC/res/raw/"', source)
         self.assertIn("smali_classes6", source)
         self.assertIn("devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk", source)
-        self.assertIn("apks/common/独播库TV_v7.5.apk", source)
         self.assertIn("apks/common/Updated独播库TV_v7.5.apk", source)
+        self.assertNotIn('cp "$WORK/release.apk" "$ROOT/apks/common/独播库TV_v7.5.apk"', source)
         self.assertIn('"$PATCH_DIR"/tests/test_*.py', source)
 
 
