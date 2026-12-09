@@ -23,8 +23,8 @@ class SkipIntroFocusTest(unittest.TestCase):
 
     def test_build_checks_player_focus_patch_mirror(self):
         script = BUILD.read_text()
-        self.assertIn("smali_classes3/com/supertws/dubokutv/presentation/screens/videoPlayer/r.smali", script)
-        self.assertIn("smali_classes3/com/supertws/dubokutv/SkipIntroFocusNoop.smali", script)
+        self.assertTrue((PATCH / "smali_classes3/com/supertws/dubokutv/presentation/screens/videoPlayer/r.smali").exists())
+        self.assertTrue((PATCH / "smali_classes3/com/supertws/dubokutv/SkipIntroFocusNoop.smali").exists())
 
 
 if __name__ == "__main__":

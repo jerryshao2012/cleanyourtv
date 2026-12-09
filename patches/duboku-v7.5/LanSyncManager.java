@@ -49,6 +49,9 @@ public class LanSyncManager {
     private static volatile long sLastSentProgressMs = -1;
     private static volatile long sLastRequestSyncTime = 0;
     private static volatile long sLastIncomingSyncResponseAt;
+    private static volatile String sLastResumeKey = null;
+    private static volatile long sPendingResumeOffset = 0L;
+    private static final long RESUME_AUTO_NEXT_THRESHOLD_MS = 15_000L;
     private static final long SYNC_RESPONSE_DEBOUNCE_MS = 2000L;
     private static final long ACK_TIMEOUT_MS = 3000L;
     private static final long CLOCK_PROBE_INTERVAL_MS = 1_800_000L;
@@ -719,6 +722,42 @@ public class LanSyncManager {
         } catch (Throwable ignored) {}
     }
 
+    public static void recordResumeStartOffset(Object videoAddress, long startOffset) {
+        try {
+            if (videoAddress == null) return;
+            qa.f0 va = (qa.f0) videoAddress;
+            String key = (va.b != null ? va.b : "") + "\0" + (va.c != null ? va.c : "");
+            if (key.equals(sLastResumeKey)) return;
+            sLastResumeKey = key;
+            sPendingResumeOffset = startOffset > 0L ? startOffset : 0L;
+        } catch (Throwable ignored) {}
+    }
+
+    static boolean shouldAutoNextOnResume(long startOffset, long durationMs, boolean autoNextMode, String nextUrl) {
+        if (!autoNextMode || startOffset <= 0L || durationMs <= 0L) return false;
+        if (nextUrl == null || nextUrl.isEmpty()) return false;
+        return durationMs - startOffset <= RESUME_AUTO_NEXT_THRESHOLD_MS;
+    }
+
+    public static boolean maybeAutoNextOnResume(Object playerObj, Object videoAddress, Object playModeObj, Object refreshCallback) {
+        try {
+            long offset = sPendingResumeOffset;
+            if (offset <= 0L) return false;
+            sPendingResumeOffset = 0L;
+            if (playerObj == null || videoAddress == null || refreshCallback == null) return false;
+            qa.f0 va = (qa.f0) videoAddress;
+            boolean autoNext = playModeObj instanceof Enum && "AutoNext".equals(((Enum<?>) playModeObj).name());
+            long duration = ((androidx.media3.exoplayer.h0) playerObj).R();
+            if (!shouldAutoNextOnResume(offset, duration, autoNext, va.k)) return false;
+            Log.i(TAG, "Auto-next on resume: " + va.b + " " + va.c + " (" + (offset / 1000) + "s/" + (duration / 1000) + "s)");
+            ((rb.k) refreshCallback).invoke(va.k);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "maybeAutoNextOnResume error: " + t.getMessage());
+            return false;
+        }
+    }
+
     public static boolean checkSyncOnPlay(Object playerObj) {
         try {
             if (playerObj == null || sActiveVideoAddress == null) return false;
@@ -765,6 +804,7 @@ public class LanSyncManager {
             qa.f0 current = (qa.f0) sActiveVideoAddress;
             if (!pending.episode.equals(current.c) || !sPendingHandoffName.equals(current.b)) return;
             ((androidx.compose.foundation.layout.s0) playerObj).s(5, pending.position);
+            sPendingResumeOffset = pending.position;
             sPendingHandoff = null;
             sPendingHandoffName = null;
             showToast("已同步到 " + pending.episode + " " + (pending.position / 1000) + "秒");
@@ -924,6 +964,7 @@ public class LanSyncManager {
     }
 
     public static void onActivityPause(Activity activity) {
+        sLastResumeKey = null;
         if (!flushActivePlayback()) CloudSyncClient.onActivityPause();
     }
 
