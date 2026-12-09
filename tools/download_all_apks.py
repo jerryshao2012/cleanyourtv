@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -265,7 +266,83 @@ def download_file(url, dest_path, max_retries=3):
     return False
 
 
-def sync_apks(dest_dir, delete_orphans=False):
+def _find_aapt():
+    for candidate in (
+        os.path.join(os.environ.get("ANDROID_BUILD_TOOLS", ""), "aapt"),
+        "/opt/homebrew/share/android-commandlinetools/build-tools/34.0.0/aapt",
+        shutil.which("aapt") or "",
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def _apk_info(aapt_bin, apk_path):
+    """Return (package_name, version_code:int, version_name:str) or None."""
+    try:
+        out = subprocess.check_output(
+            [aapt_bin, "dump", "badging", apk_path],
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        ).decode("utf-8", errors="ignore")
+        m = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'", out)
+        if m:
+            return m.group(1), int(m.group(2)), m.group(3)
+    except Exception:
+        pass
+    return None
+
+
+def sync_common_apks(dest_dir, common_dir=DEFAULT_COMMON_DIR):
+    """Update non-patched APKs in apks/common/ when apks/downloads/ has a newer versionCode."""
+    if not os.path.isdir(common_dir):
+        return 0
+    aapt_bin = _find_aapt()
+    if not aapt_bin:
+        print("  [warn] 未找到 aapt，跳过 apks/common/ 版本同步")
+        return 0
+
+    common_by_pkg = {}
+    for fname in os.listdir(common_dir):
+        if not fname.lower().endswith(".apk") or fname.startswith("Updated"):
+            continue
+        full_p = os.path.join(common_dir, fname)
+        info = _apk_info(aapt_bin, full_p)
+        if info:
+            pkg, vc, vn = info
+            if pkg not in common_by_pkg or vc > common_by_pkg[pkg][1]:
+                common_by_pkg[pkg] = (fname, vc, vn)
+
+    best_dl_by_pkg = {}
+    for root, _, files in os.walk(dest_dir):
+        for fname in files:
+            if not fname.lower().endswith(".apk"):
+                continue
+            full_p = os.path.join(root, fname)
+            info = _apk_info(aapt_bin, full_p)
+            if info:
+                pkg, vc, vn = info
+                if pkg in common_by_pkg and (pkg not in best_dl_by_pkg or vc > best_dl_by_pkg[pkg][1]):
+                    best_dl_by_pkg[pkg] = (full_p, vc, vn)
+
+    updated = 0
+    for pkg, (dl_path, dl_vc, dl_vn) in best_dl_by_pkg.items():
+        old_name, old_vc, old_vn = common_by_pkg[pkg]
+        if dl_vc <= old_vc:
+            continue
+        prefix = old_name.split("_v")[0] if "_v" in old_name else os.path.splitext(old_name)[0]
+        new_name = f"{prefix}_v{dl_vn}.apk" if dl_vn else old_name
+        old_path = os.path.join(common_dir, old_name)
+        new_path = os.path.join(common_dir, new_name)
+        shutil.copy2(dl_path, new_path)
+        if new_name != old_name and os.path.exists(old_path):
+            os.remove(old_path)
+        print(f"  [更新 common] {old_name} (v{old_vn}/{old_vc}) -> {new_name} (v{dl_vn}/{dl_vc})")
+        updated += 1
+    return updated
+
+
+def sync_apks(dest_dir, delete_orphans=True):
     os.makedirs(dest_dir, exist_ok=True)
     print(f"============================================================")
     print(f"  APK 单向同步 (URL -> Local)")
@@ -371,6 +448,8 @@ def sync_apks(dest_dir, delete_orphans=False):
                         os.remove(full_p)
                         deleted_count += 1
 
+    common_updated = sync_common_apks(dest_dir)
+
     print("\n" + "=" * 60)
     print(f"同步完成！")
     print(f"  - 新增下载: {synced_count}")
@@ -380,6 +459,7 @@ def sync_apks(dest_dir, delete_orphans=False):
         print(f"  - 本地库补齐: {fallback_count}")
     if delete_orphans:
         print(f"  - 本地冗余清理: {deleted_count}")
+    print(f"  - common 目录更新: {common_updated}")
     print(f"  - 远程节点不可达/重试未果: {failed_count}")
     if failed_count > 0:
         print("\n提示: 失败的文件由于远程存储节点 (如 ys-L.ysupan.com) 离线或海外路由限制导致。")
@@ -396,8 +476,16 @@ def main():
     )
     parser.add_argument(
         "--delete",
+        dest="delete",
         action="store_true",
-        help="Delete local APK files that are no longer present on the remote site"
+        default=True,
+        help="Delete local APK files that are no longer present on the remote site (default: enabled)"
+    )
+    parser.add_argument(
+        "--no-delete",
+        dest="delete",
+        action="store_false",
+        help="Keep local APK files that are no longer present on the remote site"
     )
     args = parser.parse_args()
     sync_apks(args.dest, delete_orphans=args.delete)
