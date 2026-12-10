@@ -51,7 +51,7 @@ public class LanSyncManager {
     private static volatile long sLastIncomingSyncResponseAt;
     private static volatile String sLastResumeKey = null;
     private static volatile long sPendingResumeOffset = 0L;
-    private static final long RESUME_AUTO_NEXT_THRESHOLD_MS = 15_000L;
+    private static final long RESUME_AUTO_NEXT_THRESHOLD_MS = 100_000L;
     private static final long SYNC_RESPONSE_DEBOUNCE_MS = 2000L;
     private static final long ACK_TIMEOUT_MS = 3000L;
     private static final long CLOCK_PROBE_INTERVAL_MS = 1_800_000L;
