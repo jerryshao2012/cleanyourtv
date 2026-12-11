@@ -1051,6 +1051,8 @@
     move-object/from16 v32, v13
 
     invoke-virtual/range {v27 .. v34}, Lcom/supertws/dubokutv/HandoffProgress;->offer(Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;J)V
+
+    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->applyLiveHandoffIfActive()V
     :try_end_2ec
     .catch Ljava/lang/Exception; {:try_start_29a .. :try_end_2ec} :catch_3a4
     .catchall {:try_start_29a .. :try_end_2ec} :catchall_3a2
