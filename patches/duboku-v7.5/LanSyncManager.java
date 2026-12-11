@@ -729,9 +729,30 @@ public class LanSyncManager {
             String key = (va.b != null ? va.b : "") + "\0" + (va.c != null ? va.c : "");
             if (key.equals(sLastResumeKey)) return;
             sLastResumeKey = key;
-            sPendingResumeOffset = startOffset > 0L ? startOffset : 0L;
+            long resolved = startOffset > 0L ? startOffset : querySavedProgress(va.b, va.c);
+            sPendingResumeOffset = resolved > 0L ? resolved : 0L;
             Log.i(TAG, "recordResumeStartOffset: " + va.b + " " + va.c + " offset=" + (sPendingResumeOffset / 1000) + "s");
         } catch (Throwable ignored) {}
+    }
+
+    private static long querySavedProgress(String dramaName, String episode) {
+        if (dramaName == null || dramaName.isEmpty()) return 0L;
+        SQLiteDatabase db = null;
+        Cursor c = null;
+        try {
+            Context ctx = getAppContext();
+            if (ctx == null) return 0L;
+            db = ctx.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+            if (db == null) return 0L;
+            c = db.rawQuery("SELECT progressInMillis FROM records WHERE name = ? AND episode = ? ORDER BY modifiedAt DESC LIMIT 1",
+                    new String[]{dramaName, episode != null ? episode : ""});
+            if (c != null && c.moveToFirst()) return c.getLong(0);
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+            if (db != null) try { db.close(); } catch (Throwable ignored) {}
+        }
+        return 0L;
     }
 
     private static long querySavedDuration(String dramaName, String episode) {
@@ -772,13 +793,50 @@ public class LanSyncManager {
             sPendingResumeOffset = 0L;
             boolean autoNext = playModeObj instanceof Enum && "AutoNext".equals(((Enum<?>) playModeObj).name());
             Log.i(TAG, "maybeAutoNextOnResume: " + va.b + " " + va.c + " (" + (offset / 1000) + "s/" + (duration / 1000) + "s, autoNext=" + autoNext + ", hasNext=" + (va.k != null && !va.k.isEmpty()) + ")");
-            if (!shouldAutoNextOnResume(offset, duration, autoNext, va.k)) return false;
+            if (!shouldAutoNextOnResume(offset, duration, autoNext, va.k)) {
+                if (offset > 5_000L && ((androidx.media3.exoplayer.h0) playerObj).M() < 5_000L) {
+                    ((androidx.compose.foundation.layout.s0) playerObj).s(5, offset);
+                    Log.i(TAG, "Seek on resume fallback: " + va.b + " " + va.c + " @" + (offset / 1000) + "s");
+                }
+                return false;
+            }
             Log.i(TAG, "Auto-next on resume: " + va.b + " " + va.c + " -> next=" + va.k);
             ((rb.k) refreshCallback).invoke(va.k);
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "maybeAutoNextOnResume error: " + t.getMessage());
             return false;
+        }
+    }
+
+    public static void applyLiveHandoffIfActive() {
+        try {
+            if (sActiveExoPlayer == null || sActiveVideoAddress == null) return;
+            new Handler(Looper.getMainLooper()).post(LanSyncManager::applyLiveHandoffOnMain);
+        } catch (Throwable ignored) {}
+    }
+
+    static void applyLiveHandoffOnMain() {
+        try {
+            Object playerObj = sActiveExoPlayer;
+            Object addrObj = sActiveVideoAddress;
+            if (playerObj == null || addrObj == null) return;
+            qa.f0 va = (qa.f0) addrObj;
+            androidx.media3.exoplayer.h0 player = (androidx.media3.exoplayer.h0) playerObj;
+            HandoffProgress.Record remote = sHandoff.select(va.b, va.c, player.M());
+            if (remote == null) return;
+            if (remote.episode.equals(va.c) && sActiveRefreshCallback != null) {
+                long dur = player.R();
+                if (dur <= 0L) dur = querySavedDuration(va.b, va.c);
+                if (shouldAutoNextOnResume(remote.position, dur, true, va.k)) {
+                    Log.i(TAG, "Auto-next on live handoff: " + va.b + " " + va.c + " -> next=" + va.k);
+                    ((rb.k) sActiveRefreshCallback).invoke(va.k);
+                    return;
+                }
+            }
+            checkSyncOnPlay(playerObj);
+        } catch (Throwable t) {
+            Log.w(TAG, "applyLiveHandoffOnMain error: " + t.getMessage());
         }
     }
 
