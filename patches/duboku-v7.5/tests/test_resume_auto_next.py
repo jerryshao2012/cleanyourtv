@@ -13,10 +13,12 @@ class ResumeAutoNextTest(unittest.TestCase):
         patcher = (PATCH / "patch_player_pause.py").read_text()
 
         self.assertIn("RESUME_AUTO_NEXT_THRESHOLD_MS = 100_000L", java)
+        self.assertIn("querySavedDuration(", java)
         self.assertIn("maybeAutoNextOnResume(", java)
         self.assertIn("recordResumeStartOffset(", java)
 
         self.assertIn(".method public static recordResumeStartOffset(Ljava/lang/Object;J)V", smali)
+        self.assertIn(".method private static querySavedDuration(Ljava/lang/String;Ljava/lang/String;)J", smali)
         self.assertIn(".method static shouldAutoNextOnResume(JJZLjava/lang/String;)Z", smali)
         self.assertIn("const-wide/32 v1, 0x186a0", smali)
         self.assertIn(".method public static maybeAutoNextOnResume(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", smali)
