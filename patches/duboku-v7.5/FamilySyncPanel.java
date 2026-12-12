@@ -249,6 +249,7 @@ public final class FamilySyncPanel extends ScrollView {
                                 identity.setCloudSyncEnabled(true);
                                 identity.setLanSyncEnabled(true);
                                 CloudSyncClient.fetchOnHistory(host.getApplicationContext());
+                                LanSyncManager.requestSyncFromLan();
                                 host.runOnUiThread(() -> {
                                     if (screen != 6) return;
                                     accountLinked = true;

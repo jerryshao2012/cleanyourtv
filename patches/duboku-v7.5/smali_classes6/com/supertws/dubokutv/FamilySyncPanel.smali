@@ -928,6 +928,8 @@
 
     invoke-static {p1}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchOnHistory(Landroid/content/Context;)V
 
+    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
+
     .line 252
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
