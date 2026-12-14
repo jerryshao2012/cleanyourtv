@@ -51,6 +51,8 @@ public class LanSyncManager {
     private static volatile long sLastIncomingSyncResponseAt;
     private static volatile String sLastResumeKey = null;
     private static volatile long sPendingResumeOffset = 0L;
+    private static volatile long sResumeSyncHoldUntilMs = 0L;
+    private static final long RESUME_SYNC_HOLD_MS = 4_000L;
     private static final long RESUME_AUTO_NEXT_THRESHOLD_MS = 100_000L;
     private static final long SYNC_RESPONSE_DEBOUNCE_MS = 2000L;
     private static final long ACK_TIMEOUT_MS = 3000L;
@@ -825,6 +827,7 @@ public class LanSyncManager {
             androidx.media3.exoplayer.h0 player = (androidx.media3.exoplayer.h0) playerObj;
             HandoffProgress.Record remote = sHandoff.select(va.b, va.c, player.M());
             if (remote == null) return;
+            sResumeSyncHoldUntilMs = 0L;
             if (remote.episode.equals(va.c) && sActiveRefreshCallback != null) {
                 long dur = player.R();
                 if (dur <= 0L) dur = querySavedDuration(va.b, va.c);
@@ -1040,6 +1043,9 @@ public class LanSyncManager {
 
     public static void onActivityResume(Activity activity) {
         sActiveActivity = activity;
+        if (sActiveExoPlayer != null) {
+            sResumeSyncHoldUntilMs = System.currentTimeMillis() + RESUME_SYNC_HOLD_MS;
+        }
         requestSyncDebounced();
         syncLanClock();
         CloudSyncClient.fetchOnResume(activity.getApplicationContext());
@@ -1125,13 +1131,33 @@ public class LanSyncManager {
         if (context != null) CloudSyncClient.fetchOnHistory(context);
     }
 
+    private static void dedupeOtherEpisodes(String dramaName, String detailPageUrl, String keepId) {
+        if ((dramaName == null || dramaName.isEmpty()) && (detailPageUrl == null || detailPageUrl.isEmpty())) return;
+        if (keepId == null || keepId.isEmpty()) return;
+        SQLiteDatabase db = null;
+        try {
+            Context ctx = getAppContext();
+            if (ctx == null) return;
+            db = ctx.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+            if (db == null) return;
+            db.execSQL("DELETE FROM records WHERE (name = ? OR (detailPageUrl != '' AND detailPageUrl = ?)) AND id != ?",
+                    new Object[]{dramaName != null ? dramaName : "", detailPageUrl != null ? detailPageUrl : "", keepId});
+        } catch (Throwable ignored) {
+        } finally {
+            if (db != null) try { db.close(); } catch (Throwable ignored) {}
+        }
+    }
+
     public static boolean skipUnchangedPlaybackSave(Object record) {
+        if (System.currentTimeMillis() < sResumeSyncHoldUntilMs) return true;
         pa.c rec = (pa.c) record;
         PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
         boolean playing = false;
         try { playing = sActiveExoPlayer != null && ((androidx.compose.foundation.layout.s0) sActiveExoPlayer).m(); }
         catch (Throwable ignored) { }
-        return PlaybackSaveGuard.INSTANCE.shouldSkip(rec.b, rec.c, rec.d, playing);
+        boolean skip = PlaybackSaveGuard.INSTANCE.shouldSkip(rec.b, rec.c, rec.d, playing);
+        if (!skip) dedupeOtherEpisodes(rec.b, rec.i, rec.a);
+        return skip;
     }
 
     public static void onRemoteProgress(String name, long modified) {

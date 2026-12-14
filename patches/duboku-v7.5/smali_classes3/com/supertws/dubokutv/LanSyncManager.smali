@@ -55,6 +55,8 @@
 
 .field private static volatile sPendingResumeOffset:J
 
+.field private static volatile sResumeSyncHoldUntilMs:J
+
 .field private static volatile sLastRequestSyncTime:J
 
 .field private static volatile sLastSentEpisode:Ljava/lang/String;
@@ -3947,6 +3949,10 @@
 
     if-eqz v9, :cond_done
 
+    const-wide/16 v0, 0x0
+
+    sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
+
     iget-object v0, v9, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
     iget-object v1, v7, Lqa/f0;->c:Ljava/lang/String;
@@ -4029,11 +4035,26 @@
 .end method
 
 .method public static onActivityResume(Landroid/app/Activity;)V
-    .registers 1
+    .registers 6
 
     .line 836
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveActivity:Landroid/app/Activity;
 
+    sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveExoPlayer:Ljava/lang/Object;
+
+    if-eqz v0, :cond_no_hold
+
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v0
+
+    const-wide/16 v2, 0xfa0
+
+    add-long/2addr v0, v2
+
+    sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
+
+    :cond_no_hold
     .line 837
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncDebounced()V
 
@@ -5952,9 +5973,113 @@
     return-void
 .end method
 
+.method private static dedupeOtherEpisodes(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+    .registers 9
+
+    if-eqz p2, :cond_done
+
+    invoke-virtual {p2}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v0
+
+    if-nez v0, :cond_done
+
+    const/4 v0, 0x0
+
+    :try_start_0
+    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
+
+    move-result-object v1
+
+    if-nez v1, :cond_open
+
+    return-void
+
+    :cond_open
+    const-string v2, "record_database"
+
+    const/4 v3, 0x0
+
+    invoke-virtual {v1, v2, v3, v0}, Landroid/content/Context;->openOrCreateDatabase(Ljava/lang/String;ILandroid/database/sqlite/SQLiteDatabase$CursorFactory;)Landroid/database/sqlite/SQLiteDatabase;
+
+    move-result-object v0
+
+    if-nez v0, :cond_exec
+
+    return-void
+
+    :cond_exec
+    const-string v1, "DELETE FROM records WHERE (name = ? OR (detailPageUrl != '' AND detailPageUrl = ?)) AND id != ?"
+
+    const/4 v2, 0x3
+
+    new-array v2, v2, [Ljava/lang/Object;
+
+    if-nez p0, :cond_n_ok
+
+    const-string p0, ""
+
+    :cond_n_ok
+    aput-object p0, v2, v3
+
+    if-nez p1, :cond_d_ok
+
+    const-string p1, ""
+
+    :cond_d_ok
+    const/4 v4, 0x1
+
+    aput-object p1, v2, v4
+
+    const/4 v4, 0x2
+
+    aput-object p2, v2, v4
+
+    invoke-virtual {v0, v1, v2}, Landroid/database/sqlite/SQLiteDatabase;->execSQL(Ljava/lang/String;[Ljava/lang/Object;)V
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    if-eqz v0, :cond_done
+
+    :try_start_1
+    invoke-virtual {v0}, Landroid/database/sqlite/SQLiteDatabase;->close()V
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_1
+
+    :catchall_1
+    return-void
+
+    :catchall_0
+    if-eqz v0, :cond_done
+
+    :try_start_2
+    invoke-virtual {v0}, Landroid/database/sqlite/SQLiteDatabase;->close()V
+    :try_end_2
+    .catchall {:try_start_2 .. :try_end_2} :catchall_2
+
+    :catchall_2
+    :cond_done
+    return-void
+.end method
+
 .method public static skipUnchangedPlaybackSave(Ljava/lang/Object;)Z
     .registers 9
 
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v0
+
+    sget-wide v2, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
+
+    cmp-long v4, v0, v2
+
+    if-gez v4, :cond_no_resume_hold
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :cond_no_resume_hold
     .line 905
     check-cast p0, Lpa/c;
 
@@ -6017,9 +6142,20 @@
 
     invoke-virtual/range {v2 .. v7}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->shouldSkip(Ljava/lang/String;Ljava/lang/String;JZ)Z
 
-    move-result p0
+    move-result v0
 
-    return p0
+    if-nez v0, :cond_ret_skip
+
+    iget-object v1, p0, Lpa/c;->b:Ljava/lang/String;
+
+    iget-object v2, p0, Lpa/c;->i:Ljava/lang/String;
+
+    iget-object v3, p0, Lpa/c;->a:Ljava/lang/String;
+
+    invoke-static {v1, v2, v3}, Lcom/supertws/dubokutv/LanSyncManager;->dedupeOtherEpisodes(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+
+    :cond_ret_skip
+    return v0
 .end method
 
 .method public static declared-synchronized syncLanClock()V
