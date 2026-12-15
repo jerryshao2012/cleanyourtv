@@ -448,6 +448,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnWifi = findViewById(R.id.btnWifi);
         shamsiDate = findViewById(R.id.shamsiDate);
         stats = findViewById(R.id.stats);
+        if (stats != null) {
+            stats.setOnClickListener(v -> {
+                Intent it = null;
+                try {
+                    it = getPackageManager().getLeanbackLaunchIntentForPackage("io.github.sumyabazar1.weather");
+                    if (it == null) it = getPackageManager().getLaunchIntentForPackage("io.github.sumyabazar1.weather");
+                } catch (Exception ignored) {
+                }
+                if (it != null) {
+                    try {
+                        startActivity(it);
+                        return;
+                    } catch (Exception ignored) {
+                    }
+                }
+                showWeatherForecastDialog();
+            });
+        }
         raceCalendar = cfg.raceCalendar;
         racePanel = findViewById(R.id.racePanel);
         raceKicker = findViewById(R.id.raceKicker);
@@ -1950,6 +1968,47 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private long lastWeatherMs;
     private String cachedWeather = "";
+    private volatile String[] weatherForecastDays = null;
+
+    private void showWeatherForecastDialog() {
+        if (weatherForecastDays == null || weatherForecastDays.length == 0) {
+            new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Toronto 天气预报")
+                    .setMessage(cachedWeather.isEmpty() ? "天气数据获取中，请稍候…" : cachedWeather)
+                    .setPositiveButton("确定", null)
+                    .show();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Toronto 未来一周天气预报")
+                .setItems(weatherForecastDays, null)
+                .setPositiveButton("确定", null)
+                .show();
+    }
+
+    private static String formatWeekday(String dateStr, int index) {
+        if (index == 0) return "今日";
+        if (index == 1) return "明日";
+        if (index == 2) return "后日";
+        try {
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+            java.util.Date parsed = sdf.parse(dateStr);
+            if (parsed != null) {
+                java.util.Calendar cal = java.util.Calendar.getInstance();
+                cal.setTime(parsed);
+                switch (cal.get(java.util.Calendar.DAY_OF_WEEK)) {
+                    case java.util.Calendar.MONDAY: return "周一";
+                    case java.util.Calendar.TUESDAY: return "周二";
+                    case java.util.Calendar.WEDNESDAY: return "周三";
+                    case java.util.Calendar.THURSDAY: return "周四";
+                    case java.util.Calendar.FRIDAY: return "周五";
+                    case java.util.Calendar.SATURDAY: return "周六";
+                    case java.util.Calendar.SUNDAY: return "周日";
+                }
+            }
+        } catch (Throwable ignored) {}
+        return dateStr;
+    }
 
     private String readStatsLine() {
         String ext = readFirstLine("/sdcard/Android/data/com.gathin.tvhome/files/weather.txt");
@@ -1970,7 +2029,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) new java.net.URL(
                         "https://api.open-meteo.com/v1/forecast?latitude=43.6532&longitude=-79.3832"
                         + "&current=temperature_2m,apparent_temperature,weather_code,is_day"
-                        + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=America%2FToronto&forecast_days=3").openConnection();
+                        + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=America%2FToronto&forecast_days=7").openConnection();
                 final String targetIp = host;
                 if (!"api.open-meteo.com".equals(targetIp) || Build.VERSION.SDK_INT < 26) {
                     javax.net.ssl.SSLSocketFactory baseFactory = javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory();
@@ -2015,11 +2074,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     org.json.JSONArray maxs = daily.getJSONArray("temperature_2m_max");
                     org.json.JSONArray mins = daily.getJSONArray("temperature_2m_min");
                     org.json.JSONArray codes = daily.getJSONArray("weather_code");
+                    org.json.JSONArray times = daily.optJSONArray("time");
                     int hi0 = (int) Math.round(maxs.getDouble(0)), lo0 = (int) Math.round(mins.getDouble(0));
                     int hi1 = (int) Math.round(maxs.getDouble(1)), lo1 = (int) Math.round(mins.getDouble(1));
                     int c1 = codes.getInt(1);
                     cachedWeather = "Toronto  " + weatherDesc(code, day) + " " + temp + "°C (体感 " + feels + "°C)   ·   今日 "
                             + hi0 + "° / " + lo0 + "°   ·   明日 " + weatherDesc(c1, true) + " " + hi1 + "° / " + lo1 + "°";
+
+                    int numDays = Math.min(7, codes.length());
+                    String[] forecastList = new String[numDays];
+                    for (int i = 0; i < numDays; i++) {
+                        int c = codes.getInt(i);
+                        int hi = (int) Math.round(maxs.getDouble(i));
+                        int lo = (int) Math.round(mins.getDouble(i));
+                        String dateStr = times != null ? times.optString(i, "") : "";
+                        String dayLabel = formatWeekday(dateStr, i);
+                        forecastList[i] = String.format(java.util.Locale.ROOT, "%-4s  %s  %2d°C ~ %2d°C", dayLabel, weatherDesc(c, true), lo, hi);
+                    }
+                    weatherForecastDays = forecastList;
                     lastWeatherMs = now;
                 } finally {
                     conn.disconnect();
