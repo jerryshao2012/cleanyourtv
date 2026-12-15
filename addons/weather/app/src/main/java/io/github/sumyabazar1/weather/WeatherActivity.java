@@ -71,8 +71,12 @@ public final class WeatherActivity extends Activity {
         findViewById(R.id.weatherSettings).setOnClickListener(v -> settings());
         changeCity.requestFocus();
         if (!place.contains("name")) {
-            message.setText(R.string.pick_first);
-            pickCity();
+            // Default to Toronto (43.6532° N, 79.3832° W)
+            place.edit()
+                    .putString("name", "Toronto")
+                    .putLong("lat", Double.doubleToRawLongBits(43.6532))
+                    .putLong("lon", Double.doubleToRawLongBits(-79.3832))
+                    .apply();
         }
     }
 
