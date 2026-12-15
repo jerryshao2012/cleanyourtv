@@ -2362,7 +2362,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private long lastWeatherMs;
     private String cachedWeather = "";
-    private String[] weatherForecastDays = null;
+    private volatile String[] weatherForecastDays = null;
 
     private void showWeatherForecastDialog() {
         if (weatherForecastDays == null || weatherForecastDays.length == 0) {
@@ -2478,7 +2478,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     int lo = (int) Math.round(mins.getDouble(i));
                     String dateStr = times != null ? times.optString(i, "") : "";
                     String dayLabel = formatWeekday(dateStr, i);
-                    forecastList[i] = String.format("%-4s  %s  %2d°C ~ %2d°C", dayLabel, weatherDesc(c, true), lo, hi);
+                    forecastList[i] = String.format(java.util.Locale.ROOT, "%-4s  %s  %2d°C ~ %2d°C", dayLabel, weatherDesc(c, true), lo, hi);
                 }
                 weatherForecastDays = forecastList;
                 lastWeatherMs = now;
