@@ -34,6 +34,11 @@ class ResumeAutoNextTest(unittest.TestCase):
         self.assertIn("LanSyncManager;->recordResumeStartOffset(Ljava/lang/Object;J)V", p0)
         self.assertIn("LanSyncManager;->maybeAutoNextOnResume(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", patcher)
 
+        self.assertNotIn("Lrb/k;->invoke(Ljava/lang/String;)", smali)
+        method_start = smali.index(".method static applyLiveHandoffOnMain()V")
+        method_end = smali.index(".end method", method_start)
+        self.assertNotIn("sResumeSyncHoldUntilMs", smali[method_start:method_end])
+
 
 if __name__ == "__main__":
     unittest.main()

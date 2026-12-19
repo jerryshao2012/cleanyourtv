@@ -827,7 +827,6 @@ public class LanSyncManager {
             androidx.media3.exoplayer.h0 player = (androidx.media3.exoplayer.h0) playerObj;
             HandoffProgress.Record remote = sHandoff.select(va.b, va.c, player.M());
             if (remote == null) return;
-            sResumeSyncHoldUntilMs = 0L;
             if (remote.episode.equals(va.c) && sActiveRefreshCallback != null) {
                 long dur = player.R();
                 if (dur <= 0L) dur = querySavedDuration(va.b, va.c);
@@ -1190,6 +1189,7 @@ public class LanSyncManager {
     public static void offerCloudHandoff(String name, String episode, long position, String url, long modified) {
         onRemoteProgress(name, modified);
         sHandoff.offer(name, episode, position, url, modified);
+        applyLiveHandoffIfActive();
     }
 
     /** Called only after the Room save coroutine has completed successfully. */
