@@ -1119,7 +1119,7 @@
 
     check-cast v1, Lrb/k;
 
-    invoke-interface {v1, p0}, Lrb/k;->invoke(Ljava/lang/String;)Ljava/lang/Object;
+    invoke-interface {v1, p0}, Lrb/k;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
     :try_end_a1
     .catchall {:try_start_9a .. :try_end_a1} :catchall_a4
 
@@ -3948,10 +3948,6 @@
     move-result-object v9
 
     if-eqz v9, :cond_done
-
-    const-wide/16 v0, 0x0
-
-    sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
 
     iget-object v0, v9, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
