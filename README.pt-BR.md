@@ -551,9 +551,9 @@ As pessoas cujo trabalho faz parte deste repositório:
 - Nada é desinstalado, e `tools/restore.sh` restaura tudo. Você executa o processo em uma TV de sua propriedade,
   por sua conta e risco. Alterar o software de uma TV pode afetar a garantia ou o suporte técnico.
 - Todo o conteúdo é fornecido "no estado em que se encontra", sem qualquer tipo de garantia, sob a licença
-  MIT apresentada abaixo.
+  MIT + NO CLAUDE (MITNC-1.0) apresentada abaixo.
 
 ## Licença
 
-MIT. Consulte [`LICENSE`](LICENSE). A fonte Outfit está licenciada sob a SIL Open Font License; consulte
+MIT + NO CLAUDE (MITNC-1.0, `LicenseRef-MITNC-1.0`). Consulte [`LICENSE`](LICENSE). A fonte Outfit está licenciada sob a SIL Open Font License; consulte
 `launcher/FONT-LICENSE-OFL.txt`.

@@ -308,4 +308,4 @@ CleanYourTV একটি স্বাধীন ওপেন-সোর্স প�
 
 ## লাইসেন্স
 
-[MIT লাইসেন্স](LICENSE)। Outfit ফন্ট [SIL Open Font License](launcher/FONT-LICENSE-OFL.txt)-এর অধীনে।
+[MIT + NO CLAUDE (MITNC-1.0) লাইসেন্স](LICENSE)। Outfit ফন্ট [SIL Open Font License](launcher/FONT-LICENSE-OFL.txt)-এর অধীনে।
