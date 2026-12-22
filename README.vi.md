@@ -373,4 +373,4 @@ Liên hệ báo chí và hợp tác xem [phần liên hệ tiếng Anh](README.m
 
 ## Giấy phép
 
-Dự án dùng [giấy phép MIT](LICENSE). Font Outfit dùng [SIL Open Font License](launcher/FONT-LICENSE-OFL.txt).
+Dự án dùng [giấy phép MIT + NO CLAUDE (MITNC-1.0)](LICENSE). Font Outfit dùng [SIL Open Font License](launcher/FONT-LICENSE-OFL.txt).
