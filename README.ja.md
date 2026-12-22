@@ -365,4 +365,4 @@ TV_HOST=192.168.1.50 tools/restore.sh "examples/your-model/debloat.txt" com.goog
 
 ## ライセンス
 
-このプロジェクトは [MIT ライセンス](LICENSE)です。Outfit フォントは [SIL Open Font License](launcher/FONT-LICENSE-OFL.txt) です。
+このプロジェクトは [MIT + NO CLAUDE (MITNC-1.0) ライセンス](LICENSE)です。Outfit フォントは [SIL Open Font License](launcher/FONT-LICENSE-OFL.txt) です。
