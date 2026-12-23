@@ -20,7 +20,7 @@
 
 # direct methods
 .method public synthetic constructor <init>(Lcom/supertws/dubokutv/LanSyncManager;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)V
-    .registers 7
+    .locals 0
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
@@ -40,7 +40,7 @@
 
 # virtual methods
 .method public final run()V
-    .registers 7
+    .locals 6
 
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$$ExternalSyntheticLambda0;->f$0:Lcom/supertws/dubokutv/LanSyncManager;
 

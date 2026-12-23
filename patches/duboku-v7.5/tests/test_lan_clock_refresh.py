@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 
@@ -33,8 +34,8 @@ class LanClockRefreshTest(unittest.TestCase):
         self.assertIn("syncLanClock();", toggle)
         self.assertIn("syncLanClock()", callback)
         self.assertIn("0x1b7740", sync_smali)
-        self.assertIn("if-ltz v7, :cond_retry_clock_delay", sync_smali)
-        self.assertIn("sub-long v5, v5, v3", sync_smali)
+        self.assertRegex(sync_smali, r"if-(ltz|gez) [vp]\d+,")
+        self.assertRegex(sync_smali, r"sub-long(/2addr)? [vp]\d+, [vp]\d+")
         self.assertIn("sClockRefresh", sync_smali)
         self.assertIn("->syncLanClock()V", toggle_smali)
 

@@ -26,9 +26,12 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /** Native HTTPS transport. Network errors never escape to playback callers. */
@@ -37,6 +40,11 @@ public final class CloudSyncClient {
     private static final String TAG = "R2Sync";
     private static final int MAX_BODY_BYTES = 65_536;
     private static final ScheduledExecutorService QUEUE = Executors.newSingleThreadScheduledExecutor();
+    private static final ScheduledExecutorService UPLOAD_QUEUE = Executors.newSingleThreadScheduledExecutor();
+    private static final ExecutorService CAPTURE_QUEUE = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<Runnable>(8),
+            new ThreadPoolExecutor.DiscardPolicy());
     private static final Object LOCK = new Object();
     private static final CloudSyncGate READ_GATE = new CloudSyncGate();
     private static boolean readScheduled;
@@ -57,7 +65,9 @@ public final class CloudSyncClient {
     private static Runnable drainRunnable;
     private static ScheduledFuture<?> scheduledDrain;
     private static boolean scheduledRetryBackoff;
+    private static long drainGeneration;
     private static volatile long cloudGeneration;
+    private static volatile String registeredFamilyKey;
 
     private CloudSyncClient() { }
 
@@ -68,6 +78,8 @@ public final class CloudSyncClient {
     public static void cancelPendingCloudSync() {
         synchronized (LOCK) {
             cloudGeneration++;
+            drainGeneration++;
+            registeredFamilyKey = null;
             if (scheduledDrain != null) scheduledDrain.cancel(false);
             if (scheduledRead != null) scheduledRead.cancel(false);
             scheduledDrain = null;
@@ -147,7 +159,7 @@ public final class CloudSyncClient {
             if (capturePending) return;
             capturePending = true;
         }
-        QUEUE.execute(new Runnable() {
+        CAPTURE_QUEUE.execute(new Runnable() {
             @Override public void run() {
                 while (true) {
                     long version;
@@ -223,10 +235,11 @@ public final class CloudSyncClient {
                 return;
             }
             draining = true;
+            final long myDrainGeneration = ++drainGeneration;
             drainRunnable = new Runnable() {
                 @Override public void run() {
                     synchronized (LOCK) {
-                        if (generation != cloudGeneration || !cloudSyncEnabled()) return;
+                        if (generation != cloudGeneration || myDrainGeneration != drainGeneration || !cloudSyncEnabled()) return;
                         scheduledDrain = null;
                         scheduledRetryBackoff = false;
                     }
@@ -238,6 +251,7 @@ public final class CloudSyncClient {
                             boolean urgent;
                             long sentVersion;
                             synchronized (LOCK) {
+                                if (myDrainGeneration != drainGeneration) break;
                                 boolean retrying = retrySnapshot != null;
                                 current = retrying ? retrySnapshot : latest;
                                 if (retrying) retrySnapshot = null; else latest = null;
@@ -250,6 +264,7 @@ public final class CloudSyncClient {
                             if (!urgent && wait > 0) {
                                 boolean urgentArrived;
                                 synchronized (LOCK) {
+                                    if (myDrainGeneration != drainGeneration) break;
                                     urgentArrived = latestImmediate;
                                     if (urgentArrived) {
                                         if (latest != null) {
@@ -272,13 +287,18 @@ public final class CloudSyncClient {
                             if (!registered) {
                                 dirtyPrefs().edit().putBoolean("cloudDirty", true).apply();
                                 if (!dirtyPrefs().getBoolean("cloudAuthRejected", false)) {
-                                    synchronized (LOCK) { retrySnapshot = current; }
+                                    synchronized (LOCK) {
+                                        if (myDrainGeneration != drainGeneration) break;
+                                        retrySnapshot = current;
+                                    }
                                     deferMs = nextBackoff();
                                 }
                                 break;
                             }
                             if (generation != cloudGeneration || !cloudSyncEnabled() || !READ_GATE.mayUpload()) {
-                                synchronized (LOCK) { if (latest == null) latest = current; }
+                                synchronized (LOCK) {
+                                    if (myDrainGeneration == drainGeneration && latest == null) latest = current;
+                                }
                                 break;
                             }
                             if (put(current, secret)) {
@@ -287,14 +307,18 @@ public final class CloudSyncClient {
                                 retryCount = 0;
                                 lastUploadAt = SystemClock.elapsedRealtime();
                                 synchronized (LOCK) {
-                                    if (sentVersion == captureVersion && !capturePending && latest == null && retrySnapshot == null && READ_GATE.mayUpload()) {
+                                    if (myDrainGeneration == drainGeneration
+                                            && sentVersion == captureVersion && !capturePending && latest == null && retrySnapshot == null && READ_GATE.mayUpload()) {
                                         dirtyPrefs().edit().putBoolean("cloudDirty", false).apply();
                                     }
                                 }
                             } else {
                                 if (generation != cloudGeneration || !cloudSyncEnabled()) break;
                                 dirtyPrefs().edit().putBoolean("cloudDirty", true).apply();
-                                synchronized (LOCK) { retrySnapshot = current; }
+                                synchronized (LOCK) {
+                                    if (myDrainGeneration != drainGeneration) break;
+                                    retrySnapshot = current;
+                                }
                                 deferMs = nextBackoff();
                                 break;
                             }
@@ -302,8 +326,8 @@ public final class CloudSyncClient {
                     } catch (Exception e) { Log.w(TAG, "Upload deferred: " + e.getClass().getSimpleName()); }
                     finally {
                         synchronized (LOCK) {
-                            if (generation != cloudGeneration) {
-                                // A disable/enable cycle owns the new queue state.
+                            if (generation != cloudGeneration || myDrainGeneration != drainGeneration) {
+                                // A disable/enable cycle or post-read reset owns the new queue state.
                             } else if (!cloudSyncEnabled()) {
                                 latest = null;
                                 retrySnapshot = null;
@@ -339,11 +363,11 @@ public final class CloudSyncClient {
     private static void scheduleDrainLocked(long delayMs, boolean retryBackoff) {
         if (drainRunnable == null) return;
         scheduledRetryBackoff = retryBackoff;
-        if (delayMs > 0) scheduledDrain = QUEUE.schedule(drainRunnable, delayMs, TimeUnit.MILLISECONDS);
+        if (delayMs > 0) scheduledDrain = UPLOAD_QUEUE.schedule(drainRunnable, delayMs, TimeUnit.MILLISECONDS);
         else {
             scheduledDrain = null;
             scheduledRetryBackoff = false;
-            QUEUE.execute(drainRunnable);
+            UPLOAD_QUEUE.execute(drainRunnable);
         }
     }
 
@@ -431,6 +455,7 @@ public final class CloudSyncClient {
                                     readRetryCount = 0;
                                     latest = null;
                                     retrySnapshot = null;
+                                    drainGeneration++;
                                     if (scheduledDrain != null) scheduledDrain.cancel(false);
                                     scheduledDrain = null;
                                     draining = false;
@@ -459,9 +484,20 @@ public final class CloudSyncClient {
     public static boolean registerFamily(String familyId, String secret) {
         if (!cloudSyncEnabled()) return false;
         if (dirtyPrefs().getBoolean("cloudAuthRejected", false)) return false;
+        String key = familyId + "\0" + secret;
+        if (key.equals(registeredFamilyKey)) return true;
         try {
-            registerFamilyForAuth(familyId, secret);
-            return true;
+            JSONObject body = new JSONObject().put("familyId", familyId).put("familySecret", secret);
+            int code = request("POST", "/v1/families", null, body.toString());
+            if (code == 200 || code == 201) {
+                registeredFamilyKey = key;
+                return true;
+            }
+            if (code == 401 && System.currentTimeMillis() - dirtyPrefs().getLong("familyCreatedAt", 0) >= 60_000L) {
+                dirtyPrefs().edit().putBoolean("cloudAuthRejected", true).apply();
+            }
+            Log.w(TAG, "Family registration HTTP " + code);
+            return false;
         } catch (Exception e) {
             Log.w(TAG, "Family registration deferred: " + e.getClass().getSimpleName());
             return false;
@@ -470,15 +506,22 @@ public final class CloudSyncClient {
 
     public static void registerFamilyForAuth(String familyId, String secret) throws Exception {
         JSONObject body = new JSONObject().put("familyId", familyId).put("familySecret", secret);
+        String key = familyId + "\0" + secret;
         int code;
         try {
             code = request("POST", "/v1/families", null, body.toString());
-            if (code == 200 || code == 201) return;
+            if (code == 200 || code == 201) {
+                registeredFamilyKey = key;
+                return;
+            }
             if (code == 401 && System.currentTimeMillis() - dirtyPrefs().getLong("familyCreatedAt", 0) < 60_000L) {
                 for (long delay : new long[]{1000, 2000, 5000, 10000}) {
                     SystemClock.sleep(delay);
                     code = request("POST", "/v1/families", null, body.toString());
-                    if (code == 200 || code == 201) return;
+                    if (code == 200 || code == 201) {
+                        registeredFamilyKey = key;
+                        return;
+                    }
                 }
             }
         } catch (Exception e) {
@@ -534,6 +577,7 @@ public final class CloudSyncClient {
             c = open("GET", "/v2/sync/" + enc(familyId) + "/" + enc(deviceId), secret);
             code = c.getResponseCode();
             if (code != 200) {
+                if (code == 401 || code == 404) registeredFamilyKey = null;
                 Log.w(TAG, "Cloud read HTTP " + code);
                 throw new IllegalStateException("Cloud read failed");
             }
@@ -554,6 +598,7 @@ public final class CloudSyncClient {
             String payload = body.toString();
             RequestResult result = requestDetailed("PUT", "/v2/sync/" + enc(snapshot.familyId) + "/" + enc(snapshot.deviceId), secret, payload);
             if (result.code == 204) return true;
+            if (result.code == 401 || result.code == 404) registeredFamilyKey = null;
             Log.w(TAG, "Snapshot upload HTTP " + result.code + " body=" + safeWorkerErrorBody(result.errorBody));
         } catch (Exception e) { Log.w(TAG, "Snapshot upload deferred: " + e.getClass().getSimpleName()); }
         return false;

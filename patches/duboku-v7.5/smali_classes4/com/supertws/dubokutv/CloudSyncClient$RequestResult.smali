@@ -22,9 +22,9 @@
 
 # direct methods
 .method constructor <init>(ILjava/lang/String;)V
-    .registers 3
+    .locals 0
 
-    .line 565
+    .line 644
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     iput p1, p0, Lcom/supertws/dubokutv/CloudSyncClient$RequestResult;->code:I

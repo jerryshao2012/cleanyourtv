@@ -25,14 +25,14 @@
 
 # direct methods
 .method constructor <init>(Ljavax/net/ssl/X509TrustManager;Ljavax/net/ssl/X509TrustManager;)V
-    .registers 3
+    .locals 0
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "()V"
         }
     .end annotation
 
-    .line 661
+    .line 740
     iput-object p1, p0, Lcom/supertws/dubokutv/CloudSyncClient$4;->val$platform:Ljavax/net/ssl/X509TrustManager;
 
     iput-object p2, p0, Lcom/supertws/dubokutv/CloudSyncClient$4;->val$extra:Ljavax/net/ssl/X509TrustManager;
@@ -45,57 +45,57 @@
 
 # virtual methods
 .method public checkClientTrusted([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V
-    .registers 4
+    .locals 1
     .annotation system Ldalvik/annotation/Throws;
         value = {
             Ljava/security/cert/CertificateException;
         }
     .end annotation
 
-    .line 663
+    .line 742
     iget-object v0, p0, Lcom/supertws/dubokutv/CloudSyncClient$4;->val$platform:Ljavax/net/ssl/X509TrustManager;
 
     invoke-interface {v0, p1, p2}, Ljavax/net/ssl/X509TrustManager;->checkClientTrusted([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V
 
-    .line 664
+    .line 743
     return-void
 .end method
 
 .method public checkServerTrusted([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V
-    .registers 4
+    .locals 1
     .annotation system Ldalvik/annotation/Throws;
         value = {
             Ljava/security/cert/CertificateException;
         }
     .end annotation
 
-    .line 666
+    .line 745
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/CloudSyncClient$4;->val$platform:Ljavax/net/ssl/X509TrustManager;
 
     invoke-interface {v0, p1, p2}, Ljavax/net/ssl/X509TrustManager;->checkServerTrusted([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V
-    :try_end_5
-    .catch Ljava/security/cert/CertificateException; {:try_start_0 .. :try_end_5} :catch_6
+    :try_end_0
+    .catch Ljava/security/cert/CertificateException; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 667
-    goto :goto_c
+    .line 746
+    goto :goto_0
 
-    :catch_6
+    :catch_0
     move-exception v0
 
     iget-object v0, p0, Lcom/supertws/dubokutv/CloudSyncClient$4;->val$extra:Ljavax/net/ssl/X509TrustManager;
 
     invoke-interface {v0, p1, p2}, Ljavax/net/ssl/X509TrustManager;->checkServerTrusted([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V
 
-    .line 668
-    :goto_c
+    .line 747
+    :goto_0
     return-void
 .end method
 
 .method public getAcceptedIssuers()[Ljava/security/cert/X509Certificate;
-    .registers 2
+    .locals 1
 
-    .line 669
+    .line 748
     iget-object v0, p0, Lcom/supertws/dubokutv/CloudSyncClient$4;->val$platform:Ljavax/net/ssl/X509TrustManager;
 
     invoke-interface {v0}, Ljavax/net/ssl/X509TrustManager;->getAcceptedIssuers()[Ljava/security/cert/X509Certificate;

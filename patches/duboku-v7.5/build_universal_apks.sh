@@ -52,6 +52,8 @@ FAMILY_PANEL_CLASSES="$SRC/smali_classes5/com/supertws/dubokutv"
 mkdir -p "$FAMILY_PANEL_CLASSES"
 find "$FAMILY_PANEL_CLASSES" -maxdepth 1 -type f \
     \( -name 'FamilySyncPanel.smali' -o -name 'FamilySyncPanel$*.smali' \) -delete
+rm -f "$SRC/smali_classes3/com/supertws/dubokutv/LanSyncManager"*.smali \
+      "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSyncJobService"*.smali
 for part in smali smali_classes3 smali_classes4; do
     cp -R "$PATCH_DIR/$part/." "$SRC/$part/"
 done
@@ -69,7 +71,8 @@ fi
 rm -f "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSnapshot.smali"
 test -f "$SRC/smali_classes4/com/supertws/dubokutv/ProgressSnapshot.smali"
 rm -f "$SRC/smali_classes5/com/supertws/dubokutv/FamilySyncPanel"*.smali
-mkdir -p "$SRC/smali_classes6"
+mkdir -p "$SRC/smali_classes6/com/supertws/dubokutv"
+rm -f "$SRC/smali_classes6/com/supertws/dubokutv/FamilySyncPanel"*.smali
 cp -R "$PATCH_DIR/smali_classes6/." "$SRC/smali_classes6/"
 # CloudSyncClient's complete implementation lives in classes4. The API-22 base
 # also contains stale classes3 copies, which otherwise win class loading.

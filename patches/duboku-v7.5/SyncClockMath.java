@@ -2,6 +2,8 @@ package com.supertws.dubokutv;
 
 /** NTP-style clock offset and delay calculations, in milliseconds. */
 final class SyncClockMath {
+    static final long MAX_BACKWARD_FLOOR_MS = 300_000L;
+
     private SyncClockMath() { }
 
     static long offsetMillis(long t1, long t2, long t3, long t4) {
@@ -25,9 +27,26 @@ final class SyncClockMath {
         return Math.abs(difference) > 1000L ? -difference : 0L;
     }
 
+    static long sessionMonotonicFloor(long wallMillis, long offsetMillis, long savedEffective,
+                                      long savedFloorElapsed, long currentElapsed,
+                                      int savedBootCount, int currentBootCount) {
+        if (savedEffective <= 0L) return 0L;
+        if (savedBootCount >= 0 && currentBootCount >= 0 && savedBootCount != currentBootCount) {
+            return 0L;
+        }
+        if (savedFloorElapsed < 0L || currentElapsed < savedFloorElapsed) {
+            return 0L;
+        }
+        long candidate = wallMillis + offsetMillis;
+        if (candidate <= 0L || savedEffective - candidate > MAX_BACKWARD_FLOOR_MS) {
+            return 0L;
+        }
+        return savedEffective;
+    }
+
     static long correctedTime(long wallMillis, long offsetMillis, long lastEffective, long slewElapsed) {
         long candidate = wallMillis + offsetMillis;
-        long floor = Math.max(0L, lastEffective + Math.max(0L, slewElapsed));
+        long floor = lastEffective > 0L ? Math.max(0L, lastEffective + Math.max(0L, slewElapsed)) : 0L;
         return Math.max(candidate, floor);
     }
 }

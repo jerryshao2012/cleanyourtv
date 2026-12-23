@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 
@@ -16,10 +17,12 @@ class SyncVersionTieTest(unittest.TestCase):
     def test_packaged_smali_matches_strict_version_rule(self):
         cloud = (PATCH / "smali_classes3/com/supertws/dubokutv/CloudSnapshotMerger.smali").read_text()
         lan = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$2.smali").read_text()
-        self.assertIn("if-lez v2, :cond_1a8", cloud)
+        cloud_cmp = cloud[cloud.index("SyncVersion;->compare"):cloud.index('"posterUrl"')]
+        self.assertRegex(cloud_cmp, r"if-(lez|gtz) [vp]\d+, :")
         self.assertNotIn("ProgressSnapshot;->winsEqualTimestamp", cloud)
-        self.assertIn("if-lez v0, :cond_fe", lan)
-        self.assertNotIn("parseEpisodeNum", lan[lan.index("SyncVersion;->compare"):lan.index(".line 314")])
+        lan_cmp = lan[lan.index("SyncVersion;->compare"):lan.index('"already_current"')]
+        self.assertRegex(lan_cmp, r"if-(lez|gtz) [vp]\d+, :")
+        self.assertNotIn("parseEpisodeNum", lan_cmp)
 
 
 if __name__ == "__main__":

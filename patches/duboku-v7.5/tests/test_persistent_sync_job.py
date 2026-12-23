@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 PATCH = Path(__file__).resolve().parents[1]
@@ -16,13 +17,14 @@ class PersistentSyncJobTest(unittest.TestCase):
         self.assertIn(".setMinimumLatency(30_000L)", source)
         smali = (PATCH / "smali_classes3/com/supertws/dubokutv/ProgressSyncJobService.smali").read_text()
         self.assertIn("JobInfo$Builder;->setMinimumLatency(J)Landroid/app/job/JobInfo$Builder;", smali)
-        self.assertIn('const-string v1, "Persistent sync job started"', smali)
-        self.assertIn('const-string v1, "Persistent sync job stopped"', smali)
+        self.assertIn('"Persistent sync job started"', smali)
+        self.assertIn('"Persistent sync job stopped"', smali)
         schedule_method = smali.split(".method static schedule(Landroid/content/Context;)V", 1)[1].split(".end method", 1)[0]
-        self.assertLess(schedule_method.index("->running:Z"), schedule_method.index('const-string v0, "R2Sync"'))
-        self.assertIn("move-object v4, p1", smali)
-        self.assertIn("invoke-static {v4}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule", smali)
-        self.assertIn("const-wide/16 v3, 0x7530", smali)
+        self.assertLess(schedule_method.index("->running:Z"), schedule_method.index('"R2Sync"'))
+        self.assertIn("monitor-enter", schedule_method)
+        self.assertIn("invoke-static {", smali)
+        self.assertIn("Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V", smali)
+        self.assertRegex(smali, r"const-wide/16 [vp]\d+, 0x7530")
         self.assertIn(".setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)", source)
         self.assertIn("CloudSyncClient.needsPersistentSync(context)", source)
         self.assertIn("reschedule = true;", source)
@@ -38,7 +40,7 @@ class PersistentSyncJobTest(unittest.TestCase):
         dirty_source = client.split("void markCloudDirty(Context context)", 1)[1].split("public static void onNetworkAvailable(Context context)", 1)[0]
         self.assertIn("ProgressSyncJobService.schedule(context)", dirty_source)
         cloud_smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
-        dirty_method = cloud_smali.split(".method public static markCloudDirty(Landroid/content/Context;)V", 1)[1].split(".end method", 1)[0]
+        dirty_method = cloud_smali.split("markCloudDirty(Landroid/content/Context;)V", 1)[1].split(".end method", 1)[0]
         self.assertIn("ProgressSyncJobService;->schedule(Landroid/content/Context;)V", dirty_method)
         save_method = cloud_smali.split(".method public static onCommittedSave(Z)V", 1)[1].split(".end method", 1)[0]
         self.assertIn("ProgressSyncJobService;->schedule(Landroid/content/Context;)V", save_method)

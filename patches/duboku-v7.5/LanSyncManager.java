@@ -27,29 +27,39 @@ import java.util.regex.Pattern;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 public class LanSyncManager {
     private static final String TAG = "LanSyncManager";
     private static final int PORT = 9876;
     private static volatile LanSyncManager sInstance;
-    private final Context mContext;
-    private volatile boolean mReceiverRunning = false;
-    private volatile DatagramSocket mReceiverSocket;
-    private static volatile String sCurrentDeviceId = Build.MODEL + "_" + (Build.SERIAL != null ? Build.SERIAL : "tv");
+    final Context mContext;
+    volatile boolean mReceiverRunning = false;
+    volatile DatagramSocket mReceiverSocket;
+    int mReceiverRetryCount = 0;
+    ScheduledFuture<?> mReceiverRestart;
+    long mReceiverGeneration = 0L;
+    private static final int MAX_RECEIVER_RETRIES = 6;
+    private static final long RECEIVER_RETRY_BASE_MS = 1_000L;
+    private static final long RECEIVER_RETRY_MAX_MS = 30_000L;
+    private static final int MAX_INCOMING_QUEUE = 64;
+    static volatile String sCurrentDeviceId = Build.MODEL + "_" + (Build.SERIAL != null ? Build.SERIAL : "tv");
     private static final Pattern EP_PATTERN = Pattern.compile("(\\d+)");
     
-    private static final HandoffProgress sHandoff = new HandoffProgress();
+    static final HandoffProgress sHandoff = new HandoffProgress();
     private static HandoffProgress.Record sPendingHandoff;
     private static String sPendingHandoffName;
-    private static volatile String sLastSentName = null;
-    private static volatile String sLastSentEpisode = null;
-    private static volatile long sLastSentProgressMs = -1;
+    static volatile String sLastSentName = null;
+    static volatile String sLastSentEpisode = null;
+    static volatile long sLastSentProgressMs = -1;
     private static volatile long sLastRequestSyncTime = 0;
     private static volatile long sLastIncomingSyncResponseAt;
     private static volatile String sLastResumeKey = null;
+    private static volatile String sResumeSyncHoldKey = null;
     private static volatile long sPendingResumeOffset = 0L;
     private static volatile long sResumeSyncHoldUntilMs = 0L;
     private static final long RESUME_SYNC_HOLD_MS = 4_000L;
@@ -57,8 +67,12 @@ public class LanSyncManager {
     private static final long SYNC_RESPONSE_DEBOUNCE_MS = 2000L;
     private static final long ACK_TIMEOUT_MS = 3000L;
     private static final long CLOCK_PROBE_INTERVAL_MS = 1_800_000L;
-    private static final ScheduledExecutorService sSyncQueue = Executors.newSingleThreadScheduledExecutor();
-    private static final ConcurrentHashMap<String, ScheduledFuture<?>> sPendingProgress = new ConcurrentHashMap<>();
+    static final ScheduledExecutorService sSyncQueue = Executors.newSingleThreadScheduledExecutor();
+    private static final ThreadPoolExecutor sIncomingExecutor = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<Runnable>(MAX_INCOMING_QUEUE),
+            new ThreadPoolExecutor.DiscardOldestPolicy());
+    static final ConcurrentHashMap<String, ScheduledFuture<?>> sPendingProgress = new ConcurrentHashMap<>();
     static final ConcurrentHashMap<String, long[]> sPendingProgressRevision = new ConcurrentHashMap<>();
     private static volatile long sLatestAckedDirtyRevision = -1L;
     private static final ConcurrentHashMap<String, String> sIncomingProgress = new ConcurrentHashMap<>();
@@ -111,37 +125,97 @@ public class LanSyncManager {
         return 0;
     }
 
+    private static final class ReceiverRestartRunnable implements Runnable {
+        private final LanSyncManager manager;
+        private final long expectedGeneration;
+
+        ReceiverRestartRunnable(LanSyncManager manager, long expectedGeneration) {
+            this.manager = manager;
+            this.expectedGeneration = expectedGeneration;
+        }
+
+        @Override public void run() {
+            synchronized (manager) {
+                if (manager.mReceiverGeneration != expectedGeneration || manager.mReceiverRunning) return;
+                manager.mReceiverRestart = null;
+                if (!isLanSyncEnabled()) return;
+                manager.startReceiver();
+            }
+        }
+    }
+
+    static long receiverRetryDelayMs(int attempt) {
+        if (attempt < 0 || attempt >= MAX_RECEIVER_RETRIES) return -1L;
+        long delay = RECEIVER_RETRY_BASE_MS << Math.min(attempt, 10);
+        return Math.min(delay, RECEIVER_RETRY_MAX_MS);
+    }
+
+    void scheduleReceiverRestartLocked() {
+        long delayMs = receiverRetryDelayMs(mReceiverRetryCount);
+        if (delayMs < 0L) {
+            Log.w(TAG, "Receiver restart retries exhausted");
+            return;
+        }
+        mReceiverRetryCount++;
+        final long expectedGen = mReceiverGeneration;
+        if (mReceiverRestart != null) mReceiverRestart.cancel(false);
+        Log.w(TAG, "Scheduling LAN receiver restart in " + delayMs + "ms (attempt " + mReceiverRetryCount + ")");
+        mReceiverRestart = sSyncQueue.schedule(new ReceiverRestartRunnable(this, expectedGen), delayMs, TimeUnit.MILLISECONDS);
+    }
+
     public synchronized void startReceiver() {
         FamilyIdentity identity = FamilyIdentity.get(mContext);
         if (mReceiverRunning || !identity.isLanSyncEnabled()) return;
+        if (mReceiverRestart != null) {
+            mReceiverRestart.cancel(false);
+            mReceiverRestart = null;
+        }
         identity.ensure();
         sCurrentDeviceId = identity.deviceId();
         mReceiverRunning = true;
+        final long generation = ++mReceiverGeneration;
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
                 DatagramSocket socket = null;
+                boolean abnormalExit = false;
                 try {
                     socket = new DatagramSocket(PORT);
-                    mReceiverSocket = socket;
+                    synchronized (LanSyncManager.this) {
+                        if (!mReceiverRunning || mReceiverGeneration != generation) {
+                            return;
+                        }
+                        mReceiverSocket = socket;
+                        mReceiverRetryCount = 0;
+                    }
                     socket.setBroadcast(true);
                     byte[] buf = new byte[8192];
                     Log.i(TAG, "LanSync UDP Receiver running on port " + PORT + " [Device=" + sCurrentDeviceId + "]");
-                    while (mReceiverRunning) {
+                    while (mReceiverRunning && mReceiverGeneration == generation) {
                         DatagramPacket packet = new DatagramPacket(buf, buf.length);
                         socket.receive(packet);
                         String jsonStr = new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8);
                         handleIncomingJson(jsonStr, packet.getAddress() != null ? packet.getAddress().getHostAddress() : null);
                     }
                 } catch (Exception e) {
+                    if (mReceiverRunning && mReceiverGeneration == generation) {
+                        abnormalExit = true;
+                    }
                     Log.w(TAG, "Receiver stopped: " + e.getMessage());
                 } finally {
                     if (socket != null && !socket.isClosed()) {
                         socket.close();
                     }
-                    if (mReceiverSocket == socket) {
-                        mReceiverSocket = null;
-                        mReceiverRunning = false;
+                    synchronized (LanSyncManager.this) {
+                        if (mReceiverSocket == socket) {
+                            mReceiverSocket = null;
+                        }
+                        if (mReceiverGeneration == generation) {
+                            mReceiverRunning = false;
+                            if (abnormalExit && isLanSyncEnabled()) {
+                                scheduleReceiverRestartLocked();
+                            }
+                        }
                     }
                 }
             }
@@ -153,17 +227,24 @@ public class LanSyncManager {
 
     public synchronized void stopReceiver() {
         mReceiverRunning = false;
+        mReceiverGeneration++;
+        mReceiverRetryCount = 0;
+        if (mReceiverRestart != null) {
+            mReceiverRestart.cancel(false);
+            mReceiverRestart = null;
+        }
         DatagramSocket socket = mReceiverSocket;
+        mReceiverSocket = null;
         if (socket != null) socket.close();
     }
 
-    private static boolean isLanSyncEnabled() {
+    static boolean isLanSyncEnabled() {
         Context context = getAppContext();
         return context != null && FamilyIdentity.get(context).isLanSyncEnabled();
     }
 
 
-    private static void sendProgressAck(String targetDevice, String messageId, String targetIp, String status) {
+    static void sendProgressAck(String targetDevice, String messageId, String targetIp, String status) {
         Context context = getAppContext();
         if (context == null || !FamilyIdentity.validId(targetDevice) || !FamilyIdentity.validId(messageId)
                 || !FamilyIdentity.get(context).peers().contains(targetDevice)) return;
@@ -355,9 +436,9 @@ public class LanSyncManager {
 
             final String id = json.optString("id");
             final String episode = json.optString("episode");
-            final long progressInMillis = json.optLong("progressInMillis");
-            final long durationInMillis = json.optLong("durationInMillis");
-            final long remoteModifiedAt = json.optLong("modifiedAt");
+            final long progressInMillis = json.optLong("progressInMillis", -1L);
+            final long durationInMillis = json.optLong("durationInMillis", -1L);
+            final long remoteModifiedAt = json.optLong("modifiedAt", -1L);
             final String packetId = json.optString("messageId", "");
             final String messageId = FamilyIdentity.validId(packetId) ? packetId
                     : "snapshot:" + id + ":" + episode + ":" + progressInMillis;
@@ -366,15 +447,16 @@ public class LanSyncManager {
             final String detailPageUrl = json.optString("detailPageUrl");
             final String posterUrl = json.optString("posterUrl");
 
-            if ((detailPageUrl != null && detailPageUrl.contains("example.com"))
-                    || (videoPageUrl != null && videoPageUrl.contains("example.com"))) {
-                Log.w(TAG, "Rejected dummy test packet with example.com for: " + name);
+            if (!CloudSnapshotMerger.isValidProgressFields(name, progressInMillis, durationInMillis,
+                    remoteModifiedAt, detailPageUrl, videoPageUrl)) {
+                Log.w(TAG, "Rejected invalid LAN sync packet for: " + name);
                 return;
             }
+            final String queryDetailUrl = CloudSnapshotMerger.isHttpUrl(detailPageUrl) ? detailPageUrl.trim() : "";
 
             if (!claimIncomingProgress(fromDevice, messageId, senderIp)) return;
 
-            new Thread(new Runnable() {
+            sIncomingExecutor.execute(new Runnable() {
                 @Override
                 public void run() {
                     synchronized (LanSyncManager.class) {
@@ -385,7 +467,7 @@ public class LanSyncManager {
                             if (db == null) return;
 
                             Cursor c = db.rawQuery("SELECT id, episode, progressInMillis, modifiedAt, durationInMillis, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1",
-                                    new String[]{name, detailPageUrl});
+                                    new String[]{name, queryDetailUrl});
                             String existingId = null;
                             String existingEp = null;
                             long existingProg = 0;
@@ -395,24 +477,27 @@ public class LanSyncManager {
                             String existingDetail = null;
                             String existingPoster = null;
                             if (c != null) {
-                                if (c.moveToFirst()) {
-                                    existingId = c.getString(0);
-                                    existingEp = c.getString(1);
-                                    existingProg = c.getLong(2);
-                                    existingModAt = c.getLong(3);
-                                    existingDur = c.getLong(4);
-                                    existingVideo = c.getString(5);
-                                    existingDetail = c.getString(6);
-                                    existingPoster = c.getString(7);
+                                try {
+                                    if (c.moveToFirst()) {
+                                        existingId = c.getString(0);
+                                        existingEp = c.getString(1);
+                                        existingProg = c.getLong(2);
+                                        existingModAt = c.getLong(3);
+                                        existingDur = c.getLong(4);
+                                        existingVideo = c.getString(5);
+                                        existingDetail = c.getString(6);
+                                        existingPoster = c.getString(7);
+                                    }
+                                } finally {
+                                    c.close();
                                 }
-                                c.close();
                             }
 
                             SyncVersion remoteVersion = SyncVersionStore.fromJson(versionJson);
                             if (remoteVersion == null) remoteVersion = new SyncVersion(Math.max(0L, remoteModifiedAt), 0L, fromDevice);
                             String localDeviceId = identity.deviceId();
                             SyncVersion localVersion = SyncVersionStore.get(mContext, name,
-                                    existingDetail == null || existingDetail.isEmpty() ? detailPageUrl : existingDetail,
+                                    existingDetail == null || existingDetail.isEmpty() ? queryDetailUrl : existingDetail,
                                     existingModAt, localDeviceId);
 
                             boolean accept = false;
@@ -433,12 +518,9 @@ public class LanSyncManager {
                             }
 
                             // Preserve valid local URLs if incoming remote values are empty or invalid
-                            String finalPoster = (posterUrl != null && (posterUrl.startsWith("http://") || posterUrl.startsWith("https://")))
-                                    ? posterUrl : (existingPoster != null ? existingPoster : "");
-                            String finalDetail = (detailPageUrl != null && !detailPageUrl.isEmpty() && !detailPageUrl.contains("example.com"))
-                                    ? detailPageUrl : (existingDetail != null ? existingDetail : "");
-                            String finalVideo = (videoPageUrl != null && !videoPageUrl.isEmpty() && !videoPageUrl.contains("example.com"))
-                                    ? videoPageUrl : (existingVideo != null ? existingVideo : "");
+                            String finalPoster = CloudSnapshotMerger.resolveHttpUrl(posterUrl, existingPoster);
+                            String finalDetail = CloudSnapshotMerger.resolveHttpUrl(detailPageUrl, existingDetail);
+                            String finalVideo = CloudSnapshotMerger.resolveHttpUrl(videoPageUrl, existingVideo);
 
                             String finalId = (id != null && !id.isEmpty()) ? id : existingId;
                             if (finalId == null || finalId.isEmpty()) finalId = name;
@@ -451,25 +533,26 @@ public class LanSyncManager {
                             cv.put("durationInMillis", durationInMillis > 0 ? durationInMillis : existingDur);
                             cv.put("createdAt", System.currentTimeMillis());
                             long storedModifiedAt = Math.max(remoteModifiedAt, remoteVersion.utcMillis);
-                            cv.put("modifiedAt", storedModifiedAt > 0 ? storedModifiedAt : FamilyClock.now(mContext));
+                            long effectiveModifiedAt = storedModifiedAt > 0 ? storedModifiedAt : FamilyClock.now(mContext);
+                            cv.put("modifiedAt", effectiveModifiedAt);
                             cv.put("videoPageUrl", finalVideo);
                             cv.put("detailPageUrl", finalDetail);
                             cv.put("posterUrl", finalPoster);
                             if (!isLanSyncEnabled()) return;
-                            onRemoteProgress(name, storedModifiedAt);
                             int updated = existingId == null ? 0 : db.updateWithOnConflict(
                                     "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_REPLACE);
                             if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
                                 throw new IllegalStateException("Record write failed");
                             }
-                            sHandoff.offer(name, episode, progressInMillis, finalVideo, remoteModifiedAt);
 
                             // Close write connection first to ensure changes are flushed and locks released
-                            // before triggering Room to re-query
+                            // before notifying PlaybackSaveGuard and triggering Room to re-query
                             try {
                                 db.close();
                                 db = null;
                             } catch (Exception ignored) {}
+                            onRemoteProgress(name, effectiveModifiedAt);
+                            sHandoff.offer(name, episode, progressInMillis, finalVideo, remoteModifiedAt);
                             SyncVersionStore.rememberRemote(mContext, name, finalDetail, remoteVersion, localDeviceId);
                             completeIncomingProgress(fromDevice, messageId, "applied");
                             sendProgressAck(fromDevice, messageId, senderIp, "applied");
@@ -500,7 +583,7 @@ public class LanSyncManager {
                         }
                     }
                 }
-            }).start();
+            });
         } catch (Exception e) {
             Log.w(TAG, "Failed to parse incoming UDP json: " + e.getMessage());
         }
@@ -685,7 +768,8 @@ public class LanSyncManager {
                     if (!critical && dramaName != null && dramaName.equals(sLastSentName)
                             && episodeName != null && episodeName.equals(sLastSentEpisode)
                             && Math.abs(progressMs - sLastSentProgressMs) < 2000) {
-                        return; // video is paused at same position, avoid spamming
+                        CloudSyncClient.onCommittedSave(false);
+                        return; // video is paused at same position, avoid spamming LAN
                     }
                     sLastSentName = dramaName;
                     sLastSentEpisode = episodeName;
@@ -758,9 +842,42 @@ public class LanSyncManager {
         try {
             if (videoAddress != null) {
                 qa.f0 va = (qa.f0) videoAddress;
+                if (sResumeSyncHoldKey != null && !isResumeHoldMatch(sResumeSyncHoldKey, va.b, va.c)) {
+                    sResumeSyncHoldKey = null;
+                    sResumeSyncHoldUntilMs = 0L;
+                }
                 Log.i(TAG, "registerActiveVideo: drama=" + va.b + ", ep=" + va.c + ", callback=" + (sActiveRefreshCallback != null));
             }
         } catch (Throwable ignored) {}
+    }
+
+    static String resumeHoldKey(String name, String episode) {
+        if (name == null || name.isEmpty()) return null;
+        return name + "\0" + (episode != null ? episode : "");
+    }
+
+    static boolean isResumeHoldMatch(String holdKey, String name, String episode) {
+        if (holdKey == null || holdKey.isEmpty()) return false;
+        String candidate = resumeHoldKey(name, episode);
+        return candidate != null && holdKey.equals(candidate);
+    }
+
+    private static String currentResumeHoldKey() {
+        String key = sLastResumeKey;
+        if (key != null && !key.isEmpty()) return key;
+        HandoffProgress.Record pending = sPendingHandoff;
+        String pendingName = sPendingHandoffName;
+        if (pending != null && pendingName != null && !pendingName.isEmpty()) {
+            return resumeHoldKey(pendingName, pending.episode);
+        }
+        Object addr = sActiveVideoAddress;
+        if (addr != null) {
+            try {
+                qa.f0 va = (qa.f0) addr;
+                return resumeHoldKey(va.b, va.c);
+            } catch (Throwable ignored) {}
+        }
+        return null;
     }
 
     public static void recordResumeStartOffset(Object videoAddress, long startOffset) {
@@ -1057,7 +1174,7 @@ public class LanSyncManager {
         requestSyncFromLan();
     }
 
-    private static boolean currentLanEnabled(Context context) {
+    static boolean currentLanEnabled(Context context) {
         return FamilyIdentity.get(context).isLanSyncEnabled();
     }
 
@@ -1082,7 +1199,11 @@ public class LanSyncManager {
     public static void onActivityResume(Activity activity) {
         sActiveActivity = activity;
         if (sActiveExoPlayer != null) {
-            sResumeSyncHoldUntilMs = android.os.SystemClock.elapsedRealtime() + RESUME_SYNC_HOLD_MS;
+            String holdKey = currentResumeHoldKey();
+            sResumeSyncHoldKey = holdKey;
+            sResumeSyncHoldUntilMs = holdKey != null
+                    ? android.os.SystemClock.elapsedRealtime() + RESUME_SYNC_HOLD_MS
+                    : 0L;
         }
         requestSyncDebounced();
         syncLanClock();
@@ -1091,6 +1212,8 @@ public class LanSyncManager {
 
     public static void onActivityPause(Activity activity) {
         sLastResumeKey = null;
+        sResumeSyncHoldKey = null;
+        sResumeSyncHoldUntilMs = 0L;
         CloudSyncClient.markPauseUrgent();
         if (!flushActivePlayback()) CloudSyncClient.onActivityPause();
     }
@@ -1188,8 +1311,12 @@ public class LanSyncManager {
     }
 
     public static boolean skipUnchangedPlaybackSave(Object record) {
-        if (android.os.SystemClock.elapsedRealtime() < sResumeSyncHoldUntilMs) return true;
         pa.c rec = (pa.c) record;
+        if (android.os.SystemClock.elapsedRealtime() < sResumeSyncHoldUntilMs) {
+            if (isResumeHoldMatch(sResumeSyncHoldKey, rec.b, rec.c)) return true;
+            sResumeSyncHoldKey = null;
+            sResumeSyncHoldUntilMs = 0L;
+        }
         PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
         boolean playing = false;
         try { playing = sActiveExoPlayer != null && ((androidx.compose.foundation.layout.s0) sActiveExoPlayer).m(); }

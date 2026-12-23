@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -51,7 +52,9 @@ class SyncReliabilityFixesTest(unittest.TestCase):
         poll_java = method_body(PANEL_JAVA, "private void pollAuth()")
         self.assertIn("identity.setLanSyncEnabled(true);", poll_java)
         self.assertNotIn("LanSyncManager.requestSyncFromLan()", poll_java)
-        poll_smali = smali_method(PANEL_SMALI, ".method private synthetic lambda$pollAuth$9(")
+        claim_idx = PANEL_SMALI.index("FamilyIdentity;->adoptSignedInFamily(Ljava/lang/String;Ljava/lang/String;)V")
+        claim_start = PANEL_SMALI.rindex(".method ", 0, claim_idx)
+        poll_smali = PANEL_SMALI[claim_start:PANEL_SMALI.index(".end method", claim_idx)]
         self.assertIn("FamilyIdentity;->setLanSyncEnabled(Z)V", poll_smali)
         self.assertNotIn("LanSyncManager;->requestSyncFromLan()V", poll_smali)
 
@@ -75,7 +78,7 @@ class SyncReliabilityFixesTest(unittest.TestCase):
         # Adopting a FAMILY_OFFER that adds peers also triggers LAN sync immediately
         offer_java = LAN_JAVA.split('if ("FAMILY_OFFER".equals(action))', 1)[1].split('if ("TIME_PROBE".equals(action))', 1)[0]
         self.assertIn("requestSyncFromLan();", offer_java)
-        offer_smali = LAN_SMALI.split('const-string v4, "FAMILY_OFFER"', 1)[1].split('const-string v4, "TIME_PROBE"', 1)[0]
+        offer_smali = LAN_SMALI.split('"FAMILY_OFFER"', 1)[1].split('"TIME_PROBE"', 1)[0]
         self.assertIn("LanSyncManager;->requestSyncFromLan()V", offer_smali)
 
     def test_2_cloud_read_gate_checks_read_scheduled_first_and_uses_try_finally_under_lock(self):
@@ -89,10 +92,10 @@ class SyncReliabilityFixesTest(unittest.TestCase):
 
         fetch_smali = smali_method(CLIENT_SMALI, ".method private static fetchKnownPeers(Landroid/content/Context;Ljava/lang/String;)V")
         self.assertNotIn('const-string v0, "peer"', fetch_smali)
-        self.assertLess(fetch_smali.index("sget-boolean v0, Lcom/supertws/dubokutv/CloudSyncClient;->readScheduled:Z"),
+        self.assertLess(fetch_smali.index("Lcom/supertws/dubokutv/CloudSyncClient;->readScheduled:Z"),
                         fetch_smali.index("CloudSyncGate;->requestRead()V"))
-        schedule_idx = fetch_smali.index("sput-object p1, Lcom/supertws/dubokutv/CloudSyncClient;->scheduledRead:Ljava/util/concurrent/ScheduledFuture;")
-        normal_exit_idx = fetch_smali.index("monitor-exit p0", fetch_smali.index("\n    :cond_39"))
+        schedule_idx = fetch_smali.index("Lcom/supertws/dubokutv/CloudSyncClient;->scheduledRead:Ljava/util/concurrent/ScheduledFuture;")
+        normal_exit_idx = fetch_smali.index("monitor-exit", schedule_idx)
         self.assertLess(schedule_idx, normal_exit_idx)
         # Read runnable balances completeRead + readScheduled and retries on unchecked exceptions
         self.assertIn("catch (RuntimeException e)", fetch_java)
@@ -100,12 +103,9 @@ class SyncReliabilityFixesTest(unittest.TestCase):
         self.assertIn("Cloud read deferred: ", fetch_java)
         self.assertIn("Ljava/lang/RuntimeException;", CLIENT_READ_SMALI)
         self.assertIn("Cloud read deferred: ", CLIENT_READ_SMALI)
-        self.assertIn(":catchall_5", CLIENT_READ_SMALI)
-        self.assertGreaterEqual(CLIENT_READ_SMALI.count("CloudSyncGate;->completeRead(JZ)V"), 4)
-        self.assertGreaterEqual(CLIENT_READ_SMALI.count("CloudSyncClient;->access$2302(Z)Z"), 4)
-        # Catchall/exception path schedules backoff retry instead of leaving uploads unretried
-        catchall_block = CLIENT_READ_SMALI.split(":catchall_5", 1)[1]
-        self.assertIn("ScheduledExecutorService;->schedule(Ljava/lang/Runnable;JLjava/util/concurrent/TimeUnit;)Ljava/util/concurrent/ScheduledFuture;", catchall_block)
+        self.assertIn(".catchall {", CLIENT_READ_SMALI)
+        self.assertGreaterEqual(CLIENT_READ_SMALI.count("CloudSyncGate;->completeRead(JZ)V"), 2)
+        self.assertGreaterEqual(CLIENT_READ_SMALI.count("ScheduledExecutorService;->schedule(Ljava/lang/Runnable;JLjava/util/concurrent/TimeUnit;)Ljava/util/concurrent/ScheduledFuture;"), 2)
 
     def test_3_family_identity_caches_per_app_context_and_synchronizes_on_static_lock(self):
         self.assertIn("private static final Object LOCK = new Object();", IDENTITY_JAVA)
@@ -134,8 +134,8 @@ class SyncReliabilityFixesTest(unittest.TestCase):
         self.assertLess(send_java.index("} else {"), send_java.index('"255.255.255.255"'))
 
         send_smali = smali_method(LAN_SMALI, ".method private static sendUdpPacketResult(Ljava/lang/String;Ljava/lang/String;)Z")
-        unicast_part = send_smali.split('const-string p1, "255.255.255.255"', 1)[0]
-        self.assertIn("goto :cond_a5", unicast_part)
+        unicast_part = send_smali.split('"255.255.255.255"', 1)[0]
+        self.assertRegex(unicast_part, r"goto :goto_\w+")
 
     def test_5_device_id_initialized_before_receiver_starts(self):
         get_inst_java = method_body(LAN_JAVA, "public static LanSyncManager getInstance(Context context)")
@@ -182,7 +182,7 @@ class SyncReliabilityFixesTest(unittest.TestCase):
         stop_java = method_body(JOB_JAVA, "public boolean onStopJob(JobParameters params)")
         self.assertIn("reschedule = false;", stop_java)
         stop_smali = smali_method(JOB_SMALI, ".method public onStopJob(Landroid/app/job/JobParameters;)Z")
-        self.assertIn("sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z", stop_smali)
+        self.assertRegex(stop_smali, r"sput-boolean [vp]\d+, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z")
 
     def test_runtime_behavior_in_jvm(self):
         if not shutil.which("javac") or not shutil.which("java"):

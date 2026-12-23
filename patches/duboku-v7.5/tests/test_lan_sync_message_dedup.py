@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 PATCH = Path(__file__).resolve().parents[1]
@@ -17,11 +18,10 @@ class LanSyncMessageDedupTest(unittest.TestCase):
         handler = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager.smali").read_text()
         self.assertIn("sIncomingProgress:Ljava/util/concurrent/ConcurrentHashMap;", handler)
         self.assertIn("claimIncomingProgress(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", handler)
-        self.assertIn("check-cast v1, Ljava/lang/String;", handler)
-        self.assertIn('const-string v0, "snapshot:"', handler)
-        self.assertIn('invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;', handler)
-        self.assertIn('invoke-virtual {v5, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;', handler)
-        self.assertIn("move-result v0\n    if-eqz v0, :make_snapshot_message_id", handler)
+        self.assertRegex(handler, r"check-cast [vp]\d+, Ljava/lang/String;")
+        self.assertIn('"snapshot:"', handler)
+        self.assertIn("Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;", handler)
+        self.assertRegex(handler, r"FamilyIdentity;->validId\(Ljava/lang/String;\)Z\s+move-result ([vp]\d+)\s+if-eqz \1, :")
         worker = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$2.smali").read_text()
         self.assertIn("completeIncomingProgress(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", worker)
 
