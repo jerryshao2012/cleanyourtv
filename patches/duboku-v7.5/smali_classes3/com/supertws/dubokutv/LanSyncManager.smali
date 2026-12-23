@@ -2062,6 +2062,14 @@
 
     move-result-object p0
 
+    invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->ensure()V
+
+    invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
+
+    move-result-object v1
+
+    sput-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
+
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->isLanSyncEnabled()Z
 
     move-result p0
@@ -2226,6 +2234,8 @@
     iget-object v0, v1, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchKnownPeers(Landroid/content/Context;)V
+
+    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
 
     .line 183
     :cond_66
@@ -4017,6 +4027,8 @@
 
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
 
+    invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->markPauseUrgent()V
+
     .line 843
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->flushActivePlayback()Z
 
@@ -4040,7 +4052,7 @@
 
     if-eqz v0, :cond_no_hold
 
-    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+    invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v0
 
@@ -4153,6 +4165,159 @@
     return-void
 .end method
 
+.method static announceFamilyAndSyncNow(Landroid/content/Context;)V
+    .registers 4
+
+    if-eqz p0, :cond_1
+
+    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
+
+    move-result v0
+
+    if-nez v0, :cond_0
+
+    goto :goto_2
+
+    :cond_0
+    :try_start_0
+    invoke-static {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->ensure()V
+
+    invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
+
+    move-result-object v0
+
+    sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
+
+    invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/util/UUID;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {p0, v0}, Lcom/supertws/dubokutv/FamilyIdentity;->offer(Ljava/lang/String;)Lorg/json/JSONObject;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    const/4 v0, 0x0
+
+    invoke-static {p0, v0}, Lcom/supertws/dubokutv/LanSyncManager;->sendUdpPacket(Ljava/lang/String;Ljava/lang/String;)V
+
+    new-instance p0, Lorg/json/JSONObject;
+
+    invoke-direct {p0}, Lorg/json/JSONObject;-><init>()V
+
+    const-string v1, "action"
+
+    const-string v2, "FAMILY_DISCOVER"
+
+    invoke-virtual {p0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    move-result-object p0
+
+    const-string v1, "from"
+
+    sget-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
+
+    invoke-virtual {p0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    move-result-object p0
+
+    const-string v1, "nonce"
+
+    invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
+
+    move-result-object v2
+
+    invoke-virtual {v2}, Ljava/util/UUID;->toString()Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-virtual {p0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {p0, v0}, Lcom/supertws/dubokutv/LanSyncManager;->sendUdpPacket(Ljava/lang/String;Ljava/lang/String;)V
+    :try_end_0
+    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
+
+    goto :goto_0
+
+    :catch_0
+    move-exception p0
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v1, "Family announce deferred: "
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    const-string v0, "LanSyncManager"
+
+    invoke-static {v0, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+
+    :goto_0
+    const-wide/16 v0, 0x1f4
+
+    :try_start_1
+    invoke-static {v0, v1}, Ljava/lang/Thread;->sleep(J)V
+    :try_end_1
+    .catch Ljava/lang/InterruptedException; {:try_start_1 .. :try_end_1} :catch_1
+
+    goto :goto_1
+
+    :catch_1
+    move-exception p0
+
+    invoke-static {}, Ljava/lang/Thread;->currentThread()Ljava/lang/Thread;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Ljava/lang/Thread;->interrupt()V
+
+    :goto_1
+    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
+
+    return-void
+
+    :cond_1
+    :goto_2
+    return-void
+.end method
+
 .method public static onLanSyncSettingChanged(Z)V
     .registers 4
 
@@ -4172,7 +4337,19 @@
     invoke-virtual {v0}, Lcom/supertws/dubokutv/LanSyncManager;->startReceiver()V
 
     .line 159
-    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
+    new-instance v1, Ljava/lang/Thread;
+
+    new-instance v2, Lcom/supertws/dubokutv/LanSyncManager$AnnounceRunnable;
+
+    iget-object v0, v0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
+
+    invoke-direct {v2, v0}, Lcom/supertws/dubokutv/LanSyncManager$AnnounceRunnable;-><init>(Landroid/content/Context;)V
+
+    const-string v0, "LanSync-Announce"
+
+    invoke-direct {v1, v2, v0}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
+
+    invoke-virtual {v1}, Ljava/lang/Thread;->start()V
 
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->syncLanClock()V
 
@@ -5682,6 +5859,8 @@
     .line 504
     const/4 v1, 0x1
 
+    goto :cond_a5
+
     .line 508
     :cond_3d
     const-string p1, "255.255.255.255"
@@ -6061,7 +6240,7 @@
 .method public static skipUnchangedPlaybackSave(Ljava/lang/Object;)Z
     .registers 9
 
-    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+    invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v0
 
@@ -6436,17 +6615,17 @@
 
     .line 96
     :try_start_1
-    iget-boolean v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRunning:Z
-
-    if-nez v0, :cond_2c
-
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
-    move-result-object v0
+    move-result-object v1
 
-    invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->isLanSyncEnabled()Z
+    iget-boolean v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRunning:Z
+
+    if-nez v0, :cond_2c
+
+    invoke-virtual {v1}, Lcom/supertws/dubokutv/FamilyIdentity;->isLanSyncEnabled()Z
 
     move-result v0
 
@@ -6456,6 +6635,14 @@
 
     .line 97
     :cond_12
+    invoke-virtual {v1}, Lcom/supertws/dubokutv/FamilyIdentity;->ensure()V
+
+    invoke-virtual {v1}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
+
+    move-result-object v0
+
+    sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
+
     const/4 v0, 0x1
 
     iput-boolean v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRunning:Z
