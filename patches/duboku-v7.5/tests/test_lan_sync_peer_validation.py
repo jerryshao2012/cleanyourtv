@@ -18,7 +18,7 @@ class LanSyncPeerValidationTest(unittest.TestCase):
         self.assertIn("return;", source[guard:request])
 
         smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager.smali").read_text()
-        request_sync = smali.index('const-string v4, "REQUEST_SYNC"')
+        request_sync = smali.index('"REQUEST_SYNC"')
         ack_return = smali.rfind("return-void", 0, request_sync)
         guarded_dispatch = smali[ack_return:request_sync]
         self.assertIn("FamilyIdentity;->validId(Ljava/lang/String;)Z", guarded_dispatch)

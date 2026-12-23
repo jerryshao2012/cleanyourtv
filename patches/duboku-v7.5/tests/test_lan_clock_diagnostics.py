@@ -17,7 +17,7 @@ class LanClockDiagnosticsTest(unittest.TestCase):
 
     def test_packaged_smali_computes_and_logs_offset_and_rtt(self):
         smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager.smali").read_text()
-        reply = smali.split('const-string v4, "TIME_REPLY"', 1)[1].split('const-string v4, "PROGRESS_ACK"', 1)[0]
+        reply = smali.split('"TIME_REPLY"', 1)[1].split('"PROGRESS_ACK"', 1)[0]
         self.assertIn("SyncClockMath;->offsetMillis(JJJJ)J", reply)
         self.assertIn("SyncClockMath;->roundTripMillis(JJJJ)J", reply)
         self.assertIn('" sampleOffsetMs="', reply)

@@ -12,15 +12,19 @@ import android.util.Log;
 /** Persisted network-constrained cloud retry; dirty state remains the source of truth. */
 public final class ProgressSyncJobService extends JobService {
     private static final int JOB_ID = 0x5359;
+    private static final Object LOCK = new Object();
     private static volatile boolean running;
     private static volatile boolean reschedule;
-    private volatile boolean stopped;
+    private static long activeGeneration;
+    private boolean[] currentRunStopped;
 
     static void schedule(Context context) {
         if (context == null) return;
-        if (running) {
-            reschedule = true;
-            return;
+        synchronized (LOCK) {
+            if (running) {
+                reschedule = true;
+                return;
+            }
         }
         try {
             JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -37,23 +41,56 @@ public final class ProgressSyncJobService extends JobService {
         }
     }
 
+    private static boolean isRunActive(long generation, boolean[] runStopped) {
+        synchronized (LOCK) {
+            return !runStopped[0] && running && activeGeneration == generation;
+        }
+    }
+
     @Override public boolean onStartJob(final JobParameters params) {
-        stopped = false;
-        running = true;
+        final boolean[] runStopped = new boolean[1];
+        final long generation;
+        synchronized (LOCK) {
+            if (currentRunStopped != null) currentRunStopped[0] = true;
+            currentRunStopped = runStopped;
+            generation = ++activeGeneration;
+            running = true;
+            reschedule = false;
+        }
         Log.i("R2Sync", "Persistent sync job started");
         final Context context = getApplicationContext();
         new Thread(() -> {
-            CloudSyncClient.onNetworkAvailable(context);
-            long deadline = SystemClock.elapsedRealtime() + 8 * 60_000L;
-            while (!stopped && CloudSyncClient.needsPersistentSync(context)
-                    && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(1000L);
-            if (!stopped) {
+            boolean completed = false;
+            try {
+                if (!isRunActive(generation, runStopped)) return;
+                CloudSyncClient.onNetworkAvailable(context);
+                long deadline = SystemClock.elapsedRealtime() + 8 * 60_000L;
+                while (isRunActive(generation, runStopped)
+                        && CloudSyncClient.needsPersistentSync(context)
+                        && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(1000L);
+                if (!isRunActive(generation, runStopped)) return;
                 boolean retry = CloudSyncClient.needsPersistentSync(context);
+                if (!isRunActive(generation, runStopped)) return;
                 jobFinished(params, false);
-                running = false;
-                if (reschedule || retry) {
-                    reschedule = false;
-                    schedule(context);
+                boolean shouldReschedule = false;
+                synchronized (LOCK) {
+                    if (!runStopped[0] && running && activeGeneration == generation) {
+                        if (reschedule || retry) {
+                            reschedule = false;
+                            shouldReschedule = true;
+                        }
+                        running = false;
+                    }
+                }
+                completed = true;
+                if (shouldReschedule) schedule(context);
+            } finally {
+                if (!completed) {
+                    synchronized (LOCK) {
+                        if (running && activeGeneration == generation) {
+                            running = false;
+                        }
+                    }
                 }
             }
         }, "R2Sync-PersistentJob").start();
@@ -61,9 +98,12 @@ public final class ProgressSyncJobService extends JobService {
     }
 
     @Override public boolean onStopJob(JobParameters params) {
-        stopped = true;
-        running = false;
-        reschedule = false;
+        synchronized (LOCK) {
+            if (currentRunStopped != null) currentRunStopped[0] = true;
+            activeGeneration++;
+            running = false;
+            reschedule = false;
+        }
         Log.i("R2Sync", "Persistent sync job stopped");
         return true;
     }

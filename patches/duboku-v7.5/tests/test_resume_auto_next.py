@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 
@@ -28,7 +29,7 @@ class ResumeAutoNextTest(unittest.TestCase):
         self.assertIn(".method public static applyLiveHandoffIfActive()V", smali)
         self.assertIn(".method static applyLiveHandoffOnMain()V", smali)
         self.assertIn(".method static shouldAutoNextOnResume(JJZLjava/lang/String;)Z", smali)
-        self.assertIn("const-wide/32 v1, 0x186a0", smali)
+        self.assertRegex(smali, r"const-wide/32 [vp]\d+, 0x186a0")
         self.assertIn(".method public static maybeAutoNextOnResume(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", smali)
 
         self.assertIn("LanSyncManager;->recordResumeStartOffset(Ljava/lang/Object;J)V", p0)

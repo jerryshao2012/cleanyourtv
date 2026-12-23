@@ -25,14 +25,14 @@
 
 # direct methods
 .method constructor <init>(Lcom/supertws/dubokutv/LanSyncManager$5;Ljava/lang/String;)V
-    .registers 3
+    .locals 0
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "()V"
         }
     .end annotation
 
-    .line 594
+    .line 798
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$5$1;->this$0:Lcom/supertws/dubokutv/LanSyncManager$5;
 
     iput-object p2, p0, Lcom/supertws/dubokutv/LanSyncManager$5$1;->val$messageId:Ljava/lang/String;
@@ -45,13 +45,10 @@
 
 # virtual methods
 .method public run()V
-    .registers 3
+    .locals 2
 
-    .line 596
-    # getter for: Lcom/supertws/dubokutv/LanSyncManager;->sPendingProgress:Ljava/util/concurrent/ConcurrentHashMap;
-    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->access$1200()Ljava/util/concurrent/ConcurrentHashMap;
-
-    move-result-object v0
+    .line 800
+    sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sPendingProgress:Ljava/util/concurrent/ConcurrentHashMap;
 
     iget-object v1, p0, Lcom/supertws/dubokutv/LanSyncManager$5$1;->val$messageId:Ljava/lang/String;
 
@@ -59,16 +56,21 @@
 
     move-result-object v0
 
-    if-eqz v0, :cond_10
+    if-eqz v0, :cond_0
+
+    .line 801
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sPendingProgressRevision:Ljava/util/concurrent/ConcurrentHashMap;
+
     iget-object v1, p0, Lcom/supertws/dubokutv/LanSyncManager$5$1;->val$messageId:Ljava/lang/String;
+
     invoke-virtual {v0, v1}, Ljava/util/concurrent/ConcurrentHashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
 
+    .line 802
     const/4 v0, 0x0
 
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave(Z)V
 
-    .line 597
-    :cond_10
+    .line 804
+    :cond_0
     return-void
 .end method

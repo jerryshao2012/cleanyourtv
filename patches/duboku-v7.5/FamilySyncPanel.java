@@ -37,8 +37,11 @@ public final class FamilySyncPanel extends ScrollView {
     private String linkedDisplayName = "";
     private String linkedProvidersFamilyId = "";
     private boolean accountLinked;
+    private final Object authLock = new Object();
+    private long authGeneration;
+    private String activeAuthSessionId = "";
     private String authSessionId = "", authPollSecret = "";
-    private int screen;
+    private volatile int screen;
     private boolean authPolling;
 
     public FamilySyncPanel(Context context) {
@@ -147,7 +150,9 @@ public final class FamilySyncPanel extends ScrollView {
     }
 
     private void showHome() {
-        screen = 0;
+        synchronized (authLock) {
+            screen = 0;
+        }
         resetPage();
         page.addView(text("家庭", 28, false));
         welcomeMessage = text("", 18, false);
@@ -185,30 +190,64 @@ public final class FamilySyncPanel extends ScrollView {
         updateCloudSyncToggle();
     }
 
+    private boolean isAuthGenerationActive(long generation) {
+        synchronized (authLock) {
+            return screen == 6 && authGeneration == generation;
+        }
+    }
+
+    private boolean isAuthSessionActive(long generation, String sessionId) {
+        synchronized (authLock) {
+            return screen == 6 && authGeneration == generation
+                    && sessionId != null && !sessionId.isEmpty()
+                    && sessionId.equals(activeAuthSessionId);
+        }
+    }
+
     private void startAuth() {
         showAuth();
+        final long generation;
+        synchronized (authLock) {
+            generation = authGeneration;
+        }
         setStatus("正在创建手机扫码登录…");
         String family = FamilyIdentity.get(host).familyId(), secret = FamilyIdentity.get(host).familySecret();
         work.execute(() -> {
             try {
+                if (!isAuthGenerationActive(generation)) return;
                 JSONObject session = FamilyAuthClient.create(family, secret);
                 String id = session.getString("sessionId"), poll = session.getString("pollSecret");
                 String qrImage = FamilyAuthClient.qrImageDataUri(id);
                 host.runOnUiThread(() -> {
-                    if (screen != 6) { work.execute(() -> { try { FamilyAuthClient.cancel(id, poll); } catch (Exception ignored) { } }); return; }
-                    authSessionId = id; authPollSecret = poll;
+                    boolean stillActive;
+                    synchronized (authLock) {
+                        stillActive = screen == 6 && authGeneration == generation;
+                        if (stillActive) {
+                            authSessionId = id;
+                            authPollSecret = poll;
+                            activeAuthSessionId = id;
+                            authPolling = true;
+                        }
+                    }
+                    if (!stillActive) {
+                        work.execute(() -> { try { FamilyAuthClient.cancel(id, poll); } catch (Exception ignored) { } });
+                        return;
+                    }
                     String pageHtml = "<!doctype html><html><meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;background:#fff;text-align:center;font:16px sans-serif'><img alt='Scan with your phone to link Google or GitHub' style='display:block;width:180px;height:180px;margin:auto' src='" + qrImage + "'></body></html>";
                     authQr.loadDataWithBaseURL(CloudSyncClient.BASE_URL + "/", pageHtml, "text/html", "UTF-8", null);
-                    authPolling = true;
                     busy("请用手机扫描二维码并完成登录；此码五分钟后失效。");
                     pollAuth();
                 });
-            } catch (Exception e) { showError("创建扫码登录", e); }
+            } catch (Exception e) {
+                if (isAuthGenerationActive(generation)) showError("创建扫码登录", e);
+            }
         });
     }
 
     private void showAuth() {
-        screen = 6;
+        synchronized (authLock) {
+            screen = 6;
+        }
         resetPage();
         page.addView(text("手机扫码关联账号", 24, true));
         page.addView(text("扫描二维码后在手机上选择 Google 或 GitHub。已有账号会自动加入该账号的家庭；首次登录将建立家庭。", 16, false));
@@ -226,16 +265,31 @@ public final class FamilySyncPanel extends ScrollView {
     }
 
     private void pollAuth() {
-        if (!authPolling || screen != 6 || authSessionId.isEmpty()) return;
-        String id = authSessionId, poll = authPollSecret;
+        final long generation;
+        final String id;
+        final String poll;
+        synchronized (authLock) {
+            if (!authPolling || screen != 6 || authSessionId.isEmpty()) return;
+            generation = authGeneration;
+            id = authSessionId;
+            poll = authPollSecret;
+        }
         work.execute(() -> {
             try {
+                if (!isAuthSessionActive(generation, id)) return;
                 JSONObject result = FamilyAuthClient.status(id, poll);
                 String state = result.optString("status", "pending");
                 host.runOnUiThread(() -> {
-                    if (!authPolling || screen != 6 || !id.equals(authSessionId)) return;
+                    synchronized (authLock) {
+                        if (!authPolling || screen != 6 || authGeneration != generation || !id.equals(authSessionId)) return;
+                        if ("linked".equals(state)) {
+                            authPolling = false;
+                        } else if ("expired".equals(state) || "cancelled".equals(state)) {
+                            authPolling = false;
+                            activeAuthSessionId = "";
+                        }
+                    }
                     if ("linked".equals(state)) {
-                        authPolling = false;
                         if (authQr != null) authQr.loadDataWithBaseURL(null, "<html><body style='font:24px sans-serif;text-align:center;padding:4em'>账号已关联</body></html>", "text/html", "UTF-8", null);
                         String provider = result.optString("provider", "provider");
                         String displayName = result.optString("displayName", "").trim();
@@ -243,14 +297,23 @@ public final class FamilySyncPanel extends ScrollView {
                         busy("正在连接该账号的家庭…");
                         work.execute(() -> {
                             try {
+                                if (!isAuthSessionActive(generation, id)) return;
                                 JSONObject credentials = FamilyAuthClient.claimFamily(id, ticket);
-                                FamilyIdentity identity = FamilyIdentity.get(host);
-                                identity.adoptSignedInFamily(credentials.getString("familyId"), credentials.getString("familySecret"));
-                                identity.setCloudSyncEnabled(true);
-                                identity.setLanSyncEnabled(true);
+                                String newFamilyId = credentials.getString("familyId");
+                                String newFamilySecret = credentials.getString("familySecret");
+                                synchronized (authLock) {
+                                    if (screen != 6 || authGeneration != generation || !id.equals(activeAuthSessionId)) return;
+                                    activeAuthSessionId = "";
+                                    FamilyIdentity identity = FamilyIdentity.get(host);
+                                    identity.adoptSignedInFamily(newFamilyId, newFamilySecret);
+                                    identity.setCloudSyncEnabled(true);
+                                    identity.setLanSyncEnabled(true);
+                                }
                                 CloudSyncClient.fetchOnHistory(host.getApplicationContext());
                                 host.runOnUiThread(() -> {
-                                    if (screen != 6) return;
+                                    synchronized (authLock) {
+                                        if (screen != 6 || authGeneration != generation || !id.equals(authSessionId)) return;
+                                    }
                                     accountLinked = true;
                                     linkedDisplayName = displayName;
                                     rememberLinkedProvider(provider);
@@ -258,30 +321,41 @@ public final class FamilySyncPanel extends ScrollView {
                                     updateCloudSyncToggle();
                                     busy((displayName.isEmpty() ? "" : "欢迎，" + displayName + "！") + "已连接家庭同步。按返回回到家庭设置。");
                                 });
-                            } catch (Exception e) { host.runOnUiThread(() -> showError("连接家庭", e)); }
+                            } catch (Exception e) {
+                                if (isAuthSessionActive(generation, id)) host.runOnUiThread(() -> {
+                                    if (isAuthSessionActive(generation, id)) showError("连接家庭", e);
+                                });
+                            }
                         });
                     } else if ("expired".equals(state) || "cancelled".equals(state)) {
-                        authPolling = false;
                         if (authQr != null) authQr.loadDataWithBaseURL(null, "<html><body style='font:24px sans-serif;text-align:center;padding:4em'>此登录码已失效</body></html>", "text/html", "UTF-8", null);
                         busy("扫码登录已" + ("expired".equals(state) ? "过期" : "取消") + "，请返回后重新开始。");
                     } else authHandler.postDelayed(this::pollAuth, 2000);
                 });
             } catch (Exception e) {
-                host.runOnUiThread(() -> { if (authPolling && screen == 6) authHandler.postDelayed(this::pollAuth, 5000); });
+                host.runOnUiThread(() -> { if (authPolling && isAuthSessionActive(generation, id)) authHandler.postDelayed(this::pollAuth, 5000); });
             }
         });
     }
 
     private void stopAuthPolling(boolean cancel) {
-        boolean wasPolling = authPolling;
-        authPolling = false;
-        authHandler.removeCallbacksAndMessages(null);
-        if (cancel && wasPolling && !authSessionId.isEmpty()) {
-            String id = authSessionId, poll = authPollSecret;
-            work.execute(() -> { try { FamilyAuthClient.cancel(id, poll); } catch (Exception ignored) { } });
+        boolean wasPolling;
+        String cancelId;
+        String cancelPoll;
+        synchronized (authLock) {
+            authGeneration++;
+            wasPolling = authPolling;
+            authPolling = false;
+            cancelId = authSessionId;
+            cancelPoll = authPollSecret;
+            authSessionId = "";
+            authPollSecret = "";
+            activeAuthSessionId = "";
         }
-        authSessionId = "";
-        authPollSecret = "";
+        authHandler.removeCallbacksAndMessages(null);
+        if (cancel && wasPolling && !cancelId.isEmpty()) {
+            work.execute(() -> { try { FamilyAuthClient.cancel(cancelId, cancelPoll); } catch (Exception ignored) { } });
+        }
         if (authQr != null) { authQr.destroy(); authQr = null; }
     }
 

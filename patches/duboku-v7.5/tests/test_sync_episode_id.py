@@ -14,7 +14,8 @@ class SyncedEpisodeIdTest(unittest.TestCase):
         )
 
         smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$2.smali").read_text()
-        id_block = smali.split("    .line 328", 1)[1].split("    .line 332", 1)[0]
+        cv_idx = smali.index("Landroid/content/ContentValues;-><init>()V")
+        id_block = smali[smali.rindex("val$id", 0, cv_idx):smali.index('"name"', cv_idx)]
         self.assertIn("val$id", id_block)
         self.assertIn("String;->isEmpty()Z", id_block)
         self.assertIn("updateWithOnConflict", java)
@@ -37,9 +38,8 @@ class SyncedEpisodeIdTest(unittest.TestCase):
         self.assertIn("updateWithOnConflict", java)
 
         smali = (PATCH / "smali_classes3/com/supertws/dubokutv/CloudSnapshotMerger.smali").read_text()
-        id_block = smali.split('    const-string v8, "id"', 1)[1].split(
-            '    const-string v6, "name"', 1
-        )[0]
+        cv_idx = smali.index("Landroid/content/ContentValues;-><init>()V")
+        id_block = smali[smali.index('"id"', cv_idx):smali.index('"name"', cv_idx)]
         self.assertIn("JSONObject;->optString", id_block)
         self.assertIn("ContentValues;->put", id_block)
         self.assertIn("updateWithOnConflict", smali)
