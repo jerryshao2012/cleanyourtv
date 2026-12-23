@@ -2,7 +2,9 @@ package com.supertws.dubokutv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.SystemClock;
+import android.provider.Settings;
 
 /** App-local UTC estimate shared over LAN; it never changes the TV system clock. */
 final class FamilyClock {
@@ -36,13 +38,27 @@ final class FamilyClock {
         if (difference > maxSlew) applied += maxSlew;
         else if (difference < -maxSlew) applied -= maxSlew;
         else applied = target;
-        long effective = SyncClockMath.correctedTime(wall, applied,
-                prefs.getLong("lastEffective", 0L), elapsedDelta);
+        int boot = bootCount(context);
+        long floor = SyncClockMath.sessionMonotonicFloor(wall, applied,
+                prefs.getLong("lastEffective", 0L), prefs.getLong("floorElapsed", -1L), elapsed,
+                prefs.getInt("floorBootCount", -1), boot);
+        long effective = SyncClockMath.correctedTime(wall, applied, floor, floor > 0L ? elapsedDelta : 0L);
         sLastElapsed = elapsed;
         sLastWall = wall;
-        prefs.edit().putLong("targetOffset", target).putLong("appliedOffset", applied).putLong("lastEffective", effective)
+        prefs.edit().putLong("targetOffset", target).putLong("appliedOffset", applied)
+                .putLong("lastEffective", effective).putLong("floorElapsed", elapsed)
+                .putInt("floorBootCount", boot)
                 .apply();
         return effective;
+    }
+
+    private static int bootCount(Context context) {
+        if (Build.VERSION.SDK_INT < 24) return -1;
+        try {
+            return Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     static synchronized void observeServerTime(Context context, long serverMillis, long sentWall, long receivedWall) {
@@ -98,6 +114,7 @@ final class FamilyClock {
         if (trusted && "cloud".equals(source)
                 && Math.abs(offset - prefs.getLong("appliedOffset", 0L)) > MAX_OFFSET_MS) {
             editor.putLong("appliedOffset", offset);
+            editor.remove("lastEffective").remove("floorElapsed").remove("floorBootCount");
         }
         editor.apply();
     }

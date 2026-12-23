@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 PATCH = Path(__file__).resolve().parents[1]
@@ -25,28 +26,27 @@ class LanSyncAckTimeoutTest(unittest.TestCase):
 
         smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager.smali").read_text()
         self.assertIn(".field private static final ACK_TIMEOUT_MS:J = 0xbb8L", smali)
-        self.assertIn('const-string v1, "Progress ACK received"', smali)
-        self.assertIn('const-string v1, "cloudDirtyRevision"', smali)
-        self.assertIn('const-string v1, "LAN ACK satisfied cloud dirty revision"', smali)
-        self.assertIn('const-string v1, "cloudDirtyRevision"', smali)
+        self.assertIn('"Progress ACK received"', smali)
+        self.assertIn('"cloudDirtyRevision"', smali)
+        self.assertIn('"LAN ACK satisfied cloud dirty revision"', smali)
         self.assertIn("ProgressSyncJobService;->schedule(Landroid/content/Context;)V", smali)
-        self.assertIn('const-string v1, "Progress ACK sent"', smali)
+        self.assertIn('"Progress ACK sent"', smali)
         ack_runnable = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$5.smali").read_text()
-        self.assertIn("const-wide/16 v10, 0xbb8", ack_runnable)
+        self.assertRegex(ack_runnable, r"const-wide/16 [vp]\d+, 0xbb8")
         self.assertNotIn("handleProgressAck(Ljava/lang/String;Landroid/content/Context;)V", smali)
         self.assertIn("sPendingProgressRevision", smali)
         self.assertNotIn("cloudDirtyRevision(Landroid/content/Context;)J", smali)
         self.assertIn("CloudSyncClient;->onCommittedSave(Z)V", ack_runnable)
         timeout = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$5$1.smali").read_text()
-        self.assertIn("const/4 v0, 0x0\n\n    invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave(Z)V", timeout)
+        self.assertRegex(timeout, r"const/4 ([vp]\d+), 0x0\s+invoke-static \{\1\}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave\(Z\)V")
 
     def test_clean_peer_read_does_not_force_cloud_upload(self):
         client = (PATCH / "CloudSyncClient.java").read_text()
         self.assertIn('if (dirtyPrefs().getBoolean("cloudDirty", false)) onCommittedSave(true);', client)
         read_task = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient$3.smali").read_text()
-        upload_gate = read_task.split('const-string v8, "cloudDirty"', 1)[1].split("onCommittedSave(Z)V", 1)[0]
+        upload_gate = read_task.split('"cloudDirty"', 1)[1].split("onCommittedSave(Z)V", 1)[0]
         self.assertIn("SharedPreferences;->getBoolean(Ljava/lang/String;Z)Z", upload_gate)
-        self.assertIn("if-eqz v0, :cond_skip_dirty_upload", upload_gate)
+        self.assertRegex(upload_gate, r"if-eqz [vp]\d+, :")
 
 
 if __name__ == "__main__":

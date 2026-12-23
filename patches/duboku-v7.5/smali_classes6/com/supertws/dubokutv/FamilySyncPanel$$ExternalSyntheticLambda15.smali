@@ -46,7 +46,7 @@
 
     iget-object v3, p0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda15;->f$3:Ljava/lang/String;
 
-    invoke-static {v0, v1, v2, v3}, Lcom/supertws/dubokutv/FamilySyncPanel;->$r8$lambda$rNm_qJ1AiCbOIE3QXpRwbHbPDhc(Lcom/supertws/dubokutv/FamilySyncPanel;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+    invoke-virtual {v0, v1, v2, v3}, Lcom/supertws/dubokutv/FamilySyncPanel;->lambda$refreshLinkedProviders$14$com-supertws-dubokutv-FamilySyncPanel(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
     return-void
 .end method

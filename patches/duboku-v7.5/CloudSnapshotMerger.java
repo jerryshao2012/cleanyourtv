@@ -7,9 +7,39 @@ import android.database.sqlite.SQLiteDatabase;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.Locale;
 
 /** Applies a validated cloud snapshot atomically with the LAN merge lock. */
 final class CloudSnapshotMerger {
+    private static final int MAX_URL_LENGTH = 2048;
+
+    static boolean isValidProgressFields(String name, long progress, long duration, long modified,
+                                         String detailUrl, String videoUrl) {
+        return name != null && !name.isEmpty()
+                && progress >= 0L && duration >= 0L && modified >= 0L
+                && !containsExampleHost(detailUrl) && !containsExampleHost(videoUrl);
+    }
+
+    static boolean isHttpUrl(String value) {
+        if (value == null) return false;
+        String candidate = value.trim();
+        if (candidate.isEmpty() || candidate.length() > MAX_URL_LENGTH || containsExampleHost(candidate)) return false;
+        String lower = candidate.toLowerCase(Locale.US);
+        int hostStart = lower.startsWith("https://") ? 8 : (lower.startsWith("http://") ? 7 : -1);
+        if (hostStart < 0 || candidate.length() <= hostStart) return false;
+        char first = candidate.charAt(hostStart);
+        return first != '/' && first != '?' && first != '#' && !Character.isWhitespace(first);
+    }
+
+    static String resolveHttpUrl(String incoming, String fallback) {
+        if (isHttpUrl(incoming)) return incoming.trim();
+        return fallback != null ? fallback : "";
+    }
+
+    private static boolean containsExampleHost(String value) {
+        return value != null && value.toLowerCase(Locale.US).contains("example.com");
+    }
+
     static boolean merge(JSONObject snapshot) {
         Context context = LanSyncManager.getAppContext();
         JSONArray rows = snapshot.optJSONArray("records");
@@ -31,10 +61,11 @@ final class CloudSnapshotMerger {
                         String video = row.optString("videoPageUrl", ""), episode = row.optString("episode", "");
                         long progress = row.optLong("progressInMillis", -1), duration = row.optLong("durationInMillis", -1);
                         long modified = row.optLong("modifiedAt", -1), created = row.optLong("createdAt", 0);
-                        if (name.isEmpty() || progress < 0 || duration < 0 || modified < 0 || detail.contains("example.com") || video.contains("example.com")) continue;
+                        if (!isValidProgressFields(name, progress, duration, modified, detail, video)) continue;
+                        String queryDetail = isHttpUrl(detail) ? detail.trim() : "";
                         SyncVersion remoteVersion = SyncVersionStore.fromJson(row.optJSONObject("clockVersion"));
                         if (remoteVersion == null) remoteVersion = new SyncVersion(modified, 0L, snapshotDevice);
-                        Cursor c = db.rawQuery("SELECT id,episode,progressInMillis,modifiedAt,durationInMillis,videoPageUrl,detailPageUrl,posterUrl,createdAt FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1", new String[]{name, detail});
+                        Cursor c = db.rawQuery("SELECT id,episode,progressInMillis,modifiedAt,durationInMillis,videoPageUrl,detailPageUrl,posterUrl,createdAt FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1", new String[]{name, queryDetail});
                         String id = null, oldEpisode = null, oldVideo = null, oldDetail = null, oldPoster = null;
                         long oldProgress = 0, oldModified = 0, oldDuration = 0, oldCreated = 0;
                         try {
@@ -44,15 +75,14 @@ final class CloudSnapshotMerger {
                             }
                         } finally { c.close(); }
                         SyncVersion localVersion = SyncVersionStore.get(context, name,
-                                oldDetail == null || oldDetail.isEmpty() ? detail : oldDetail, oldModified, localDevice);
+                                oldDetail == null || oldDetail.isEmpty() ? queryDetail : oldDetail, oldModified, localDevice);
                         int versionOrder = SyncVersion.compare(remoteVersion.utcMillis, remoteVersion.logicalCounter, remoteVersion.deviceId,
                                 localVersion.utcMillis, localVersion.logicalCounter, localVersion.deviceId);
                         boolean accept = id == null || versionOrder > 0;
                         if (!accept) continue;
-                        String poster = row.optString("posterUrl", "");
-                        if (!poster.startsWith("http://") && !poster.startsWith("https://")) poster = oldPoster == null ? "" : oldPoster;
-                        if (detail.isEmpty()) detail = oldDetail == null ? "" : oldDetail;
-                        if (video.isEmpty()) video = oldVideo == null ? "" : oldVideo;
+                        String poster = resolveHttpUrl(row.optString("posterUrl", ""), oldPoster);
+                        detail = resolveHttpUrl(detail, oldDetail);
+                        video = resolveHttpUrl(video, oldVideo);
                         ContentValues values = new ContentValues();
                         String remoteId = row.optString("id", "");
                         values.put("id", !remoteId.isEmpty() ? remoteId : (id != null && !id.isEmpty() ? id : name));
@@ -61,7 +91,6 @@ final class CloudSnapshotMerger {
                         long storedModified = Math.max(modified, remoteVersion.utcMillis);
                         values.put("createdAt", oldCreated > 0 ? oldCreated : (created > 0 ? created : System.currentTimeMillis()));
                         values.put("modifiedAt", storedModified); values.put("videoPageUrl", video); values.put("detailPageUrl", detail); values.put("posterUrl", poster);
-                        LanSyncManager.onRemoteProgress(name, storedModified);
                         int updated = id == null ? 0 : db.updateWithOnConflict("records", values, "id = ?", new String[]{id}, SQLiteDatabase.CONFLICT_REPLACE);
                         if (updated == 0 && db.insertWithOnConflict("records", null, values, SQLiteDatabase.CONFLICT_REPLACE) < 0) throw new IllegalStateException("Record write failed");
                         handoffs.add(new Object[]{name, episode, progress, video, storedModified});
@@ -72,6 +101,7 @@ final class CloudSnapshotMerger {
                 } finally { db.endTransaction(); }
             } finally { db.close(); }
         }
+        for (Object[] handoff : handoffs) LanSyncManager.onRemoteProgress((String) handoff[0], (Long) handoff[4]);
         for (Object[] version : versions) SyncVersionStore.rememberRemote(context, (String) version[0],
                 (String) version[1], (SyncVersion) version[2], localDevice);
         for (Object[] handoff : handoffs) LanSyncManager.offerCloudHandoff((String) handoff[0], (String) handoff[1], (Long) handoff[2], (String) handoff[3], (Long) handoff[4]);
