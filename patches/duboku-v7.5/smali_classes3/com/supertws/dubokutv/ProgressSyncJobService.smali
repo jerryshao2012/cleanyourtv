@@ -205,31 +205,21 @@
     .line 41
     :cond_23
     iget-boolean v0, p0, Lcom/supertws/dubokutv/ProgressSyncJobService;->stopped:Z
-    if-nez v0, :cond_2e
+    if-nez v0, :cond_33
     move-object v4, p1
     invoke-static {p1}, Lcom/supertws/dubokutv/CloudSyncClient;->needsPersistentSync(Landroid/content/Context;)Z
     move-result p1
     move v3, p1
     const/4 v2, 0x0
     invoke-virtual {p0, p2, v2}, Lcom/supertws/dubokutv/ProgressSyncJobService;->jobFinished(Landroid/app/job/JobParameters;Z)V
-    sget-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
-    if-nez v0, :cond_31
-    if-eqz v3, :cond_32
+    const/4 v0, 0x0
+    sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    sget-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+    if-nez v1, :cond_31
+    if-eqz v3, :cond_33
     :cond_31
-    const/4 v0, 0x1
     sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
-    const/4 v0, 0x0
-    sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
     invoke-static {v4}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
-    sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
-    goto :cond_33
-    :cond_32
-    const/4 v0, 0x0
-    sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
-    goto :cond_33
-    :cond_2e
-    const/4 v0, 0x0
-    sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
     :cond_33
     return-void
 .end method
@@ -284,6 +274,7 @@
     iput-boolean v0, p0, Lcom/supertws/dubokutv/ProgressSyncJobService;->stopped:Z
     const/4 v0, 0x0
     sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    sput-boolean v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
     const-string v0, "R2Sync"
 

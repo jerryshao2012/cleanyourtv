@@ -63,6 +63,7 @@ public final class ProgressSyncJobService extends JobService {
     @Override public boolean onStopJob(JobParameters params) {
         stopped = true;
         running = false;
+        reschedule = false;
         Log.i("R2Sync", "Persistent sync job stopped");
         return true;
     }

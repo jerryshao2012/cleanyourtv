@@ -905,21 +905,14 @@
     invoke-virtual {p2, v0, p1}, Lcom/supertws/dubokutv/FamilyIdentity;->adoptSignedInFamily(Ljava/lang/String;Ljava/lang/String;)V
 
     .line 248
-    iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
+    const/4 p1, 0x1
 
-    invoke-static {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
-
-    move-result-object p1
+    invoke-virtual {p2, p1}, Lcom/supertws/dubokutv/FamilyIdentity;->setCloudSyncEnabled(Z)V
 
     .line 249
-    const/4 p2, 0x1
-
-    invoke-virtual {p1, p2}, Lcom/supertws/dubokutv/FamilyIdentity;->setCloudSyncEnabled(Z)V
+    invoke-virtual {p2, p1}, Lcom/supertws/dubokutv/FamilyIdentity;->setLanSyncEnabled(Z)V
 
     .line 250
-    invoke-virtual {p1, p2}, Lcom/supertws/dubokutv/FamilyIdentity;->setLanSyncEnabled(Z)V
-
-    .line 251
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-virtual {p1}, Landroid/app/Activity;->getApplicationContext()Landroid/content/Context;
@@ -927,8 +920,6 @@
     move-result-object p1
 
     invoke-static {p1}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchOnHistory(Landroid/content/Context;)V
-
-    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
 
     .line 252
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;

@@ -1476,14 +1476,6 @@
 
     if-eqz v0, :cond_39
 
-    const-string v0, "peer"
-
-    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v0
-
-    if-nez v0, :cond_39
-
     monitor-exit p0
 
     return-void
@@ -1494,17 +1486,7 @@
 
     invoke-virtual {v0}, Lcom/supertws/dubokutv/CloudSyncGate;->requestRead()V
 
-    .line 363
-    sget-boolean v0, Lcom/supertws/dubokutv/CloudSyncClient;->readScheduled:Z
-
-    if-eqz v0, :cond_44
-
-    monitor-exit p0
-
-    return-void
-
     .line 364
-    :cond_44
     const/4 v0, 0x1
 
     sput-boolean v0, Lcom/supertws/dubokutv/CloudSyncClient;->readScheduled:Z
@@ -1562,25 +1544,23 @@
 
     move-result-wide v2
 
-    .line 368
-    monitor-exit p0
-    :try_end_71
-    .catchall {:try_start_2b .. :try_end_71} :catchall_81
-
     .line 369
-    sget-object p0, Lcom/supertws/dubokutv/CloudSyncClient;->QUEUE:Ljava/util/concurrent/ScheduledExecutorService;
+    sget-object p1, Lcom/supertws/dubokutv/CloudSyncClient;->QUEUE:Ljava/util/concurrent/ScheduledExecutorService;
 
-    new-instance p1, Lcom/supertws/dubokutv/CloudSyncClient$3;
+    new-instance v4, Lcom/supertws/dubokutv/CloudSyncClient$3;
 
-    invoke-direct {p1, v0, v1}, Lcom/supertws/dubokutv/CloudSyncClient$3;-><init>(J)V
+    invoke-direct {v4, v0, v1}, Lcom/supertws/dubokutv/CloudSyncClient$3;-><init>(J)V
 
     sget-object v0, Ljava/util/concurrent/TimeUnit;->MILLISECONDS:Ljava/util/concurrent/TimeUnit;
 
-    invoke-interface {p0, p1, v2, v3, v0}, Ljava/util/concurrent/ScheduledExecutorService;->schedule(Ljava/lang/Runnable;JLjava/util/concurrent/TimeUnit;)Ljava/util/concurrent/ScheduledFuture;
+    invoke-interface {p1, v4, v2, v3, v0}, Ljava/util/concurrent/ScheduledExecutorService;->schedule(Ljava/lang/Runnable;JLjava/util/concurrent/TimeUnit;)Ljava/util/concurrent/ScheduledFuture;
 
-    move-result-object p0
+    move-result-object p1
 
-    sput-object p0, Lcom/supertws/dubokutv/CloudSyncClient;->scheduledRead:Ljava/util/concurrent/ScheduledFuture;
+    sput-object p1, Lcom/supertws/dubokutv/CloudSyncClient;->scheduledRead:Ljava/util/concurrent/ScheduledFuture;
+
+    .line 368
+    monitor-exit p0
 
     .line 419
     return-void
@@ -1589,10 +1569,9 @@
     :catchall_81
     move-exception p1
 
-    :try_start_82
     monitor-exit p0
     :try_end_83
-    .catchall {:try_start_82 .. :try_end_83} :catchall_81
+    .catchall {:try_start_2b .. :try_end_83} :catchall_81
 
     throw p1
 .end method
@@ -2377,10 +2356,10 @@
     .end array-data
 .end method
 
-.method public static onActivityPause()V
+.method public static markPauseUrgent()V
     .registers 4
 
-    .line 115
+    .line 126
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v0
@@ -2391,12 +2370,22 @@
 
     sput-wide v0, Lcom/supertws/dubokutv/CloudSyncClient;->pauseUrgentUntilMs:J
 
-    .line 116
+    .line 127
+    return-void
+.end method
+
+.method public static onActivityPause()V
+    .registers 1
+
+    .line 131
+    invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->markPauseUrgent()V
+
+    .line 132
     const/4 v0, 0x1
 
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave(Z)V
 
-    .line 117
+    .line 133
     return-void
 .end method
 
