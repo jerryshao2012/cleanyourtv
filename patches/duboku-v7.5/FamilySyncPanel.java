@@ -244,12 +244,11 @@ public final class FamilySyncPanel extends ScrollView {
                         work.execute(() -> {
                             try {
                                 JSONObject credentials = FamilyAuthClient.claimFamily(id, ticket);
-                                FamilyIdentity.get(host).adoptSignedInFamily(credentials.getString("familyId"), credentials.getString("familySecret"));
                                 FamilyIdentity identity = FamilyIdentity.get(host);
+                                identity.adoptSignedInFamily(credentials.getString("familyId"), credentials.getString("familySecret"));
                                 identity.setCloudSyncEnabled(true);
                                 identity.setLanSyncEnabled(true);
                                 CloudSyncClient.fetchOnHistory(host.getApplicationContext());
-                                LanSyncManager.requestSyncFromLan();
                                 host.runOnUiThread(() -> {
                                     if (screen != 6) return;
                                     accountLinked = true;

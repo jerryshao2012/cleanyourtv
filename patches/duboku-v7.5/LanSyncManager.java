@@ -86,7 +86,10 @@ public class LanSyncManager {
             synchronized (LanSyncManager.class) {
                 if (sInstance == null && context != null) {
                     sInstance = new LanSyncManager(context.getApplicationContext());
-                    if (FamilyIdentity.get(sInstance.mContext).isLanSyncEnabled()) sInstance.startReceiver();
+                    FamilyIdentity identity = FamilyIdentity.get(sInstance.mContext);
+                    identity.ensure();
+                    sCurrentDeviceId = identity.deviceId();
+                    if (identity.isLanSyncEnabled()) sInstance.startReceiver();
                 }
             }
         }
@@ -109,7 +112,10 @@ public class LanSyncManager {
     }
 
     public synchronized void startReceiver() {
-        if (mReceiverRunning || !FamilyIdentity.get(mContext).isLanSyncEnabled()) return;
+        FamilyIdentity identity = FamilyIdentity.get(mContext);
+        if (mReceiverRunning || !identity.isLanSyncEnabled()) return;
+        identity.ensure();
+        sCurrentDeviceId = identity.deviceId();
         mReceiverRunning = true;
         Thread t = new Thread(new Runnable() {
             @Override
@@ -192,12 +198,42 @@ public class LanSyncManager {
         }
     }
 
+    private static final class AnnounceRunnable implements Runnable {
+        private final Context context;
+
+        AnnounceRunnable(Context context) {
+            this.context = context;
+        }
+
+        @Override public void run() {
+            announceFamilyAndSyncNow(context);
+        }
+    }
+
+    static void announceFamilyAndSyncNow(Context context) {
+        if (context == null || !isLanSyncEnabled()) return;
+        try {
+            FamilyIdentity identity = FamilyIdentity.get(context);
+            identity.ensure();
+            sCurrentDeviceId = identity.deviceId();
+            sendUdpPacket(identity.offer(UUID.randomUUID().toString()).toString(), null);
+            JSONObject discover = new JSONObject().put("action", "FAMILY_DISCOVER")
+                    .put("from", sCurrentDeviceId)
+                    .put("nonce", UUID.randomUUID().toString());
+            sendUdpPacket(discover.toString(), null);
+        } catch (Exception e) {
+            Log.w(TAG, "Family announce deferred: " + e.getClass().getSimpleName());
+        }
+        try { Thread.sleep(500L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        requestSyncFromLan();
+    }
+
     public static void onLanSyncSettingChanged(boolean enabled) {
         LanSyncManager manager = sInstance;
         if (manager == null) return;
         if (enabled) {
             manager.startReceiver();
-            requestSyncFromLan();
+            new Thread(new AnnounceRunnable(manager.mContext), "LanSync-Announce").start();
             syncLanClock();
         } else {
             manager.stopReceiver();
@@ -224,7 +260,10 @@ public class LanSyncManager {
                 return;
             }
             if ("FAMILY_OFFER".equals(action)) {
-                if (identity.adopt(json)) CloudSyncClient.fetchKnownPeers(mContext);
+                if (identity.adopt(json)) {
+                    CloudSyncClient.fetchKnownPeers(mContext);
+                    requestSyncFromLan();
+                }
                 syncLanClock();
                 return;
             }
@@ -581,30 +620,30 @@ public class LanSyncManager {
                 socket.send(new DatagramPacket(data, data.length, addr, 9876));
                 socket.send(new DatagramPacket(data, data.length, addr, 9877));
                 sent = true;
-            }
+            } else {
+                // Global broadcast
+                InetAddress globalBrd = InetAddress.getByName("255.255.255.255");
+                socket.send(new DatagramPacket(data, data.length, globalBrd, 9876));
+                socket.send(new DatagramPacket(data, data.length, globalBrd, 9877));
+                sent = true;
 
-            // Global broadcast
-            InetAddress globalBrd = InetAddress.getByName("255.255.255.255");
-            socket.send(new DatagramPacket(data, data.length, globalBrd, 9876));
-            socket.send(new DatagramPacket(data, data.length, globalBrd, 9877));
-            sent = true;
-
-            // Interface-specific broadcast addresses
-            try {
-                Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-                while (interfaces != null && interfaces.hasMoreElements()) {
-                    NetworkInterface iface = interfaces.nextElement();
-                    if (iface.isLoopback() || !iface.isUp()) continue;
-                    for (java.net.InterfaceAddress addr : iface.getInterfaceAddresses()) {
-                        InetAddress broadcast = addr.getBroadcast();
-                        if (broadcast != null) {
-                            socket.send(new DatagramPacket(data, data.length, broadcast, 9876));
-                            socket.send(new DatagramPacket(data, data.length, broadcast, 9877));
-                            sent = true;
+                // Interface-specific broadcast addresses
+                try {
+                    Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                    while (interfaces != null && interfaces.hasMoreElements()) {
+                        NetworkInterface iface = interfaces.nextElement();
+                        if (iface.isLoopback() || !iface.isUp()) continue;
+                        for (java.net.InterfaceAddress addr : iface.getInterfaceAddresses()) {
+                            InetAddress broadcast = addr.getBroadcast();
+                            if (broadcast != null) {
+                                socket.send(new DatagramPacket(data, data.length, broadcast, 9876));
+                                socket.send(new DatagramPacket(data, data.length, broadcast, 9877));
+                                sent = true;
+                            }
                         }
                     }
-                }
-            } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {}
+            }
         } catch (Exception e) {
             Log.w(TAG, "sendUdpPacket error: " + e.getMessage());
         } finally {
@@ -1043,7 +1082,7 @@ public class LanSyncManager {
     public static void onActivityResume(Activity activity) {
         sActiveActivity = activity;
         if (sActiveExoPlayer != null) {
-            sResumeSyncHoldUntilMs = System.currentTimeMillis() + RESUME_SYNC_HOLD_MS;
+            sResumeSyncHoldUntilMs = android.os.SystemClock.elapsedRealtime() + RESUME_SYNC_HOLD_MS;
         }
         requestSyncDebounced();
         syncLanClock();
@@ -1052,6 +1091,7 @@ public class LanSyncManager {
 
     public static void onActivityPause(Activity activity) {
         sLastResumeKey = null;
+        CloudSyncClient.markPauseUrgent();
         if (!flushActivePlayback()) CloudSyncClient.onActivityPause();
     }
 
@@ -1148,7 +1188,7 @@ public class LanSyncManager {
     }
 
     public static boolean skipUnchangedPlaybackSave(Object record) {
-        if (System.currentTimeMillis() < sResumeSyncHoldUntilMs) return true;
+        if (android.os.SystemClock.elapsedRealtime() < sResumeSyncHoldUntilMs) return true;
         pa.c rec = (pa.c) record;
         PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
         boolean playing = false;
