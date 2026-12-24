@@ -269,9 +269,9 @@
 
     move-result v2
     :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_6
+    .catchall {:try_start_0 .. :try_end_0} :catchall_9
 
-    if-nez v2, :cond_3
+    if-nez v2, :cond_5
 
     .line 78
     sget-object v2, Lcom/supertws/dubokutv/ProgressSyncJobService;->LOCK:Ljava/lang/Object;
@@ -282,19 +282,19 @@
     :try_start_1
     aget-boolean p3, p3, v1
 
-    if-nez p3, :cond_2
+    if-nez p3, :cond_3
 
     sget-boolean p3, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    if-eqz p3, :cond_2
+    if-eqz p3, :cond_3
 
-    sget-wide p3, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
+    sget-wide v3, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
     :try_end_1
-    .catchall {:try_start_1 .. :try_end_1} :catchall_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_2
 
-    cmp-long v0, p3, p1
+    cmp-long p3, v3, p1
 
-    if-nez v0, :cond_2
+    if-nez p3, :cond_3
 
     .line 81
     :try_start_2
@@ -302,73 +302,143 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    .line 83
+    .line 85
     :try_start_3
     sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
     if-nez p1, :cond_0
 
+    const/4 v0, 0x0
+
     goto :goto_0
 
-    .line 84
+    .line 86
     :cond_0
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 85
+    .line 87
     nop
 
-    .line 87
+    .line 89
     :goto_0
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    :try_end_3
+    .catchall {:try_start_3 .. :try_end_3} :catchall_2
 
-    .line 88
+    .line 90
+    move v1, v0
+
     goto :goto_2
 
-    .line 83
+    .line 82
     :catchall_0
+    move-exception p1
+
+    .line 83
+    :try_start_4
+    const-string p2, "R2Sync"
+
+    new-instance p3, Ljava/lang/StringBuilder;
+
+    invoke-direct {p3}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string p5, "Persistent sync job finish failed: "
+
+    invoke-virtual {p3, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p3
+
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-virtual {p3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {p2, p1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :try_end_4
+    .catchall {:try_start_4 .. :try_end_4} :catchall_1
+
+    .line 85
+    :try_start_5
+    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    if-nez p1, :cond_1
+
+    const/4 v0, 0x0
+
+    goto :goto_0
+
+    .line 86
+    :cond_1
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 87
+    goto :goto_0
+
+    .line 85
+    :catchall_1
     move-exception p1
 
     sget-boolean p2, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    if-nez p2, :cond_1
+    if-nez p2, :cond_2
 
     goto :goto_1
 
-    .line 84
-    :cond_1
+    .line 86
+    :cond_2
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 85
+    .line 87
     nop
 
-    .line 87
+    .line 89
     :goto_1
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    .line 88
+    .line 90
     throw p1
 
-    .line 90
-    :cond_2
+    .line 92
+    :cond_3
     :goto_2
     monitor-exit v2
+    :try_end_5
+    .catchall {:try_start_5 .. :try_end_5} :catchall_2
+
+    .line 93
+    if-eqz v1, :cond_4
+
+    invoke-static {p4}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
 
     .line 66
+    :cond_4
     return-void
 
-    .line 90
-    :catchall_1
+    .line 92
+    :catchall_2
     move-exception p1
 
+    :try_start_6
     monitor-exit v2
-    :try_end_3
-    .catchall {:try_start_3 .. :try_end_3} :catchall_1
+    :try_end_6
+    .catchall {:try_start_6 .. :try_end_6} :catchall_2
 
     throw p1
 
     .line 67
-    :cond_3
-    :try_start_4
+    :cond_5
+    :try_start_7
     invoke-static {p4}, Lcom/supertws/dubokutv/CloudSyncClient;->onNetworkAvailable(Landroid/content/Context;)V
 
     .line 68
@@ -386,14 +456,14 @@
 
     move-result v4
 
-    if-eqz v4, :cond_4
+    if-eqz v4, :cond_6
 
     .line 70
     invoke-static {p4}, Lcom/supertws/dubokutv/CloudSyncClient;->needsPersistentSync(Landroid/content/Context;)Z
 
     move-result v4
 
-    if-eqz v4, :cond_4
+    if-eqz v4, :cond_6
 
     .line 71
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
@@ -402,7 +472,7 @@
 
     cmp-long v6, v4, v2
 
-    if-gez v6, :cond_4
+    if-gez v6, :cond_6
 
     const-wide/16 v4, 0x3e8
 
@@ -411,14 +481,14 @@
     goto :goto_3
 
     .line 72
-    :cond_4
+    :cond_6
     invoke-static {p1, p2, p3}, Lcom/supertws/dubokutv/ProgressSyncJobService;->isRunActive(J[Z)Z
 
     move-result v2
-    :try_end_4
-    .catchall {:try_start_4 .. :try_end_4} :catchall_6
+    :try_end_7
+    .catchall {:try_start_7 .. :try_end_7} :catchall_9
 
-    if-nez v2, :cond_8
+    if-nez v2, :cond_c
 
     .line 78
     sget-object v2, Lcom/supertws/dubokutv/ProgressSyncJobService;->LOCK:Ljava/lang/Object;
@@ -426,101 +496,171 @@
     monitor-enter v2
 
     .line 79
-    :try_start_5
+    :try_start_8
     aget-boolean p3, p3, v1
 
-    if-nez p3, :cond_7
+    if-nez p3, :cond_a
 
     sget-boolean p3, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    if-eqz p3, :cond_7
+    if-eqz p3, :cond_a
 
-    sget-wide p3, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
-    :try_end_5
-    .catchall {:try_start_5 .. :try_end_5} :catchall_3
+    sget-wide v3, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
+    :try_end_8
+    .catchall {:try_start_8 .. :try_end_8} :catchall_5
 
-    cmp-long v0, p3, p1
+    cmp-long p3, v3, p1
 
-    if-nez v0, :cond_7
+    if-nez p3, :cond_a
 
     .line 81
-    :try_start_6
+    :try_start_9
     invoke-virtual {p0, p5, v1}, Lcom/supertws/dubokutv/ProgressSyncJobService;->jobFinished(Landroid/app/job/JobParameters;Z)V
-    :try_end_6
-    .catchall {:try_start_6 .. :try_end_6} :catchall_2
+    :try_end_9
+    .catchall {:try_start_9 .. :try_end_9} :catchall_3
 
-    .line 83
-    :try_start_7
+    .line 85
+    :try_start_a
     sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    if-nez p1, :cond_5
+    if-nez p1, :cond_7
+
+    const/4 v0, 0x0
 
     goto :goto_4
 
-    .line 84
-    :cond_5
+    .line 86
+    :cond_7
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 85
+    .line 87
     nop
 
-    .line 87
+    .line 89
     :goto_4
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    :try_end_a
+    .catchall {:try_start_a .. :try_end_a} :catchall_5
 
-    .line 88
+    .line 90
+    move v1, v0
+
     goto :goto_6
 
+    .line 82
+    :catchall_3
+    move-exception p1
+
     .line 83
-    :catchall_2
+    :try_start_b
+    const-string p2, "R2Sync"
+
+    new-instance p3, Ljava/lang/StringBuilder;
+
+    invoke-direct {p3}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string p5, "Persistent sync job finish failed: "
+
+    invoke-virtual {p3, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p3
+
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-virtual {p3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {p2, p1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :try_end_b
+    .catchall {:try_start_b .. :try_end_b} :catchall_4
+
+    .line 85
+    :try_start_c
+    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    if-nez p1, :cond_8
+
+    const/4 v0, 0x0
+
+    goto :goto_4
+
+    .line 86
+    :cond_8
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 87
+    goto :goto_4
+
+    .line 85
+    :catchall_4
     move-exception p1
 
     sget-boolean p2, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    if-nez p2, :cond_6
+    if-nez p2, :cond_9
 
     goto :goto_5
 
-    .line 84
-    :cond_6
+    .line 86
+    :cond_9
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 85
+    .line 87
     nop
 
-    .line 87
+    .line 89
     :goto_5
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    .line 88
+    .line 90
     throw p1
 
-    .line 90
-    :cond_7
+    .line 92
+    :cond_a
     :goto_6
     monitor-exit v2
+    :try_end_c
+    .catchall {:try_start_c .. :try_end_c} :catchall_5
+
+    .line 93
+    if-eqz v1, :cond_b
+
+    invoke-static {p4}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
 
     .line 72
+    :cond_b
     return-void
 
-    .line 90
-    :catchall_3
+    .line 92
+    :catchall_5
     move-exception p1
 
+    :try_start_d
     monitor-exit v2
-    :try_end_7
-    .catchall {:try_start_7 .. :try_end_7} :catchall_3
+    :try_end_d
+    .catchall {:try_start_d .. :try_end_d} :catchall_5
 
     throw p1
 
     .line 73
-    :cond_8
-    :try_start_8
+    :cond_c
+    :try_start_e
     invoke-static {p4}, Lcom/supertws/dubokutv/CloudSyncClient;->needsPersistentSync(Landroid/content/Context;)Z
 
     move-result v2
-    :try_end_8
-    .catchall {:try_start_8 .. :try_end_8} :catchall_6
+    :try_end_e
+    .catchall {:try_start_e .. :try_end_e} :catchall_9
 
     .line 78
     sget-object v3, Lcom/supertws/dubokutv/ProgressSyncJobService;->LOCK:Ljava/lang/Object;
@@ -528,112 +668,183 @@
     monitor-enter v3
 
     .line 79
-    :try_start_9
+    :try_start_f
     aget-boolean p3, p3, v1
 
-    if-nez p3, :cond_d
+    if-nez p3, :cond_13
 
     sget-boolean p3, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    if-eqz p3, :cond_d
+    if-eqz p3, :cond_13
 
     sget-wide v4, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
-    :try_end_9
-    .catchall {:try_start_9 .. :try_end_9} :catchall_5
+    :try_end_f
+    .catchall {:try_start_f .. :try_end_f} :catchall_8
 
     cmp-long p3, v4, p1
 
-    if-nez p3, :cond_d
+    if-nez p3, :cond_13
 
     .line 81
-    :try_start_a
+    :try_start_10
     invoke-virtual {p0, p5, v1}, Lcom/supertws/dubokutv/ProgressSyncJobService;->jobFinished(Landroid/app/job/JobParameters;Z)V
-    :try_end_a
-    .catchall {:try_start_a .. :try_end_a} :catchall_4
+    :try_end_10
+    .catchall {:try_start_10 .. :try_end_10} :catchall_6
 
-    .line 83
-    :try_start_b
+    .line 85
+    :try_start_11
     sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    if-nez p1, :cond_a
+    if-nez p1, :cond_e
 
-    if-eqz v2, :cond_9
+    if-eqz v2, :cond_d
 
     goto :goto_7
 
-    :cond_9
+    :cond_d
     const/4 v0, 0x0
 
     goto :goto_8
 
-    .line 84
-    :cond_a
+    .line 86
+    :cond_e
     :goto_7
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 85
+    .line 87
     nop
 
-    .line 87
+    .line 89
     :goto_8
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    :try_end_11
+    .catchall {:try_start_11 .. :try_end_11} :catchall_8
 
-    .line 88
+    .line 90
     move v1, v0
+
+    goto :goto_a
+
+    .line 82
+    :catchall_6
+    move-exception p1
+
+    .line 83
+    :try_start_12
+    const-string p2, "R2Sync"
+
+    new-instance p3, Ljava/lang/StringBuilder;
+
+    invoke-direct {p3}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string p5, "Persistent sync job finish failed: "
+
+    invoke-virtual {p3, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p3
+
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-virtual {p3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {p2, p1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :try_end_12
+    .catchall {:try_start_12 .. :try_end_12} :catchall_7
+
+    .line 85
+    :try_start_13
+    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    if-nez p1, :cond_10
+
+    if-eqz v2, :cond_f
 
     goto :goto_9
 
-    .line 83
-    :catchall_4
+    :cond_f
+    const/4 v0, 0x0
+
+    goto :goto_8
+
+    .line 86
+    :cond_10
+    :goto_9
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 87
+    goto :goto_8
+
+    .line 85
+    :catchall_7
     move-exception p1
 
     sget-boolean p2, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    if-nez p2, :cond_b
+    if-nez p2, :cond_11
 
-    if-eqz v2, :cond_c
+    if-eqz v2, :cond_12
 
-    .line 84
-    :cond_b
+    .line 86
+    :cond_11
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 85
+    .line 87
     nop
 
-    .line 87
-    :cond_c
+    .line 89
+    :cond_12
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    .line 88
+    .line 90
     throw p1
 
-    .line 90
-    :cond_d
-    :goto_9
+    .line 92
+    :cond_13
+    :goto_a
     monitor-exit v3
+    :try_end_13
+    .catchall {:try_start_13 .. :try_end_13} :catchall_8
 
-    .line 91
-    goto :goto_b
+    .line 93
+    if-eqz v1, :cond_15
 
-    .line 90
-    :catchall_5
+    :goto_b
+    invoke-static {p4}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
+
+    goto/16 :goto_e
+
+    .line 92
+    :catchall_8
     move-exception p1
 
+    :try_start_14
     monitor-exit v3
-    :try_end_b
-    .catchall {:try_start_b .. :try_end_b} :catchall_5
+    :try_end_14
+    .catchall {:try_start_14 .. :try_end_14} :catchall_8
 
     throw p1
 
     .line 74
-    :catchall_6
+    :catchall_9
     move-exception v2
 
     .line 75
     nop
 
     .line 76
-    :try_start_c
+    :try_start_15
     const-string v3, "R2Sync"
 
     new-instance v4, Ljava/lang/StringBuilder;
@@ -663,8 +874,8 @@
     move-result-object v2
 
     invoke-static {v3, v2}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
-    :try_end_c
-    .catchall {:try_start_c .. :try_end_c} :catchall_9
+    :try_end_15
+    .catchall {:try_start_15 .. :try_end_15} :catchall_d
 
     .line 78
     sget-object v2, Lcom/supertws/dubokutv/ProgressSyncJobService;->LOCK:Ljava/lang/Object;
@@ -672,180 +883,284 @@
     monitor-enter v2
 
     .line 79
-    :try_start_d
+    :try_start_16
     aget-boolean p3, p3, v1
 
-    if-nez p3, :cond_e
+    if-nez p3, :cond_14
 
     sget-boolean p3, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    if-eqz p3, :cond_e
+    if-eqz p3, :cond_14
 
     sget-wide v3, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
-    :try_end_d
-    .catchall {:try_start_d .. :try_end_d} :catchall_8
+    :try_end_16
+    .catchall {:try_start_16 .. :try_end_16} :catchall_c
 
     cmp-long p3, v3, p1
 
-    if-nez p3, :cond_e
+    if-nez p3, :cond_14
 
     .line 81
-    :try_start_e
+    :try_start_17
     invoke-virtual {p0, p5, v1}, Lcom/supertws/dubokutv/ProgressSyncJobService;->jobFinished(Landroid/app/job/JobParameters;Z)V
-    :try_end_e
-    .catchall {:try_start_e .. :try_end_e} :catchall_7
-
-    .line 83
-    :try_start_f
-    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
-
-    .line 84
-    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+    :try_end_17
+    .catchall {:try_start_17 .. :try_end_17} :catchall_a
 
     .line 85
-    nop
+    :try_start_18
+    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 86
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
     .line 87
-    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    nop
 
-    .line 88
-    goto :goto_a
+    .line 89
+    :goto_c
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    :try_end_18
+    .catchall {:try_start_18 .. :try_end_18} :catchall_c
+
+    .line 90
+    goto :goto_d
+
+    .line 82
+    :catchall_a
+    move-exception p1
 
     .line 83
-    :catchall_7
+    :try_start_19
+    const-string p2, "R2Sync"
+
+    new-instance p3, Ljava/lang/StringBuilder;
+
+    invoke-direct {p3}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string p5, "Persistent sync job finish failed: "
+
+    invoke-virtual {p3, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p3
+
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-virtual {p3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {p2, p1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :try_end_19
+    .catchall {:try_start_19 .. :try_end_19} :catchall_b
+
+    .line 85
+    :try_start_1a
+    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 86
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 87
+    goto :goto_c
+
+    .line 85
+    :catchall_b
     move-exception p1
 
     sget-boolean p2, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 84
+    .line 86
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 85
+    .line 87
     nop
 
-    .line 87
+    .line 89
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    .line 88
+    .line 90
     throw p1
 
-    .line 90
-    :cond_e
+    .line 92
+    :cond_14
     const/4 v0, 0x0
 
-    :goto_a
+    :goto_d
     monitor-exit v2
-    :try_end_f
-    .catchall {:try_start_f .. :try_end_f} :catchall_8
-
-    .line 91
-    move v1, v0
-
-    .line 92
-    :goto_b
-    if-eqz v1, :cond_f
-
-    invoke-static {p4}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
 
     .line 93
-    :cond_f
+    if-eqz v0, :cond_15
+
+    goto :goto_b
+
+    .line 95
+    :cond_15
+    :goto_e
     return-void
 
-    .line 90
-    :catchall_8
+    .line 92
+    :catchall_c
     move-exception p1
 
-    :try_start_10
     monitor-exit v2
-    :try_end_10
-    .catchall {:try_start_10 .. :try_end_10} :catchall_8
+    :try_end_1a
+    .catchall {:try_start_1a .. :try_end_1a} :catchall_c
 
     throw p1
 
     .line 78
-    :catchall_9
-    move-exception p4
+    :catchall_d
+    move-exception v2
 
-    sget-object v0, Lcom/supertws/dubokutv/ProgressSyncJobService;->LOCK:Ljava/lang/Object;
+    sget-object v3, Lcom/supertws/dubokutv/ProgressSyncJobService;->LOCK:Ljava/lang/Object;
 
-    monitor-enter v0
+    monitor-enter v3
 
     .line 79
-    :try_start_11
+    :try_start_1b
     aget-boolean p3, p3, v1
 
-    if-nez p3, :cond_10
+    if-nez p3, :cond_16
 
     sget-boolean p3, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    if-eqz p3, :cond_10
+    if-eqz p3, :cond_16
 
-    sget-wide v2, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
-    :try_end_11
-    .catchall {:try_start_11 .. :try_end_11} :catchall_b
+    sget-wide v4, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
+    :try_end_1b
+    .catchall {:try_start_1b .. :try_end_1b} :catchall_10
 
-    cmp-long p3, v2, p1
+    cmp-long p3, v4, p1
 
-    if-nez p3, :cond_10
+    if-nez p3, :cond_16
 
     .line 81
-    :try_start_12
+    :try_start_1c
     invoke-virtual {p0, p5, v1}, Lcom/supertws/dubokutv/ProgressSyncJobService;->jobFinished(Landroid/app/job/JobParameters;Z)V
-    :try_end_12
-    .catchall {:try_start_12 .. :try_end_12} :catchall_a
-
-    .line 83
-    :try_start_13
-    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
-
-    .line 84
-    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+    :try_end_1c
+    .catchall {:try_start_1c .. :try_end_1c} :catchall_e
 
     .line 85
-    nop
+    :try_start_1d
+    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 86
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
     .line 87
-    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    nop
 
-    .line 88
-    goto :goto_c
+    .line 89
+    :goto_f
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
+    :try_end_1d
+    .catchall {:try_start_1d .. :try_end_1d} :catchall_10
+
+    .line 90
+    goto :goto_10
+
+    .line 82
+    :catchall_e
+    move-exception p1
 
     .line 83
-    :catchall_a
+    :try_start_1e
+    const-string p2, "R2Sync"
+
+    new-instance p3, Ljava/lang/StringBuilder;
+
+    invoke-direct {p3}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string p5, "Persistent sync job finish failed: "
+
+    invoke-virtual {p3, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p3
+
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/Class;->getSimpleName()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-virtual {p3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {p2, p1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :try_end_1e
+    .catchall {:try_start_1e .. :try_end_1e} :catchall_f
+
+    .line 85
+    :try_start_1f
+    sget-boolean p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 86
+    sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
+
+    .line 87
+    goto :goto_f
+
+    .line 85
+    :catchall_f
     move-exception p1
 
     sget-boolean p2, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 84
+    .line 86
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 85
+    .line 87
     nop
 
-    .line 87
+    .line 89
     sput-boolean v1, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    .line 88
+    .line 90
     throw p1
 
-    .line 90
-    :cond_10
-    :goto_c
-    monitor-exit v0
-    :try_end_13
-    .catchall {:try_start_13 .. :try_end_13} :catchall_b
+    .line 92
+    :cond_16
+    const/4 v0, 0x0
 
-    .line 91
-    throw p4
+    :goto_10
+    monitor-exit v3
+    :try_end_1f
+    .catchall {:try_start_1f .. :try_end_1f} :catchall_10
 
-    .line 90
-    :catchall_b
+    .line 93
+    if-eqz v0, :cond_17
+
+    invoke-static {p4}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
+
+    .line 94
+    :cond_17
+    throw v2
+
+    .line 92
+    :catchall_10
     move-exception p1
 
-    :try_start_14
-    monitor-exit v0
-    :try_end_14
-    .catchall {:try_start_14 .. :try_end_14} :catchall_b
+    :try_start_20
+    monitor-exit v3
+    :try_end_20
+    .catchall {:try_start_20 .. :try_end_20} :catchall_10
 
     throw p1
 .end method
@@ -930,10 +1245,10 @@
 
     invoke-direct {v9, v10, p1}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
 
-    .line 93
+    .line 95
     invoke-virtual {v9}, Ljava/lang/Thread;->start()V
 
-    .line 94
+    .line 96
     return v0
 
     .line 59
@@ -951,12 +1266,12 @@
 .method public onStopJob(Landroid/app/job/JobParameters;)Z
     .locals 7
 
-    .line 98
+    .line 100
     sget-object p1, Lcom/supertws/dubokutv/ProgressSyncJobService;->LOCK:Ljava/lang/Object;
 
     monitor-enter p1
 
-    .line 99
+    .line 101
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/ProgressSyncJobService;->currentRunStopped:[Z
 
@@ -968,7 +1283,7 @@
 
     aput-boolean v1, v0, v2
 
-    .line 100
+    .line 102
     :cond_0
     sget-wide v3, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
 
@@ -978,28 +1293,28 @@
 
     sput-wide v3, Lcom/supertws/dubokutv/ProgressSyncJobService;->activeGeneration:J
 
-    .line 101
+    .line 103
     sput-boolean v2, Lcom/supertws/dubokutv/ProgressSyncJobService;->running:Z
 
-    .line 102
+    .line 104
     sput-boolean v2, Lcom/supertws/dubokutv/ProgressSyncJobService;->reschedule:Z
 
-    .line 103
+    .line 105
     monitor-exit p1
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 104
+    .line 106
     const-string p1, "R2Sync"
 
     const-string v0, "Persistent sync job stopped"
 
     invoke-static {p1, v0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 105
+    .line 107
     return v1
 
-    .line 103
+    .line 105
     :catchall_0
     move-exception v0
 

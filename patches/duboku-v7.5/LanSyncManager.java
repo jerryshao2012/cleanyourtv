@@ -55,6 +55,7 @@ public class LanSyncManager {
     static final HandoffProgress sHandoff = new HandoffProgress();
     private static HandoffProgress.Record sPendingHandoff;
     private static String sPendingHandoffName;
+    static final Object sSendDedupeLock = new Object();
     static volatile String sLastSentName = null;
     static volatile String sLastSentEpisode = null;
     static volatile long sLastSentProgressMs = -1;
@@ -803,56 +804,54 @@ public class LanSyncManager {
                     long dirtyRevision = context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE)
                             .getLong("cloudDirtyRevision", 0L);
 
-                    // Only filter if BOTH episode AND progress within 2 seconds are identical
-                    synchronized (LanSyncManager.class) {
+                    synchronized (sSendDedupeLock) {
+                        // Only filter if BOTH episode AND progress within 2 seconds are identical
                         if (!critical && dramaName != null && dramaName.equals(sLastSentName)
                                 && episodeName != null && episodeName.equals(sLastSentEpisode)
                                 && Math.abs(progressMs - sLastSentProgressMs) < 2000) {
                             CloudSyncClient.onCommittedSave(false);
                             return; // video is paused at same position, avoid spamming LAN
                         }
-                    }
 
-                    JSONObject json = new JSONObject();
-                    json.put("from", sCurrentDeviceId);
-                    json.put("id", rec.a);
-                    json.put("name", rec.b);
-                    json.put("episode", rec.c);
-                    json.put("progressInMillis", rec.d);
-                    json.put("durationInMillis", rec.e);
-                    json.put("modifiedAt", rec.g);
-                    SyncVersion version = committedVersion == null
-                            ? SyncVersionStore.get(getAppContext(), rec.b, rec.i, rec.g, sCurrentDeviceId)
-                            : committedVersion;
-                    json.put("clockVersion", SyncVersionStore.toJson(version));
-                    json.put("messageId", messageId);
-                    json.put("videoPageUrl", rec.h);
-                    json.put("detailPageUrl", rec.i);
-                    json.put("posterUrl", rec.j);
+                        JSONObject json = new JSONObject();
+                        json.put("from", sCurrentDeviceId);
+                        json.put("id", rec.a);
+                        json.put("name", rec.b);
+                        json.put("episode", rec.c);
+                        json.put("progressInMillis", rec.d);
+                        json.put("durationInMillis", rec.e);
+                        json.put("modifiedAt", rec.g);
+                        SyncVersion version = committedVersion == null
+                                ? SyncVersionStore.get(getAppContext(), rec.b, rec.i, rec.g, sCurrentDeviceId)
+                                : committedVersion;
+                        json.put("clockVersion", SyncVersionStore.toJson(version));
+                        json.put("messageId", messageId);
+                        json.put("videoPageUrl", rec.h);
+                        json.put("detailPageUrl", rec.i);
+                        json.put("posterUrl", rec.j);
 
-                    ScheduledFuture<?> timeout = null;
-                    if (!critical) {
-                        timeout = sSyncQueue.schedule(new Runnable() {
-                            @Override public void run() {
-                                if (sPendingProgress.remove(messageId) != null) {
-                                    sPendingProgressRevision.remove(messageId);
-                                    CloudSyncClient.onCommittedSave(false);
+                        ScheduledFuture<?> timeout = null;
+                        if (!critical) {
+                            timeout = sSyncQueue.schedule(new Runnable() {
+                                @Override public void run() {
+                                    if (sPendingProgress.remove(messageId) != null) {
+                                        sPendingProgressRevision.remove(messageId);
+                                        CloudSyncClient.onCommittedSave(false);
+                                    }
                                 }
-                            }
-                        }, ACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-                        sPendingProgress.put(messageId, timeout);
-                        sPendingProgressRevision.put(messageId, new long[] { dirtyRevision });
-                        sSyncQueue.schedule(() -> { if (sPendingProgress.containsKey(messageId)) sendUdpPacket(json.toString(), null); }, 250L, TimeUnit.MILLISECONDS);
-                        sSyncQueue.schedule(() -> { if (sPendingProgress.containsKey(messageId)) sendUdpPacket(json.toString(), null); }, 500L, TimeUnit.MILLISECONDS);
-                    }
-                    if (!sendUdpPacketResult(json.toString(), null)) {
-                        ScheduledFuture<?> pending = sPendingProgress.remove(messageId);
-                        sPendingProgressRevision.remove(messageId);
-                        if (pending != null) pending.cancel(false);
-                        if (!critical) CloudSyncClient.onCommittedSave(false);
-                        return;
-                    }
-                    synchronized (LanSyncManager.class) {
+                            }, ACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                            sPendingProgress.put(messageId, timeout);
+                            sPendingProgressRevision.put(messageId, new long[] { dirtyRevision });
+                            sSyncQueue.schedule(() -> { if (sPendingProgress.containsKey(messageId)) sendUdpPacket(json.toString(), null); }, 250L, TimeUnit.MILLISECONDS);
+                            sSyncQueue.schedule(() -> { if (sPendingProgress.containsKey(messageId)) sendUdpPacket(json.toString(), null); }, 500L, TimeUnit.MILLISECONDS);
+                        }
+                        if (!sendUdpPacketResult(json.toString(), null)) {
+                            ScheduledFuture<?> pending = sPendingProgress.remove(messageId);
+                            sPendingProgressRevision.remove(messageId);
+                            if (pending != null) pending.cancel(false);
+                            if (!critical) CloudSyncClient.onCommittedSave(false);
+                            return;
+                        }
                         sLastSentName = dramaName;
                         sLastSentEpisode = episodeName;
                         sLastSentProgressMs = progressMs;
