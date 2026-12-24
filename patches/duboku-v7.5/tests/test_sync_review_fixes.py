@@ -2,12 +2,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 PATCH = Path(__file__).resolve().parents[1]
 
 
-def compile_and_run_jvm(test_case, real_sources, stubs, main_class):
+def compile_and_run_jvm(test_case, real_sources, stubs, main_class, timeout=30):
     if not shutil.which("javac") or not shutil.which("java"):
         test_case.skipTest("JDK not available")
     with tempfile.TemporaryDirectory() as tmp:
@@ -25,10 +26,18 @@ def compile_and_run_jvm(test_case, real_sources, stubs, main_class):
             capture_output=True, text=True,
         )
         test_case.assertEqual(compile_res.returncode, 0, f"javac failed:\n{compile_res.stderr}")
-        run_res = subprocess.run(
-            ["java", "-ea", "-cp", str(out), main_class],
-            capture_output=True, text=True, timeout=30,
-        )
+        try:
+            run_res = subprocess.run(
+                ["java", "-ea", "-cp", str(out), main_class],
+                capture_output=True, text=True, timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            stdout = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            stderr = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            test_case.fail(
+                f"JVM test {main_class} timed out after {exc.timeout}s:\n"
+                f"STDOUT:\n{stdout}\nSTDERR:\n{stderr}"
+            )
         test_case.assertEqual(
             run_res.returncode, 0,
             f"JVM test {main_class} failed:\nSTDOUT:\n{run_res.stdout}\nSTDERR:\n{run_res.stderr}",
@@ -344,7 +353,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         throw new AssertionError("Timed out waiting for: " + msg);
                     }
 
-                    public static void main(String[] args) throws Exception {
+                    public static void main(String[] args) {
+                        try {
                         URL.setURLStreamHandlerFactory(protocol -> "https".equals(protocol) ? new URLStreamHandler() {
                             @Override protected URLConnection openConnection(URL u) { return new FakeConn(u); }
                         } : null);
@@ -501,6 +511,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         CloudSyncClient.cancelPendingCloudSync();
 
                         System.exit(0);
+                        } catch (Throwable t) {
+                            t.printStackTrace();
+                            System.exit(1);
+                        }
                     }
                 }
             """,
@@ -731,7 +745,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 import java.lang.reflect.Method;
                 import java.util.concurrent.*;
                 public final class FamilyPanelHarness {
-                    public static void main(String[] args) throws Exception {
+                    public static void main(String[] args) {
+                        try {
                         Activity act = new Activity();
                         FamilySyncPanel panel = new FamilySyncPanel(act);
 
@@ -776,6 +791,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         refresh.invoke(panel);
 
                         System.exit(0);
+                        } catch (Throwable t) {
+                            t.printStackTrace();
+                            System.exit(1);
+                        }
                     }
                 }
             """,
@@ -828,14 +847,23 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     private final Map<String, Object> data = new HashMap<>();
                     public final AtomicInteger lanEnabledReads = new AtomicInteger();
                     public volatile int failLanEnabledOnRead = -1;
+                    public volatile Runnable onLanEnabledRead;
                     public synchronized boolean contains(String k) { return data.containsKey(k); }
                     public synchronized String getString(String k, String d) { return data.containsKey(k) ? (String) data.get(k) : d; }
-                    public synchronized boolean getBoolean(String k, boolean d) {
-                        if ("lanSyncEnabled".equals(k)) {
-                            int n = lanEnabledReads.incrementAndGet();
-                            if (failLanEnabledOnRead > 0 && n >= failLanEnabledOnRead) return false;
+                    public boolean getBoolean(String k, boolean d) {
+                        boolean val;
+                        synchronized (this) {
+                            if ("lanSyncEnabled".equals(k)) {
+                                int n = lanEnabledReads.incrementAndGet();
+                                if (failLanEnabledOnRead > 0 && n >= failLanEnabledOnRead) return false;
+                            }
+                            val = data.containsKey(k) ? (Boolean) data.get(k) : d;
                         }
-                        return data.containsKey(k) ? (Boolean) data.get(k) : d;
+                        if ("lanSyncEnabled".equals(k)) {
+                            Runnable hook = onLanEnabledRead;
+                            if (hook != null) hook.run();
+                        }
+                        return val;
                     }
                     public synchronized long getLong(String k, long d) { return data.containsKey(k) ? (Long) data.get(k) : d; }
                     public Editor edit() { return new Editor(); }
@@ -924,7 +952,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public static void markPauseUrgent() {}
                     public static void onActivityPause() {}
                     public static void onCommittedSave() {}
-                    public static void onCommittedSave(boolean imm) {}
+                    public static void onCommittedSave(boolean imm) { EVENTS.add("onCommittedSave:" + imm); }
                     public static void onNetworkAvailable(Context c) {}
                     public static boolean registerFamily(String f, String s) { return true; }
                 }
@@ -1007,7 +1035,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         throw new AssertionError("Timed out waiting for: " + msg);
                     }
 
-                    public static void main(String[] args) throws Exception {
+                    public static void main(String[] args) {
+                        try {
                         Context ctx = new Context();
                         ctx.db = new SQLiteDatabase();
                         FamilyIdentity id = FamilyIdentity.get(ctx);
@@ -1170,7 +1199,70 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                                     + LanSyncManager.sLastSentName + "/" + LanSyncManager.sLastSentEpisode + "/" + LanSyncManager.sLastSentProgressMs);
                         }
 
+                        // === Polish 3: Concurrent dedupe check -> send -> sLastSent* update serialized under sSendDedupeLock ===
+                        // 3a: Concurrent identical/within-2s broadcasts send only once (no duplicate send) without holding LanSyncManager.class
+                        LanSyncManager.sLastSentName = null;
+                        LanSyncManager.sLastSentEpisode = null;
+                        LanSyncManager.sLastSentProgressMs = -1L;
+                        CloudSyncClient.EVENTS.clear();
+                        ctx.prefs.lanEnabledReads.set(0);
+                        final java.util.concurrent.atomic.AtomicInteger sendCalls = new java.util.concurrent.atomic.AtomicInteger();
+                        final boolean[] sawDedupeLock = {false};
+                        final boolean[] sawClassLock = {false};
+                        CountDownLatch enteredSend1 = new CountDownLatch(1);
+                        CountDownLatch releaseSend1 = new CountDownLatch(1);
+                        ctx.prefs.onLanEnabledRead = () -> {
+                            if (Thread.holdsLock(LanSyncManager.sSendDedupeLock)) {
+                                sawDedupeLock[0] = true;
+                                sawClassLock[0] |= Thread.holdsLock(LanSyncManager.class);
+                                if (sendCalls.incrementAndGet() == 1) {
+                                    enteredSend1.countDown();
+                                    try { releaseSend1.await(3, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+                                }
+                            }
+                        };
+                        LanSyncManager.broadcastProgress(new pa.c("ep1", "RaceDrama", "1", 20_000L, 60_000L, 1L, 2L, "", "", ""));
+                        if (!enteredSend1.await(2, TimeUnit.SECONDS)) throw new AssertionError("First broadcast never entered sendUdpPacketResult");
+                        LanSyncManager.broadcastProgress(new pa.c("ep1", "RaceDrama", "1", 20_500L, 60_000L, 1L, 3L, "", "", ""));
+                        waitUntil(() -> ctx.prefs.lanEnabledReads.get() >= 5, "second broadcast reached sSendDedupeLock");
+                        Thread.sleep(80L);
+                        if (sendCalls.get() != 1) throw new AssertionError("Concurrent duplicate broadcast entered send before first completed: " + sendCalls.get());
+                        releaseSend1.countDown();
+                        waitUntil(() -> LanSyncManager.sLastSentProgressMs == 20_000L && CloudSyncClient.EVENTS.contains("onCommittedSave:false"),
+                                "second broadcast deduped after first finished");
+                        if (sendCalls.get() != 1) throw new AssertionError("Expected 1 UDP send for concurrent duplicate broadcasts, got " + sendCalls.get());
+                        if (!sawDedupeLock[0]) throw new AssertionError("sendUdpPacketResult did not hold sSendDedupeLock");
+                        if (sawClassLock[0]) throw new AssertionError("sendUdpPacketResult must NOT hold LanSyncManager.class monitor");
+
+                        // 3b: Concurrent distinct-progress broadcasts serialize without stale sLastSent* overwrite
+                        sendCalls.set(0);
+                        ctx.prefs.lanEnabledReads.set(0);
+                        CountDownLatch enteredOlder = new CountDownLatch(1);
+                        CountDownLatch releaseOlder = new CountDownLatch(1);
+                        ctx.prefs.onLanEnabledRead = () -> {
+                            if (Thread.holdsLock(LanSyncManager.sSendDedupeLock)) {
+                                if (sendCalls.incrementAndGet() == 1) {
+                                    enteredOlder.countDown();
+                                    try { releaseOlder.await(3, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+                                }
+                            }
+                        };
+                        LanSyncManager.broadcastProgress(new pa.c("ep1", "RaceDrama", "1", 30_000L, 60_000L, 1L, 4L, "", "", ""));
+                        if (!enteredOlder.await(2, TimeUnit.SECONDS)) throw new AssertionError("Older broadcast never entered send");
+                        LanSyncManager.broadcastProgress(new pa.c("ep1", "RaceDrama", "1", 50_000L, 60_000L, 1L, 5L, "", "", ""));
+                        waitUntil(() -> ctx.prefs.lanEnabledReads.get() >= 5, "newer broadcast reached sSendDedupeLock");
+                        Thread.sleep(80L);
+                        if (sendCalls.get() != 1) throw new AssertionError("Newer broadcast bypassed sSendDedupeLock while older send active");
+                        releaseOlder.countDown();
+                        waitUntil(() -> sendCalls.get() == 2 && LanSyncManager.sLastSentProgressMs == 50_000L,
+                                "newer broadcast completed after older without stale overwrite");
+                        ctx.prefs.onLanEnabledRead = null;
+
                         System.exit(0);
+                        } catch (Throwable t) {
+                            t.printStackTrace();
+                            System.exit(1);
+                        }
                     }
                 }
             """,
@@ -1225,7 +1317,13 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 public class JobScheduler {
                     public static final int RESULT_SUCCESS = 1;
                     public int scheduleCount;
-                    public synchronized int schedule(JobInfo info) { scheduleCount++; return RESULT_SUCCESS; }
+                    public volatile Object lockToInspect;
+                    public volatile boolean sawLockInSchedule;
+                    public synchronized int schedule(JobInfo info) {
+                        if (lockToInspect != null) sawLockInSchedule |= Thread.holdsLock(lockToInspect);
+                        scheduleCount++;
+                        return RESULT_SUCCESS;
+                    }
                 }
             """,
             "android/app/job/JobService.java": """
@@ -1283,15 +1381,19 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         throw new AssertionError("Timed out: " + msg);
                     }
 
-                    public static void main(String[] args) throws Exception {
+                    public static void main(String[] args) {
+                        try {
                         Field lockF = ProgressSyncJobService.class.getDeclaredField("LOCK");
                         Field runningF = ProgressSyncJobService.class.getDeclaredField("running");
+                        Field rescheduleF = ProgressSyncJobService.class.getDeclaredField("reschedule");
                         lockF.setAccessible(true);
                         runningF.setAccessible(true);
+                        rescheduleF.setAccessible(true);
                         Object lock = lockF.get(null);
                         CloudSyncClient.lockToInspect = lock;
 
                         JobScheduler scheduler = new JobScheduler();
+                        scheduler.lockToInspect = lock;
                         ProgressSyncJobService svc = new ProgressSyncJobService();
                         svc.jobScheduler = scheduler;
 
@@ -1329,7 +1431,42 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         Thread.sleep(100L);
                         if (svc.finishedTags.contains(104)) throw new AssertionError("Stopped job 104 must not call jobFinished");
 
+                        // 7e: jobFinished throwing RuntimeException still clears running and schedules retry outside LOCK
+                        CloudSyncClient.enteredNetwork = null;
+                        CloudSyncClient.releaseNetwork = null;
+                        CloudSyncClient.throwOnNetwork = new RuntimeException("net_fail_for_retry");
+                        CloudSyncClient.dirty = false;
+                        scheduler.sawLockInSchedule = false;
+                        int countBefore7e = scheduler.scheduleCount;
+                        svc.onJobFinishedHook = () -> { throw new RuntimeException("job_finished_runtime_boom"); };
+                        svc.onStartJob(new JobParameters(105));
+                        waitUntil(() -> svc.finishedTags.contains(105) && scheduler.scheduleCount == countBefore7e + 1 && !runningF.getBoolean(null),
+                                "reschedule after jobFinished RuntimeException");
+                        if (scheduler.sawLockInSchedule) throw new AssertionError("schedule() ran while holding LOCK");
+
+                        // 7f: jobFinished throwing Error still clears running/reschedule and calls schedule() when rescheduled mid-run
+                        CloudSyncClient.throwOnNetwork = null;
+                        CloudSyncClient.dirty = false;
+                        CountDownLatch entered7f = new CountDownLatch(1);
+                        CountDownLatch release7f = new CountDownLatch(1);
+                        CloudSyncClient.enteredNetwork = entered7f;
+                        CloudSyncClient.releaseNetwork = release7f;
+                        int countBefore7f = scheduler.scheduleCount;
+                        svc.onJobFinishedHook = () -> { throw new AssertionError("job_finished_error_boom"); };
+                        svc.onStartJob(new JobParameters(106));
+                        if (!entered7f.await(2, TimeUnit.SECONDS)) throw new AssertionError("Job 106 never entered network");
+                        ProgressSyncJobService.schedule(svc); // sets reschedule=true while running
+                        release7f.countDown();
+                        waitUntil(() -> svc.finishedTags.contains(106) && scheduler.scheduleCount == countBefore7f + 1
+                                && !runningF.getBoolean(null) && !rescheduleF.getBoolean(null),
+                                "reschedule after jobFinished Error");
+                        if (scheduler.sawLockInSchedule) throw new AssertionError("schedule() ran while holding LOCK after Error");
+
                         System.exit(0);
+                        } catch (Throwable t) {
+                            t.printStackTrace();
+                            System.exit(1);
+                        }
                     }
                 }
             """,
@@ -1396,7 +1533,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 import java.nio.charset.StandardCharsets;
 
                 public final class ClockApi22Harness {
-                    public static void main(String[] args) throws Exception {
+                    public static void main(String[] args) {
+                        try {
                         Build.VERSION.SDK_INT = 22;
                         File bootIdFile = File.createTempFile("boot_id_", ".txt");
                         bootIdFile.deleteOnExit();
@@ -1466,6 +1604,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         }
 
                         System.exit(0);
+                        } catch (Throwable t) {
+                            t.printStackTrace();
+                            System.exit(1);
+                        }
                     }
                 }
             """,
@@ -1476,6 +1618,58 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             stubs,
             "com.supertws.dubokutv.ClockApi22Harness",
         )
+
+    def test_jvm_harness_fails_fast_with_stack_trace_and_timeout_reports_output(self):
+        # 1. A failing harness with live non-daemon executor threads must exit 1 immediately with stack trace (no 30s hang)
+        fast_fail_stubs = {
+            "com/supertws/dubokutv/FastFailHarness.java": """
+                package com.supertws.dubokutv;
+                import java.util.concurrent.Executors;
+                public final class FastFailHarness {
+                    public static void main(String[] args) {
+                        try {
+                            // Keep a live non-daemon thread alive (like CloudSyncClient executors)
+                            Executors.newSingleThreadExecutor().execute(() -> {});
+                            throw new AssertionError("intentional_fast_fail");
+                        } catch (Throwable t) {
+                            t.printStackTrace();
+                            System.exit(1);
+                        }
+                    }
+                }
+            """,
+        }
+        start = time.monotonic()
+        with self.assertRaises(AssertionError) as ctx:
+            compile_and_run_jvm(self, [], fast_fail_stubs, "com.supertws.dubokutv.FastFailHarness", timeout=15)
+        elapsed = time.monotonic() - start
+        msg = str(ctx.exception)
+        self.assertLess(elapsed, 5.0, f"Failing harness hung instead of exiting immediately ({elapsed:.2f}s)")
+        self.assertNotIn("timed out", msg)
+        self.assertIn("java.lang.AssertionError: intentional_fast_fail", msg)
+        self.assertIn("FastFailHarness.main", msg)
+
+        # 2. A truly hung harness triggers TimeoutExpired diagnostic including captured stdout/stderr
+        hang_stubs = {
+            "com/supertws/dubokutv/HangHarness.java": """
+                package com.supertws.dubokutv;
+                public final class HangHarness {
+                    public static void main(String[] args) throws Exception {
+                        System.out.println("hang_stdout_marker");
+                        System.err.println("hang_stderr_marker");
+                        System.out.flush();
+                        System.err.flush();
+                        Thread.sleep(10_000L);
+                    }
+                }
+            """,
+        }
+        with self.assertRaises(AssertionError) as timeout_ctx:
+            compile_and_run_jvm(self, [], hang_stubs, "com.supertws.dubokutv.HangHarness", timeout=1)
+        timeout_msg = str(timeout_ctx.exception)
+        self.assertIn("timed out after 1s", timeout_msg)
+        self.assertIn("hang_stdout_marker", timeout_msg)
+        self.assertIn("hang_stderr_marker", timeout_msg)
 
 
 if __name__ == "__main__":

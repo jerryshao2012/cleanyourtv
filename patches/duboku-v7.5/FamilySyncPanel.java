@@ -326,6 +326,9 @@ public final class FamilySyncPanel extends ScrollView {
                                     identity.setCloudSyncEnabled(true);
                                     identity.setLanSyncEnabled(true);
                                 }
+                                // adoptSignedInFamily() -> join() cancels only when familyId/secret changes;
+                                // keep this unconditional cancel for same-family re-link after enabling sync
+                                // (and a harmless second generation bump when identity already changed).
                                 CloudSyncClient.cancelPendingCloudSync();
                                 CloudSyncClient.fetchOnHistory(host.getApplicationContext());
                                 host.runOnUiThread(() -> {

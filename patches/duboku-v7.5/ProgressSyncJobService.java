@@ -79,6 +79,8 @@ public final class ProgressSyncJobService extends JobService {
                     if (!runStopped[0] && running && activeGeneration == generation) {
                         try {
                             jobFinished(params, false);
+                        } catch (Throwable t) {
+                            Log.w("R2Sync", "Persistent sync job finish failed: " + t.getClass().getSimpleName());
                         } finally {
                             if (reschedule || retry) {
                                 reschedule = false;
@@ -88,8 +90,8 @@ public final class ProgressSyncJobService extends JobService {
                         }
                     }
                 }
+                if (shouldReschedule) schedule(context);
             }
-            if (shouldReschedule) schedule(context);
         }, "R2Sync-PersistentJob").start();
         return true;
     }

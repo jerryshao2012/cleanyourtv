@@ -147,6 +147,8 @@
 
 .field public static sRoomDb:Ljava/lang/Object;
 
+.field static final sSendDedupeLock:Ljava/lang/Object;
+
 .field static final sSyncQueue:Ljava/util/concurrent/ScheduledExecutorService;
 
 .field public static final sSyncVersionFlow:Lkotlinx/coroutines/flow/r2;
@@ -233,50 +235,57 @@
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sHandoff:Lcom/supertws/dubokutv/HandoffProgress;
 
     .line 58
+    new-instance v0, Ljava/lang/Object;
+
+    invoke-direct {v0}, Ljava/lang/Object;-><init>()V
+
+    sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sSendDedupeLock:Ljava/lang/Object;
+
+    .line 59
     const/4 v0, 0x0
 
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastSentName:Ljava/lang/String;
 
-    .line 59
+    .line 60
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastSentEpisode:Ljava/lang/String;
 
-    .line 60
+    .line 61
     const-wide/16 v1, -0x1
 
     sput-wide v1, Lcom/supertws/dubokutv/LanSyncManager;->sLastSentProgressMs:J
 
-    .line 61
+    .line 62
     const-wide/16 v3, 0x0
 
     sput-wide v3, Lcom/supertws/dubokutv/LanSyncManager;->sLastRequestSyncTime:J
 
-    .line 63
+    .line 64
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
 
-    .line 64
+    .line 65
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldKey:Ljava/lang/String;
 
-    .line 65
+    .line 66
     sput-wide v3, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
 
-    .line 66
+    .line 67
     sput-wide v3, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
 
-    .line 72
+    .line 73
     invoke-static {}, Ljava/util/concurrent/Executors;->newSingleThreadScheduledExecutor()Ljava/util/concurrent/ScheduledExecutorService;
 
     move-result-object v3
 
     sput-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sSyncQueue:Ljava/util/concurrent/ScheduledExecutorService;
 
-    .line 73
+    .line 74
     new-instance v3, Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-direct {v3}, Ljava/util/concurrent/ConcurrentHashMap;-><init>()V
 
     sput-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sIncomingProgress:Ljava/util/concurrent/ConcurrentHashMap;
 
-    .line 98
+    .line 99
     new-instance v3, Ljava/util/concurrent/ThreadPoolExecutor;
 
     const/4 v5, 0x1
@@ -303,46 +312,46 @@
 
     sput-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sIncomingExecutor:Ljava/util/concurrent/ThreadPoolExecutor;
 
-    .line 102
+    .line 103
     new-instance v3, Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-direct {v3}, Ljava/util/concurrent/ConcurrentHashMap;-><init>()V
 
     sput-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sPendingProgress:Ljava/util/concurrent/ConcurrentHashMap;
 
-    .line 103
+    .line 104
     new-instance v3, Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-direct {v3}, Ljava/util/concurrent/ConcurrentHashMap;-><init>()V
 
     sput-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sPendingProgressRevision:Ljava/util/concurrent/ConcurrentHashMap;
 
-    .line 104
+    .line 105
     sput-wide v1, Lcom/supertws/dubokutv/LanSyncManager;->sLatestAckedDirtyRevision:J
 
-    .line 105
+    .line 106
     new-instance v3, Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-direct {v3}, Ljava/util/concurrent/ConcurrentHashMap;-><init>()V
 
     sput-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sClockProbes:Ljava/util/concurrent/ConcurrentHashMap;
 
-    .line 111
+    .line 112
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveExoPlayer:Ljava/lang/Object;
 
-    .line 112
+    .line 113
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveActivity:Landroid/app/Activity;
 
-    .line 113
+    .line 114
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
 
-    .line 114
+    .line 115
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveRefreshCallback:Ljava/lang/Object;
 
-    .line 117
+    .line 118
     sput-wide v1, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushPosition:J
 
-    .line 1429
+    .line 1428
     const/4 v1, 0x0
 
     invoke-static {v1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
@@ -355,7 +364,7 @@
 
     sput-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sSyncVersionFlow:Lkotlinx/coroutines/flow/r2;
 
-    .line 1431
+    .line 1430
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sRoomDb:Ljava/lang/Object;
 
     return-void
@@ -364,7 +373,7 @@
 .method private constructor <init>(Landroid/content/Context;)V
     .locals 2
 
-    .line 120
+    .line 121
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     .line 42
@@ -380,10 +389,10 @@
 
     iput-wide v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverGeneration:J
 
-    .line 121
+    .line 122
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
-    .line 122
+    .line 123
     return-void
 .end method
 
@@ -419,7 +428,7 @@
 .method static announceFamilyAndSyncNow(Landroid/content/Context;)V
     .locals 3
 
-    .line 318
+    .line 319
     if-eqz p0, :cond_1
 
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
@@ -430,24 +439,24 @@
 
     goto/16 :goto_2
 
-    .line 320
+    .line 321
     :cond_0
     :try_start_0
     invoke-static {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object p0
 
-    .line 321
+    .line 322
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->ensure()V
 
-    .line 322
+    .line 323
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
 
     move-result-object v0
 
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
-    .line 323
+    .line 324
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
     move-result-object v0
@@ -468,7 +477,7 @@
 
     invoke-static {p0, v0}, Lcom/supertws/dubokutv/LanSyncManager;->sendUdpPacket(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 324
+    .line 325
     new-instance p0, Lorg/json/JSONObject;
 
     invoke-direct {p0}, Lorg/json/JSONObject;-><init>()V
@@ -485,14 +494,14 @@
 
     sget-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
-    .line 325
+    .line 326
     invoke-virtual {p0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     move-result-object p0
 
     const-string v1, "nonce"
 
-    .line 326
+    .line 327
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
     move-result-object v2
@@ -505,7 +514,7 @@
 
     move-result-object p0
 
-    .line 327
+    .line 328
     invoke-virtual {p0}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
     move-result-object p0
@@ -514,14 +523,14 @@
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 330
+    .line 331
     goto :goto_0
 
-    .line 328
+    .line 329
     :catch_0
     move-exception p0
 
-    .line 329
+    .line 330
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -552,7 +561,7 @@
 
     invoke-static {v0, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 331
+    .line 332
     :goto_0
     const-wide/16 v0, 0x1f4
 
@@ -572,14 +581,14 @@
 
     invoke-virtual {p0}, Ljava/lang/Thread;->interrupt()V
 
-    .line 332
+    .line 333
     :goto_1
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
 
-    .line 333
+    .line 334
     return-void
 
-    .line 318
+    .line 319
     :cond_1
     :goto_2
     return-void
@@ -588,7 +597,7 @@
 .method public static applyLiveHandoffIfActive()V
     .locals 2
 
-    .line 1015
+    .line 1014
     :try_start_0
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveExoPlayer:Ljava/lang/Object;
 
@@ -600,7 +609,7 @@
 
     goto :goto_0
 
-    .line 1016
+    .line 1015
     :cond_0
     new-instance v0, Landroid/os/Handler;
 
@@ -620,51 +629,51 @@
 
     goto :goto_1
 
-    .line 1015
+    .line 1014
     :cond_1
     :goto_0
     return-void
 
-    .line 1017
+    .line 1016
     :catchall_0
     move-exception v0
 
     :goto_1
     nop
 
-    .line 1018
+    .line 1017
     return-void
 .end method
 
 .method static applyLiveHandoffOnMain()V
     .locals 9
 
-    .line 1022
+    .line 1021
     const-string v0, "LanSyncManager"
 
     :try_start_0
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sActiveExoPlayer:Ljava/lang/Object;
 
-    .line 1023
+    .line 1022
     sget-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
 
-    .line 1024
+    .line 1023
     if-eqz v1, :cond_4
 
     if-nez v2, :cond_0
 
     goto/16 :goto_0
 
-    .line 1025
+    .line 1024
     :cond_0
     check-cast v2, Lqa/f0;
 
-    .line 1026
+    .line 1025
     move-object v3, v1
 
     check-cast v3, Landroidx/media3/exoplayer/h0;
 
-    .line 1027
+    .line 1026
     sget-object v4, Lcom/supertws/dubokutv/LanSyncManager;->sHandoff:Lcom/supertws/dubokutv/HandoffProgress;
 
     iget-object v5, v2, Lqa/f0;->b:Ljava/lang/String;
@@ -679,12 +688,12 @@
 
     move-result-object v4
 
-    .line 1028
+    .line 1027
     if-nez v4, :cond_1
 
     return-void
 
-    .line 1029
+    .line 1028
     :cond_1
     iget-object v5, v4, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
@@ -700,12 +709,12 @@
 
     if-eqz v5, :cond_3
 
-    .line 1030
+    .line 1029
     invoke-interface {v3}, Landroidx/media3/exoplayer/h0;->R()J
 
     move-result-wide v5
 
-    .line 1031
+    .line 1030
     const-wide/16 v7, 0x0
 
     cmp-long v3, v5, v7
@@ -720,7 +729,7 @@
 
     move-result-wide v5
 
-    .line 1032
+    .line 1031
     :cond_2
     iget-wide v3, v4, Lcom/supertws/dubokutv/HandoffProgress$Record;->position:J
 
@@ -734,7 +743,7 @@
 
     if-eqz v3, :cond_3
 
-    .line 1033
+    .line 1032
     new-instance v1, Ljava/lang/StringBuilder;
 
     invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
@@ -781,7 +790,7 @@
 
     invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1034
+    .line 1033
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sActiveRefreshCallback:Ljava/lang/Object;
 
     check-cast v1, Lrb/k;
@@ -790,28 +799,28 @@
 
     invoke-interface {v1, v2}, Lrb/k;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 1035
+    .line 1034
     return-void
 
-    .line 1038
+    .line 1037
     :cond_3
     invoke-static {v1}, Lcom/supertws/dubokutv/LanSyncManager;->checkSyncOnPlay(Ljava/lang/Object;)Z
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 1041
+    .line 1040
     goto :goto_1
 
-    .line 1024
+    .line 1023
     :cond_4
     :goto_0
     return-void
 
-    .line 1039
+    .line 1038
     :catchall_0
     move-exception v1
 
-    .line 1040
+    .line 1039
     new-instance v2, Ljava/lang/StringBuilder;
 
     invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
@@ -836,7 +845,7 @@
 
     invoke-static {v0, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1042
+    .line 1041
     :goto_1
     return-void
 .end method
@@ -844,11 +853,11 @@
 .method public static applyPendingHandoff(Ljava/lang/Object;)V
     .locals 4
 
-    .line 1085
+    .line 1084
     :try_start_0
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoff:Lcom/supertws/dubokutv/HandoffProgress$Record;
 
-    .line 1086
+    .line 1085
     if-eqz v0, :cond_3
 
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
@@ -857,13 +866,13 @@
 
     goto :goto_1
 
-    .line 1087
+    .line 1086
     :cond_0
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
 
     check-cast v1, Lqa/f0;
 
-    .line 1088
+    .line 1087
     iget-object v2, v0, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
     iget-object v3, v1, Lqa/f0;->c:Ljava/lang/String;
@@ -886,7 +895,7 @@
 
     goto :goto_0
 
-    .line 1089
+    .line 1088
     :cond_1
     check-cast p0, Landroidx/compose/foundation/layout/s0;
 
@@ -896,20 +905,20 @@
 
     invoke-interface {p0, v3, v1, v2}, Landroidx/compose/foundation/layout/s0;->s(IJ)V
 
-    .line 1090
+    .line 1089
     iget-wide v1, v0, Lcom/supertws/dubokutv/HandoffProgress$Record;->position:J
 
     sput-wide v1, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
 
-    .line 1091
+    .line 1090
     const/4 p0, 0x0
 
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoff:Lcom/supertws/dubokutv/HandoffProgress$Record;
 
-    .line 1092
+    .line 1091
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoffName:Ljava/lang/String;
 
-    .line 1093
+    .line 1092
     new-instance p0, Ljava/lang/StringBuilder;
 
     invoke-direct {p0}, Ljava/lang/StringBuilder;-><init>()V
@@ -956,24 +965,24 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 1096
+    .line 1095
     goto :goto_2
 
-    .line 1088
+    .line 1087
     :cond_2
     :goto_0
     return-void
 
-    .line 1086
+    .line 1085
     :cond_3
     :goto_1
     return-void
 
-    .line 1094
+    .line 1093
     :catchall_0
     move-exception p0
 
-    .line 1095
+    .line 1094
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -1000,7 +1009,7 @@
 
     invoke-static {v1, v0, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
-    .line 1097
+    .line 1096
     :goto_2
     return-void
 .end method
@@ -1008,21 +1017,21 @@
 .method public static broadcastProgress(Ljava/lang/Object;)V
     .locals 2
 
-    .line 781
+    .line 782
     const/4 v0, 0x0
 
     const/4 v1, 0x0
 
     invoke-static {p0, v0, v1}, Lcom/supertws/dubokutv/LanSyncManager;->publishPlaybackProgress(Ljava/lang/Object;ZLcom/supertws/dubokutv/SyncVersion;)V
 
-    .line 782
+    .line 783
     return-void
 .end method
 
 .method public static bumpSyncVersion()V
     .locals 8
 
-    .line 1434
+    .line 1433
     const-string v0, "b"
 
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sRoomDb:Ljava/lang/Object;
@@ -1033,7 +1042,7 @@
 
     if-eqz v1, :cond_2
 
-    .line 1437
+    .line 1436
     :try_start_0
     invoke-virtual {v1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 
@@ -1049,7 +1058,7 @@
 
     move-result-object v1
 
-    .line 1438
+    .line 1437
     sget-object v4, Lcom/supertws/dubokutv/LanSyncManager;->sRoomDb:Ljava/lang/Object;
 
     new-array v6, v5, [Ljava/lang/Object;
@@ -1058,10 +1067,10 @@
 
     move-result-object v1
 
-    .line 1439
+    .line 1438
     if-eqz v1, :cond_1
 
-    .line 1440
+    .line 1439
     invoke-virtual {v1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 
     move-result-object v4
@@ -1072,19 +1081,19 @@
 
     move-result-object v4
 
-    .line 1441
+    .line 1440
     new-array v6, v5, [Ljava/lang/Object;
 
     invoke-virtual {v4, v1, v6}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 1442
+    .line 1441
     const-string v4, "Triggered Room invalidationTracker.refreshVersionsSync()"
 
     invoke-static {v3, v4}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_1
 
-    .line 1447
+    .line 1446
     :try_start_1
     invoke-virtual {v1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 
@@ -1094,18 +1103,18 @@
 
     move-result-object v4
 
-    .line 1448
+    .line 1447
     invoke-virtual {v4, v2}, Ljava/lang/reflect/Field;->setAccessible(Z)V
 
-    .line 1449
+    .line 1448
     invoke-virtual {v4, v1}, Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object v1
 
-    .line 1450
+    .line 1449
     if-eqz v1, :cond_0
 
-    .line 1451
+    .line 1450
     invoke-virtual {v1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 
     move-result-object v4
@@ -1116,18 +1125,18 @@
 
     move-result-object v4
 
-    .line 1452
+    .line 1451
     invoke-virtual {v4, v2}, Ljava/lang/reflect/Field;->setAccessible(Z)V
 
-    .line 1453
+    .line 1452
     invoke-virtual {v4, v1}, Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object v1
 
-    .line 1454
+    .line 1453
     if-eqz v1, :cond_0
 
-    .line 1455
+    .line 1454
     invoke-virtual {v1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 
     move-result-object v4
@@ -1142,7 +1151,7 @@
 
     move-result-object v0
 
-    .line 1456
+    .line 1455
     new-array v4, v2, [Ljava/lang/Object;
 
     invoke-static {v5}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
@@ -1157,22 +1166,22 @@
 
     invoke-virtual {v0, v1, v4}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 1457
+    .line 1456
     const-string v0, "Triggered ObservedTableVersions.b for table 0 (records)"
 
     invoke-static {v3, v0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 1462
+    .line 1461
     :cond_0
     goto :goto_0
 
-    .line 1460
+    .line 1459
     :catchall_0
     move-exception v0
 
-    .line 1461
+    .line 1460
     :try_start_2
     new-instance v1, Ljava/lang/StringBuilder;
 
@@ -1200,16 +1209,16 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_1
 
-    .line 1466
+    .line 1465
     :cond_1
     :goto_0
     goto :goto_1
 
-    .line 1464
+    .line 1463
     :catchall_1
     move-exception v0
 
-    .line 1465
+    .line 1464
     new-instance v1, Ljava/lang/StringBuilder;
 
     invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
@@ -1234,14 +1243,14 @@
 
     invoke-static {v3, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1468
+    .line 1467
     :cond_2
     :goto_1
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sSyncVersionFlow:Lkotlinx/coroutines/flow/r2;
 
     if-eqz v0, :cond_3
 
-    .line 1470
+    .line 1469
     :try_start_3
     invoke-interface {v0}, Lkotlinx/coroutines/flow/r2;->getValue()Ljava/lang/Object;
 
@@ -1255,14 +1264,14 @@
 
     add-int/2addr v1, v2
 
-    .line 1471
+    .line 1470
     invoke-static {v1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
 
     move-result-object v2
 
     invoke-interface {v0, v2}, Lkotlinx/coroutines/flow/r2;->j(Ljava/lang/Object;)V
 
-    .line 1472
+    .line 1471
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -1287,14 +1296,14 @@
 
     goto :goto_2
 
-    .line 1473
+    .line 1472
     :catchall_2
     move-exception v0
 
     :goto_2
     nop
 
-    .line 1475
+    .line 1474
     :cond_3
     return-void
 .end method
@@ -1302,7 +1311,7 @@
 .method public static checkSyncOnPlay(Ljava/lang/Object;)Z
     .locals 7
 
-    .line 1046
+    .line 1045
     const/4 v0, 0x0
 
     if-eqz p0, :cond_7
@@ -1314,13 +1323,13 @@
 
     goto/16 :goto_3
 
-    .line 1047
+    .line 1046
     :cond_0
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
 
     check-cast v1, Lqa/f0;
 
-    .line 1048
+    .line 1047
     sget-object v2, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
@@ -1329,17 +1338,17 @@
 
     invoke-virtual {v2, v3}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->initialize(Landroid/content/Context;)V
 
-    .line 1049
+    .line 1048
     sget-object v2, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
     iget-object v3, v1, Lqa/f0;->b:Ljava/lang/String;
 
     invoke-virtual {v2, v3}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->onUserPlay(Ljava/lang/String;)V
 
-    .line 1050
+    .line 1049
     check-cast p0, Landroidx/media3/exoplayer/h0;
 
-    .line 1051
+    .line 1050
     sget-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sHandoff:Lcom/supertws/dubokutv/HandoffProgress;
 
     iget-object v3, v1, Lqa/f0;->b:Ljava/lang/String;
@@ -1354,12 +1363,12 @@
 
     move-result-object v2
 
-    .line 1052
+    .line 1051
     if-nez v2, :cond_1
 
     return v0
 
-    .line 1053
+    .line 1052
     :cond_1
     iget-object v3, v2, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
@@ -1371,14 +1380,14 @@
 
     if-eqz v3, :cond_2
 
-    .line 1054
+    .line 1053
     iget-wide v3, v2, Lcom/supertws/dubokutv/HandoffProgress$Record;->position:J
 
     const/4 v1, 0x5
 
     invoke-interface {p0, v1, v3, v4}, Landroidx/media3/exoplayer/h0;->s(IJ)V
 
-    .line 1055
+    .line 1054
     new-instance p0, Ljava/lang/StringBuilder;
 
     invoke-direct {p0}, Ljava/lang/StringBuilder;-><init>()V
@@ -1411,22 +1420,22 @@
 
     invoke-static {p0}, Lcom/supertws/dubokutv/LanSyncManager;->showToast(Ljava/lang/String;)V
 
-    .line 1056
+    .line 1055
     return v0
 
-    .line 1058
+    .line 1057
     :cond_2
     nop
 
-    .line 1059
+    .line 1058
     iget-object p0, v1, Lqa/f0;->n:Ljava/util/List;
 
-    .line 1060
+    .line 1059
     const/4 v3, 0x0
 
     if-eqz p0, :cond_4
 
-    .line 1061
+    .line 1060
     invoke-interface {p0}, Ljava/util/List;->iterator()Ljava/util/Iterator;
 
     move-result-object p0
@@ -1442,10 +1451,10 @@
 
     move-result-object v4
 
-    .line 1062
+    .line 1061
     check-cast v4, Lqa/s;
 
-    .line 1063
+    .line 1062
     iget-object v5, v2, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
     iget-object v6, v4, Lqa/s;->b:Ljava/lang/String;
@@ -1460,11 +1469,11 @@
 
     goto :goto_1
 
-    .line 1064
+    .line 1063
     :cond_3
     goto :goto_0
 
-    .line 1066
+    .line 1065
     :cond_4
     move-object p0, v3
 
@@ -1483,18 +1492,18 @@
 
     goto :goto_2
 
-    .line 1067
+    .line 1066
     :cond_5
     sput-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoff:Lcom/supertws/dubokutv/HandoffProgress$Record;
 
-    .line 1068
+    .line 1067
     iget-object v1, v1, Lqa/f0;->b:Ljava/lang/String;
 
     sput-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoffName:Ljava/lang/String;
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_1
 
-    .line 1070
+    .line 1069
     :try_start_1
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sActiveRefreshCallback:Ljava/lang/Object;
 
@@ -1504,40 +1513,40 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 1075
+    .line 1074
     nop
 
-    .line 1076
+    .line 1075
     const/4 p0, 0x1
 
     return p0
 
-    .line 1071
+    .line 1070
     :catchall_0
     move-exception p0
 
-    .line 1072
+    .line 1071
     :try_start_2
     sput-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoff:Lcom/supertws/dubokutv/HandoffProgress$Record;
 
-    .line 1073
+    .line 1072
     sput-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoffName:Ljava/lang/String;
 
-    .line 1074
+    .line 1073
     throw p0
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_1
 
-    .line 1066
+    .line 1065
     :cond_6
     :goto_2
     return v0
 
-    .line 1077
+    .line 1076
     :catchall_1
     move-exception p0
 
-    .line 1078
+    .line 1077
     new-instance v1, Ljava/lang/StringBuilder;
 
     invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
@@ -1564,10 +1573,10 @@
 
     invoke-static {v2, v1, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
-    .line 1079
+    .line 1078
     return v0
 
-    .line 1046
+    .line 1045
     :cond_7
     :goto_3
     return v0
@@ -1576,7 +1585,7 @@
 .method private static claimIncomingProgress(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
     .locals 5
 
-    .line 287
+    .line 288
     const/4 v0, 0x1
 
     if-eqz p1, :cond_4
@@ -1589,13 +1598,13 @@
 
     goto :goto_0
 
-    .line 288
+    .line 289
     :cond_0
     invoke-static {p0, p1}, Lcom/supertws/dubokutv/LanSyncManager;->incomingProgressKey(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v1
 
-    .line 290
+    .line 291
     sget-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sIncomingProgress:Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-virtual {v2}, Ljava/util/concurrent/ConcurrentHashMap;->size()I
@@ -1608,7 +1617,7 @@
 
     invoke-virtual {v2}, Ljava/util/concurrent/ConcurrentHashMap;->clear()V
 
-    .line 291
+    .line 292
     :cond_1
     const-string v3, "pending"
 
@@ -1618,13 +1627,13 @@
 
     check-cast v1, Ljava/lang/String;
 
-    .line 292
+    .line 293
     if-nez v1, :cond_2
 
-    .line 293
+    .line 294
     return v0
 
-    .line 295
+    .line 296
     :cond_2
     invoke-virtual {v3, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -1634,13 +1643,13 @@
 
     invoke-static {p0, p1, p2, v1}, Lcom/supertws/dubokutv/LanSyncManager;->sendProgressAck(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 296
+    .line 297
     :cond_3
     const/4 p0, 0x0
 
     return p0
 
-    .line 287
+    .line 288
     :cond_4
     :goto_0
     return v0
@@ -1649,7 +1658,7 @@
 .method static completeIncomingProgress(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 1
 
-    .line 300
+    .line 301
     if-eqz p1, :cond_0
 
     invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
@@ -1658,7 +1667,7 @@
 
     if-nez v0, :cond_0
 
-    .line 301
+    .line 302
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sIncomingProgress:Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-static {p0, p1}, Lcom/supertws/dubokutv/LanSyncManager;->incomingProgressKey(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
@@ -1669,7 +1678,7 @@
 
     invoke-virtual {v0, p0, p1, p2}, Ljava/util/concurrent/ConcurrentHashMap;->replace(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
 
-    .line 303
+    .line 304
     :cond_0
     return-void
 .end method
@@ -1677,7 +1686,7 @@
 .method static currentLanEnabled(Landroid/content/Context;)Z
     .locals 0
 
-    .line 1221
+    .line 1220
     invoke-static {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object p0
@@ -1692,10 +1701,10 @@
 .method private static currentResumeHoldKey()Ljava/lang/String;
     .locals 3
 
-    .line 909
+    .line 908
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
 
-    .line 910
+    .line 909
     if-eqz v0, :cond_0
 
     invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
@@ -1706,14 +1715,14 @@
 
     return-object v0
 
-    .line 911
+    .line 910
     :cond_0
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoff:Lcom/supertws/dubokutv/HandoffProgress$Record;
 
-    .line 912
+    .line 911
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sPendingHandoffName:Ljava/lang/String;
 
-    .line 913
+    .line 912
     if-eqz v0, :cond_1
 
     if-eqz v1, :cond_1
@@ -1724,7 +1733,7 @@
 
     if-nez v2, :cond_1
 
-    .line 914
+    .line 913
     iget-object v0, v0, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
     invoke-static {v1, v0}, Lcom/supertws/dubokutv/LanSyncManager;->resumeHoldKey(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
@@ -1733,18 +1742,18 @@
 
     return-object v0
 
-    .line 916
+    .line 915
     :cond_1
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
 
-    .line 917
+    .line 916
     if-eqz v0, :cond_2
 
-    .line 919
+    .line 918
     :try_start_0
     check-cast v0, Lqa/f0;
 
-    .line 920
+    .line 919
     iget-object v1, v0, Lqa/f0;->b:Ljava/lang/String;
 
     iget-object v0, v0, Lqa/f0;->c:Ljava/lang/String;
@@ -1757,11 +1766,11 @@
 
     return-object v0
 
-    .line 921
+    .line 920
     :catchall_0
     move-exception v0
 
-    .line 923
+    .line 922
     :cond_2
     const/4 v0, 0x0
 
@@ -1771,7 +1780,7 @@
 .method private static dedupeOtherEpisodes(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 5
 
-    .line 1340
+    .line 1339
     if-eqz p0, :cond_0
 
     invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
@@ -1791,7 +1800,7 @@
 
     goto :goto_5
 
-    .line 1341
+    .line 1340
     :cond_1
     if-eqz p2, :cond_9
 
@@ -1803,11 +1812,11 @@
 
     goto :goto_4
 
-    .line 1342
+    .line 1341
     :cond_2
     nop
 
-    .line 1344
+    .line 1343
     const/4 v0, 0x0
 
     :try_start_0
@@ -1815,16 +1824,16 @@
 
     move-result-object v1
 
-    .line 1345
+    .line 1344
     if-nez v1, :cond_3
 
-    .line 1352
+    .line 1351
     nop
 
-    .line 1345
+    .line 1344
     return-void
 
-    .line 1346
+    .line 1345
     :cond_3
     const-string v2, "record_database"
 
@@ -1836,10 +1845,10 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 1347
+    .line 1346
     if-nez v0, :cond_5
 
-    .line 1352
+    .line 1351
     if-eqz v0, :cond_4
 
     :try_start_1
@@ -1852,12 +1861,12 @@
     :catchall_0
     move-exception p0
 
-    .line 1347
+    .line 1346
     :cond_4
     :goto_0
     return-void
 
-    .line 1348
+    .line 1347
     :cond_5
     :try_start_2
     const-string v1, "DELETE FROM records WHERE (name = ? OR (detailPageUrl != \'\' AND detailPageUrl = ?)) AND id != ?"
@@ -1868,7 +1877,7 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_2
 
-    .line 1349
+    .line 1348
     const-string v4, ""
 
     if-eqz p0, :cond_6
@@ -1898,12 +1907,12 @@
 
     aput-object p2, v2, p0
 
-    .line 1348
+    .line 1347
     invoke-virtual {v0, v1, v2}, Landroid/database/sqlite/SQLiteDatabase;->execSQL(Ljava/lang/String;[Ljava/lang/Object;)V
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_2
 
-    .line 1352
+    .line 1351
     if-eqz v0, :cond_8
 
     :try_start_4
@@ -1916,28 +1925,28 @@
 
     goto :goto_3
 
-    .line 1350
+    .line 1349
     :catchall_2
     move-exception p0
 
-    .line 1352
+    .line 1351
     if-eqz v0, :cond_8
 
     invoke-virtual {v0}, Landroid/database/sqlite/SQLiteDatabase;->close()V
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_1
 
-    .line 1354
+    .line 1353
     :cond_8
     :goto_3
     return-void
 
-    .line 1341
+    .line 1340
     :cond_9
     :goto_4
     return-void
 
-    .line 1340
+    .line 1339
     :cond_a
     :goto_5
     return-void
@@ -1950,21 +1959,21 @@
 
     monitor-enter v1
 
-    .line 1265
+    .line 1264
     :try_start_0
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveExoPlayer:Ljava/lang/Object;
 
-    .line 1266
+    .line 1265
     sget-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
 
-    .line 1267
+    .line 1266
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
 
     move-result-object v3
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_9
 
-    .line 1268
+    .line 1267
     const/4 v9, 0x0
 
     if-eqz v0, :cond_13
@@ -1975,35 +1984,35 @@
 
     goto/16 :goto_5
 
-    .line 1269
+    .line 1268
     :cond_0
     nop
 
-    .line 1270
+    .line 1269
     nop
 
-    .line 1272
+    .line 1271
     const/4 v10, 0x0
 
     :try_start_1
     check-cast v2, Lqa/f0;
 
-    .line 1273
+    .line 1272
     check-cast v0, Landroidx/media3/exoplayer/h0;
 
-    .line 1274
+    .line 1273
     invoke-interface {v0}, Landroidx/media3/exoplayer/h0;->T()I
 
     move-result v4
 
-    .line 1275
+    .line 1274
     invoke-static {v4}, Lcom/supertws/dubokutv/PlaybackEvent;->canFlushFinalPosition(I)Z
 
     move-result v5
 
     if-nez v5, :cond_1
 
-    .line 1276
+    .line 1275
     const-string v0, "LanSyncManager"
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -2028,21 +2037,21 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_7
 
-    .line 1277
+    .line 1276
+    nop
+
+    .line 1327
     nop
 
     .line 1328
     nop
 
-    .line 1329
-    nop
-
-    .line 1277
+    .line 1276
     monitor-exit v1
 
     return v9
 
-    .line 1279
+    .line 1278
     :cond_1
     :try_start_2
     invoke-interface {v0}, Landroidx/media3/exoplayer/h0;->M()J
@@ -2055,7 +2064,7 @@
 
     move-result-wide v4
 
-    .line 1280
+    .line 1279
     const-wide/16 v23, 0x0
 
     cmp-long v0, v4, v23
@@ -2072,13 +2081,13 @@
 
     goto/16 :goto_3
 
-    .line 1281
+    .line 1280
     :cond_2
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v21
 
-    .line 1282
+    .line 1281
     sget-object v11, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushName:Ljava/lang/String;
 
     sget-object v12, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushEpisode:Ljava/lang/String;
@@ -2105,7 +2114,7 @@
 
     if-eqz v0, :cond_3
 
-    .line 1284
+    .line 1283
     const-string v0, "LanSyncManager"
 
     const-string v2, "Skipped duplicate final playback flush"
@@ -2114,33 +2123,33 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_7
 
-    .line 1285
+    .line 1284
+    nop
+
+    .line 1327
     nop
 
     .line 1328
     nop
 
-    .line 1329
-    nop
-
-    .line 1285
+    .line 1284
     monitor-exit v1
 
     return v11
 
-    .line 1287
+    .line 1286
     :cond_3
     :try_start_3
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->markCloudDirty(Landroid/content/Context;)V
 
-    .line 1289
+    .line 1288
     const-class v8, Lcom/supertws/dubokutv/LanSyncManager;
 
     monitor-enter v8
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_7
 
-    .line 1290
+    .line 1289
     :try_start_4
     const-string v0, "record_database"
 
@@ -2150,7 +2159,7 @@
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_4
 
-    .line 1291
+    .line 1290
     :try_start_5
     const-string v0, "SELECT id,name,episode,progressInMillis,durationInMillis,createdAt,modifiedAt,videoPageUrl,detailPageUrl,posterUrl FROM records WHERE name = ? AND episode = ? ORDER BY modifiedAt DESC LIMIT 1"
 
@@ -2172,7 +2181,7 @@
     :try_end_5
     .catchall {:try_start_5 .. :try_end_5} :catchall_3
 
-    .line 1293
+    .line 1292
     :try_start_6
     invoke-interface {v2}, Landroid/database/Cursor;->moveToFirst()Z
 
@@ -2184,13 +2193,13 @@
     :try_end_6
     .catchall {:try_start_6 .. :try_end_6} :catchall_2
 
-    .line 1328
+    .line 1327
     if-eqz v2, :cond_4
 
     :try_start_7
     invoke-interface {v2}, Landroid/database/Cursor;->close()V
 
-    .line 1329
+    .line 1328
     :cond_4
     if-eqz v12, :cond_5
 
@@ -2198,13 +2207,13 @@
     :try_end_7
     .catchall {:try_start_7 .. :try_end_7} :catchall_9
 
-    .line 1293
+    .line 1292
     :cond_5
     monitor-exit v1
 
     return v9
 
-    .line 1294
+    .line 1293
     :cond_6
     :try_start_8
     invoke-interface {v2, v9}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
@@ -2219,7 +2228,7 @@
 
     move-result-object v28
 
-    .line 1295
+    .line 1294
     const/4 v0, 0x4
 
     invoke-interface {v2, v0}, Landroid/database/Cursor;->getLong(I)J
@@ -2238,7 +2247,7 @@
 
     move-result-wide v15
 
-    .line 1296
+    .line 1295
     const/4 v0, 0x7
 
     invoke-interface {v2, v0}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
@@ -2257,12 +2266,12 @@
 
     move-result-object v39
 
-    .line 1297
+    .line 1296
     invoke-interface {v2}, Landroid/database/Cursor;->close()V
     :try_end_8
     .catchall {:try_start_8 .. :try_end_8} :catchall_2
 
-    .line 1298
+    .line 1297
     cmp-long v0, v13, v23
 
     if-lez v0, :cond_c
@@ -2273,14 +2282,14 @@
 
     goto/16 :goto_0
 
-    .line 1299
+    .line 1298
     :cond_7
     :try_start_9
     invoke-static {v4, v5, v13, v14}, Lcom/supertws/dubokutv/PlaybackEvent;->finalPosition(JJ)J
 
     move-result-wide v29
 
-    .line 1300
+    .line 1299
     invoke-static {v3}, Lcom/supertws/dubokutv/FamilyClock;->now(Landroid/content/Context;)J
 
     move-result-wide v4
@@ -2293,12 +2302,12 @@
 
     move-result-wide v35
 
-    .line 1301
+    .line 1300
     new-instance v0, Landroid/content/ContentValues;
 
     invoke-direct {v0}, Landroid/content/ContentValues;-><init>()V
 
-    .line 1302
+    .line 1301
     const-string v2, "progressInMillis"
 
     invoke-static/range {v29 .. v30}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
@@ -2315,12 +2324,12 @@
 
     invoke-virtual {v0, v2, v4}, Landroid/content/ContentValues;->put(Ljava/lang/String;Ljava/lang/Long;)V
 
-    .line 1303
+    .line 1302
     invoke-virtual {v12}, Landroid/database/sqlite/SQLiteDatabase;->beginTransaction()V
     :try_end_9
     .catchall {:try_start_9 .. :try_end_9} :catchall_3
 
-    .line 1305
+    .line 1304
     :try_start_a
     const-string v2, "records"
 
@@ -2338,7 +2347,7 @@
 
     if-eq v0, v11, :cond_9
 
-    .line 1307
+    .line 1306
     :try_start_b
     invoke-virtual {v12}, Landroid/database/sqlite/SQLiteDatabase;->endTransaction()V
 
@@ -2346,10 +2355,10 @@
     :try_end_b
     .catchall {:try_start_b .. :try_end_b} :catchall_3
 
-    .line 1328
+    .line 1327
     nop
 
-    .line 1329
+    .line 1328
     if-eqz v12, :cond_8
 
     :try_start_c
@@ -2357,24 +2366,24 @@
     :try_end_c
     .catchall {:try_start_c .. :try_end_c} :catchall_9
 
-    .line 1305
+    .line 1304
     :cond_8
     monitor-exit v1
 
     return v9
 
-    .line 1306
+    .line 1305
     :cond_9
     :try_start_d
     invoke-virtual {v12}, Landroid/database/sqlite/SQLiteDatabase;->setTransactionSuccessful()V
     :try_end_d
     .catchall {:try_start_d .. :try_end_d} :catchall_1
 
-    .line 1307
+    .line 1306
     :try_start_e
     invoke-virtual {v12}, Landroid/database/sqlite/SQLiteDatabase;->endTransaction()V
 
-    .line 1308
+    .line 1307
     new-instance v0, Lpa/c;
 
     move-object/from16 v25, v0
@@ -2383,12 +2392,12 @@
 
     invoke-direct/range {v25 .. v39}, Lpa/c;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJJJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 1309
+    .line 1308
     monitor-exit v8
     :try_end_e
     .catchall {:try_start_e .. :try_end_e} :catchall_3
 
-    .line 1310
+    .line 1309
     if-eqz v12, :cond_a
 
     :try_start_f
@@ -2396,16 +2405,16 @@
 
     move-object v12, v10
 
-    .line 1311
+    .line 1310
     :cond_a
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->bumpSyncVersion()V
 
-    .line 1312
+    .line 1311
     sget-object v2, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
     invoke-virtual {v2, v3}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->initialize(Landroid/content/Context;)V
 
-    .line 1313
+    .line 1312
     sget-object v2, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
     iget-object v4, v0, Lpa/c;->b:Ljava/lang/String;
@@ -2416,14 +2425,14 @@
 
     invoke-virtual {v2, v4, v5, v6, v7}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->committed(Ljava/lang/String;Ljava/lang/String;J)V
 
-    .line 1314
+    .line 1313
     iget-object v4, v0, Lpa/c;->b:Ljava/lang/String;
 
     iget-object v5, v0, Lpa/c;->i:Ljava/lang/String;
 
     iget-wide v6, v0, Lpa/c;->g:J
 
-    .line 1315
+    .line 1314
     invoke-static {v3}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object v2
@@ -2432,40 +2441,40 @@
 
     move-result-object v8
 
-    .line 1314
+    .line 1313
     invoke-static/range {v3 .. v8}, Lcom/supertws/dubokutv/SyncVersionStore;->localCommit(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)Lcom/supertws/dubokutv/SyncVersion;
 
     move-result-object v2
 
-    .line 1316
+    .line 1315
     invoke-static {v0, v11, v2}, Lcom/supertws/dubokutv/LanSyncManager;->publishPlaybackProgress(Ljava/lang/Object;ZLcom/supertws/dubokutv/SyncVersion;)V
 
-    .line 1317
+    .line 1316
     invoke-static {v11}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave(Z)V
 
-    .line 1318
+    .line 1317
     iget-object v2, v0, Lpa/c;->b:Ljava/lang/String;
 
     sput-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushName:Ljava/lang/String;
 
-    .line 1319
+    .line 1318
     iget-object v2, v0, Lpa/c;->c:Ljava/lang/String;
 
     sput-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushEpisode:Ljava/lang/String;
 
-    .line 1320
+    .line 1319
     iget-wide v2, v0, Lpa/c;->d:J
 
     sput-wide v2, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushPosition:J
 
-    .line 1321
+    .line 1320
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v2
 
     sput-wide v2, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushAt:J
 
-    .line 1322
+    .line 1321
     const-string v0, "LanSyncManager"
 
     const-string v2, "Flushed final playback position before pause"
@@ -2474,13 +2483,13 @@
     :try_end_f
     .catchall {:try_start_f .. :try_end_f} :catchall_0
 
-    .line 1323
+    .line 1322
+    nop
+
+    .line 1327
     nop
 
     .line 1328
-    nop
-
-    .line 1329
     if-eqz v12, :cond_b
 
     :try_start_10
@@ -2488,13 +2497,13 @@
     :try_end_10
     .catchall {:try_start_10 .. :try_end_10} :catchall_9
 
-    .line 1323
+    .line 1322
     :cond_b
     monitor-exit v1
 
     return v11
 
-    .line 1324
+    .line 1323
     :catchall_0
     move-exception v0
 
@@ -2504,7 +2513,7 @@
 
     goto :goto_4
 
-    .line 1307
+    .line 1306
     :catchall_1
     move-exception v0
 
@@ -2513,17 +2522,17 @@
 
     throw v0
 
-    .line 1298
+    .line 1297
     :cond_c
     :goto_0
     monitor-exit v8
     :try_end_11
     .catchall {:try_start_11 .. :try_end_11} :catchall_3
 
-    .line 1328
+    .line 1327
     nop
 
-    .line 1329
+    .line 1328
     if-eqz v12, :cond_d
 
     :try_start_12
@@ -2531,13 +2540,13 @@
     :try_end_12
     .catchall {:try_start_12 .. :try_end_12} :catchall_9
 
-    .line 1298
+    .line 1297
     :cond_d
     monitor-exit v1
 
     return v9
 
-    .line 1309
+    .line 1308
     :catchall_2
     move-exception v0
 
@@ -2569,38 +2578,38 @@
     :try_end_14
     .catchall {:try_start_14 .. :try_end_14} :catchall_5
 
-    .line 1324
+    .line 1323
     :catchall_5
     move-exception v0
 
     goto :goto_4
 
-    .line 1309
+    .line 1308
     :catchall_6
     move-exception v0
 
     goto :goto_2
 
-    .line 1328
+    .line 1327
     :cond_e
     :goto_3
     nop
 
-    .line 1329
+    .line 1328
     nop
 
-    .line 1280
+    .line 1279
     monitor-exit v1
 
     return v9
 
-    .line 1324
+    .line 1323
     :catchall_7
     move-exception v0
 
     move-object v2, v10
 
-    .line 1325
+    .line 1324
     :goto_4
     :try_start_15
     const-string v3, "LanSyncManager"
@@ -2635,16 +2644,16 @@
     :try_end_15
     .catchall {:try_start_15 .. :try_end_15} :catchall_8
 
-    .line 1326
+    .line 1325
     nop
 
-    .line 1328
+    .line 1327
     if-eqz v2, :cond_f
 
     :try_start_16
     invoke-interface {v2}, Landroid/database/Cursor;->close()V
 
-    .line 1329
+    .line 1328
     :cond_f
     if-eqz v10, :cond_10
 
@@ -2652,13 +2661,13 @@
     :try_end_16
     .catchall {:try_start_16 .. :try_end_16} :catchall_9
 
-    .line 1326
+    .line 1325
     :cond_10
     monitor-exit v1
 
     return v9
 
-    .line 1328
+    .line 1327
     :catchall_8
     move-exception v0
 
@@ -2667,26 +2676,26 @@
     :try_start_17
     invoke-interface {v2}, Landroid/database/Cursor;->close()V
 
-    .line 1329
+    .line 1328
     :cond_11
     if-eqz v10, :cond_12
 
     invoke-virtual {v10}, Landroid/database/sqlite/SQLiteDatabase;->close()V
 
-    .line 1330
+    .line 1329
     :cond_12
     throw v0
     :try_end_17
     .catchall {:try_start_17 .. :try_end_17} :catchall_9
 
-    .line 1268
+    .line 1267
     :cond_13
     :goto_5
     monitor-exit v1
 
     return v9
 
-    .line 1264
+    .line 1263
     :catchall_9
     move-exception v0
 
@@ -2698,7 +2707,7 @@
 .method public static formatButtonText(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;
     .locals 6
 
-    .line 1412
+    .line 1411
     const-string v0, "\u96c6"
 
     const-string v1, "\u7b2c"
@@ -2708,7 +2717,7 @@
 
     move-result-object p0
 
-    .line 1413
+    .line 1412
     if-eqz p0, :cond_2
 
     iget-object p1, p0, Lpa/c;->c:Ljava/lang/String;
@@ -2723,10 +2732,10 @@
 
     if-nez p1, :cond_2
 
-    .line 1414
+    .line 1413
     nop
 
-    .line 1415
+    .line 1414
     iget-wide v2, p0, Lpa/c;->e:J
 
     const-wide/16 v4, 0x0
@@ -2735,7 +2744,7 @@
 
     if-lez p1, :cond_0
 
-    .line 1416
+    .line 1415
     iget-wide v2, p0, Lpa/c;->d:J
 
     long-to-double v2, v2
@@ -2758,15 +2767,15 @@
 
     goto :goto_0
 
-    .line 1415
+    .line 1414
     :cond_0
     const/4 p1, 0x0
 
-    .line 1418
+    .line 1417
     :goto_0
     iget-object p0, p0, Lpa/c;->c:Ljava/lang/String;
 
-    .line 1419
+    .line 1418
     invoke-virtual {p0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
 
     move-result v2
@@ -2779,7 +2788,7 @@
 
     if-nez v2, :cond_1
 
-    .line 1420
+    .line 1419
     new-instance v2, Ljava/lang/StringBuilder;
 
     invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
@@ -2800,7 +2809,7 @@
 
     move-result-object p0
 
-    .line 1422
+    .line 1421
     :cond_1
     new-instance v0, Ljava/lang/StringBuilder;
 
@@ -2840,21 +2849,21 @@
 
     return-object p0
 
-    .line 1424
+    .line 1423
     :catchall_0
     move-exception p0
 
     :cond_2
     nop
 
-    .line 1425
+    .line 1424
     return-object p2
 .end method
 
 .method public static getAppContext()Landroid/content/Context;
     .locals 1
 
-    .line 140
+    .line 141
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sInstance:Lcom/supertws/dubokutv/LanSyncManager;
 
     if-eqz v0, :cond_0
@@ -2875,17 +2884,17 @@
 .method public static getInstance(Landroid/content/Context;)Lcom/supertws/dubokutv/LanSyncManager;
     .locals 2
 
-    .line 125
+    .line 126
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sInstance:Lcom/supertws/dubokutv/LanSyncManager;
 
     if-nez v0, :cond_1
 
-    .line 126
+    .line 127
     const-class v0, Lcom/supertws/dubokutv/LanSyncManager;
 
     monitor-enter v0
 
-    .line 127
+    .line 128
     :try_start_0
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sInstance:Lcom/supertws/dubokutv/LanSyncManager;
 
@@ -2893,7 +2902,7 @@
 
     if-eqz p0, :cond_0
 
-    .line 128
+    .line 129
     new-instance v1, Lcom/supertws/dubokutv/LanSyncManager;
 
     invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
@@ -2904,7 +2913,7 @@
 
     sput-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sInstance:Lcom/supertws/dubokutv/LanSyncManager;
 
-    .line 129
+    .line 130
     sget-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sInstance:Lcom/supertws/dubokutv/LanSyncManager;
 
     iget-object p0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
@@ -2913,17 +2922,17 @@
 
     move-result-object p0
 
-    .line 130
+    .line 131
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->ensure()V
 
-    .line 131
+    .line 132
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
 
     move-result-object v1
 
     sput-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
-    .line 132
+    .line 133
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->isLanSyncEnabled()Z
 
     move-result p0
@@ -2934,7 +2943,7 @@
 
     invoke-virtual {p0}, Lcom/supertws/dubokutv/LanSyncManager;->startReceiver()V
 
-    .line 134
+    .line 135
     :cond_0
     monitor-exit v0
 
@@ -2949,7 +2958,7 @@
 
     throw p0
 
-    .line 136
+    .line 137
     :cond_1
     :goto_0
     sget-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sInstance:Lcom/supertws/dubokutv/LanSyncManager;
@@ -2960,7 +2969,7 @@
 .method private handleIncomingJson(Ljava/lang/String;Ljava/lang/String;)V
     .locals 34
 
-    .line 351
+    .line 352
     move-object/from16 v15, p0
 
     move-object/from16 v0, p2
@@ -2983,7 +2992,7 @@
 
     return-void
 
-    .line 353
+    .line 354
     :cond_0
     :try_start_0
     new-instance v5, Lorg/json/JSONObject;
@@ -2992,14 +3001,14 @@
 
     invoke-direct {v5, v6}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
 
-    .line 354
+    .line 355
     const-string v6, "from"
 
     invoke-virtual {v5, v6, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v9
 
-    .line 355
+    .line 356
     sget-object v6, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
     invoke-virtual {v6, v9}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -3008,10 +3017,10 @@
 
     if-eqz v6, :cond_1
 
-    .line 356
+    .line 357
     return-void
 
-    .line 359
+    .line 360
     :cond_1
     const-string v6, "action"
 
@@ -3019,14 +3028,14 @@
 
     move-result-object v6
 
-    .line 360
+    .line 361
     iget-object v7, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v7}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object v10
 
-    .line 361
+    .line 362
     const-string v7, "FAMILY_DISCOVER"
 
     invoke-virtual {v7, v6}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -3039,7 +3048,7 @@
 
     if-eqz v7, :cond_2
 
-    .line 362
+    .line 363
     :try_start_1
     invoke-virtual {v5, v8, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
@@ -3059,7 +3068,7 @@
 
     goto :goto_0
 
-    .line 363
+    .line 364
     :catch_0
     move-exception v0
 
@@ -3071,10 +3080,10 @@
     :goto_0
     nop
 
-    .line 364
+    .line 365
     return-void
 
-    .line 366
+    .line 367
     :cond_2
     const-string v7, "FAMILY_OFFER"
 
@@ -3084,29 +3093,29 @@
 
     if-eqz v7, :cond_4
 
-    .line 367
+    .line 368
     invoke-virtual {v10, v5}, Lcom/supertws/dubokutv/FamilyIdentity;->adopt(Lorg/json/JSONObject;)Z
 
     move-result v0
 
     if-eqz v0, :cond_3
 
-    .line 368
+    .line 369
     iget-object v0, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchKnownPeers(Landroid/content/Context;)V
 
-    .line 369
+    .line 370
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
 
-    .line 371
+    .line 372
     :cond_3
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->syncLanClock()V
 
-    .line 372
+    .line 373
     return-void
 
-    .line 374
+    .line 375
     :cond_4
     const-string v7, "TIME_PROBE"
 
@@ -3128,23 +3137,23 @@
 
     if-eqz v7, :cond_8
 
-    .line 375
+    .line 376
     :try_start_3
     invoke-virtual {v5, v8, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v6
 
-    .line 376
+    .line 377
     invoke-virtual {v5, v12, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v1
 
-    .line 377
+    .line 378
     invoke-virtual {v5, v11, v2, v3}, Lorg/json/JSONObject;->optLong(Ljava/lang/String;J)J
 
     move-result-wide v7
 
-    .line 378
+    .line 379
     invoke-static {v9}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v2
@@ -3161,7 +3170,7 @@
 
     if-eqz v2, :cond_7
 
-    .line 379
+    .line 380
     invoke-static {v6}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v2
@@ -3193,7 +3202,7 @@
 
     goto :goto_1
 
-    .line 380
+    .line 381
     :cond_6
     new-instance v10, Ljava/lang/Thread;
 
@@ -3217,18 +3226,18 @@
 
     invoke-direct {v10, v11, v0}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
 
-    .line 389
+    .line 390
     invoke-virtual {v10}, Ljava/lang/Thread;->start()V
 
-    .line 390
+    .line 391
     return-void
 
-    .line 379
+    .line 380
     :cond_7
     :goto_1
     return-void
 
-    .line 392
+    .line 393
     :cond_8
     const-string v7, "TIME_REPLY"
 
@@ -3240,7 +3249,7 @@
 
     if-eqz v7, :cond_b
 
-    .line 393
+    .line 394
     invoke-virtual {v5, v12, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v0
@@ -3249,7 +3258,7 @@
 
     move-result-object v1
 
-    .line 394
+    .line 395
     sget-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sClockProbes:Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-virtual {v3, v1}, Ljava/util/concurrent/ConcurrentHashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
@@ -3258,7 +3267,7 @@
 
     check-cast v3, Ljava/lang/Long;
 
-    .line 395
+    .line 396
     invoke-static {v9}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v4
@@ -3277,7 +3286,7 @@
 
     sget-object v4, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
-    .line 396
+    .line 397
     invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
@@ -3292,7 +3301,7 @@
 
     if-eqz v3, :cond_a
 
-    .line 397
+    .line 398
     invoke-virtual {v3}, Ljava/lang/Long;->longValue()J
 
     move-result-wide v0
@@ -3309,7 +3318,7 @@
 
     goto/16 :goto_3
 
-    .line 398
+    .line 399
     :cond_9
     const-string v0, "t2"
 
@@ -3325,12 +3334,12 @@
 
     move-result-wide v6
 
-    .line 399
+    .line 400
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v24
 
-    .line 400
+    .line 401
     invoke-virtual {v3}, Ljava/lang/Long;->longValue()J
 
     move-result-wide v16
@@ -3345,7 +3354,7 @@
 
     move-result-wide v10
 
-    .line 401
+    .line 402
     invoke-virtual {v3}, Ljava/lang/Long;->longValue()J
 
     move-result-wide v16
@@ -3360,7 +3369,7 @@
 
     move-result-wide v12
 
-    .line 402
+    .line 403
     iget-object v4, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-virtual {v3}, Ljava/lang/Long;->longValue()J
@@ -3371,7 +3380,7 @@
     :try_end_3
     .catch Ljava/lang/Exception; {:try_start_3 .. :try_end_3} :catch_5
 
-    .line 403
+    .line 404
     move-object/from16 v29, v14
 
     const-wide/32 v14, 0x5265c00
@@ -3387,7 +3396,7 @@
 
     move-result v28
 
-    .line 402
+    .line 403
     move-object/from16 v16, v4
 
     move-object/from16 v17, v9
@@ -3398,7 +3407,7 @@
 
     invoke-static/range {v16 .. v28}, Lcom/supertws/dubokutv/FamilyClock;->observeLanTime(Landroid/content/Context;Ljava/lang/String;JJJJJZ)V
 
-    .line 404
+    .line 405
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -3446,7 +3455,7 @@
     :try_start_5
     iget-object v1, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
-    .line 405
+    .line 406
     invoke-static {v1}, Lcom/supertws/dubokutv/FamilyClock;->uncertainty(Landroid/content/Context;)J
 
     move-result-wide v1
@@ -3461,16 +3470,16 @@
     :try_end_5
     .catch Ljava/lang/Exception; {:try_start_5 .. :try_end_5} :catch_1
 
-    .line 404
+    .line 405
     move-object/from16 v14, v29
 
     :try_start_6
     invoke-static {v14, v0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 406
+    .line 407
     return-void
 
-    .line 627
+    .line 628
     :catch_1
     move-exception v0
 
@@ -3486,12 +3495,12 @@
 
     goto/16 :goto_7
 
-    .line 397
+    .line 398
     :cond_a
     :goto_3
     return-void
 
-    .line 408
+    .line 409
     :cond_b
     const-string v3, "PROGRESS_ACK"
 
@@ -3505,20 +3514,20 @@
 
     if-eqz v3, :cond_10
 
-    .line 409
+    .line 410
     :try_start_7
     invoke-virtual {v5, v7, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v0
 
-    .line 410
+    .line 411
     const-string v3, "status"
 
     invoke-virtual {v5, v3, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v3
 
-    .line 411
+    .line 412
     invoke-static {v9}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v6
@@ -3537,7 +3546,7 @@
 
     sget-object v6, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
-    .line 412
+    .line 413
     invoke-virtual {v5, v12, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v4
@@ -3548,7 +3557,7 @@
 
     if-eqz v4, :cond_f
 
-    .line 413
+    .line 414
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v4
@@ -3557,7 +3566,7 @@
 
     const-string v4, "applied"
 
-    .line 414
+    .line 415
     invoke-virtual {v4, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v4
@@ -3572,7 +3581,7 @@
 
     if-eqz v3, :cond_f
 
-    .line 415
+    .line 416
     :cond_c
     sget-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sPendingProgress:Ljava/util/concurrent/ConcurrentHashMap;
 
@@ -3582,15 +3591,15 @@
 
     check-cast v4, Ljava/util/concurrent/ScheduledFuture;
 
-    .line 416
+    .line 417
     if-eqz v4, :cond_f
 
-    .line 417
+    .line 418
     const-string v4, "Progress ACK received"
 
     invoke-static {v14, v4}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 418
+    .line 419
     sget-object v4, Lcom/supertws/dubokutv/LanSyncManager;->sPendingProgressRevision:Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-virtual {v4, v0}, Ljava/util/concurrent/ConcurrentHashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
@@ -3599,10 +3608,10 @@
 
     check-cast v0, [J
 
-    .line 419
+    .line 420
     if-eqz v0, :cond_f
 
-    .line 420
+    .line 421
     aget-wide v4, v0, v2
 
     sget-wide v6, Lcom/supertws/dubokutv/LanSyncManager;->sLatestAckedDirtyRevision:J
@@ -3615,7 +3624,7 @@
 
     sput-wide v4, Lcom/supertws/dubokutv/LanSyncManager;->sLatestAckedDirtyRevision:J
 
-    .line 421
+    .line 422
     :cond_d
     invoke-virtual {v3}, Ljava/util/concurrent/ConcurrentHashMap;->isEmpty()Z
 
@@ -3623,20 +3632,20 @@
 
     if-eqz v0, :cond_f
 
-    .line 422
+    .line 423
     sget-wide v3, Lcom/supertws/dubokutv/LanSyncManager;->sLatestAckedDirtyRevision:J
 
-    .line 423
+    .line 424
     const-wide/16 v5, -0x1
 
     sput-wide v5, Lcom/supertws/dubokutv/LanSyncManager;->sLatestAckedDirtyRevision:J
 
-    .line 424
+    .line 425
     iget-object v0, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->initialize(Landroid/content/Context;)V
 
-    .line 425
+    .line 426
     iget-object v0, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     const-string v5, "r2_sync_identity"
@@ -3645,7 +3654,7 @@
 
     move-result-object v0
 
-    .line 426
+    .line 427
     const-wide/16 v5, 0x0
 
     invoke-interface {v0, v1, v5, v6}, Landroid/content/SharedPreferences;->getLong(Ljava/lang/String;J)J
@@ -3656,7 +3665,7 @@
 
     if-nez v5, :cond_f
 
-    .line 427
+    .line 428
     move-object/from16 v5, v16
 
     invoke-interface {v0, v5, v2}, Landroid/content/SharedPreferences;->getBoolean(Ljava/lang/String;Z)Z
@@ -3665,7 +3674,7 @@
 
     if-eqz v6, :cond_f
 
-    .line 428
+    .line 429
     invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
 
     move-result-object v6
@@ -3676,7 +3685,7 @@
 
     invoke-interface {v2}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 429
+    .line 430
     const-wide/16 v6, 0x0
 
     invoke-interface {v0, v1, v6, v7}, Landroid/content/SharedPreferences;->getLong(Ljava/lang/String;J)J
@@ -3687,7 +3696,7 @@
 
     if-eqz v6, :cond_e
 
-    .line 430
+    .line 431
     invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
 
     move-result-object v0
@@ -3700,12 +3709,12 @@
 
     invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 431
+    .line 432
     iget-object v0, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
 
-    .line 433
+    .line 434
     :cond_e
     const-string v0, "R2Sync"
 
@@ -3713,11 +3722,11 @@
 
     invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 439
+    .line 440
     :cond_f
     return-void
 
-    .line 441
+    .line 442
     :cond_10
     invoke-static {v9}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
@@ -3739,7 +3748,7 @@
 
     goto/16 :goto_6
 
-    .line 445
+    .line 446
     :cond_11
     const-string v1, "REQUEST_SYNC"
 
@@ -3749,12 +3758,12 @@
 
     if-eqz v1, :cond_13
 
-    .line 446
+    .line 447
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v1
 
-    .line 447
+    .line 448
     sget-wide v3, Lcom/supertws/dubokutv/LanSyncManager;->sLastIncomingSyncResponseAt:J
 
     const-wide/16 v5, 0x0
@@ -3773,19 +3782,19 @@
 
     if-gez v7, :cond_12
 
-    .line 448
+    .line 449
     const-string v0, "Skipped duplicate REQUEST_SYNC response"
 
     invoke-static {v14, v0}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 449
+    .line 450
     return-void
 
-    .line 451
+    .line 452
     :cond_12
     sput-wide v1, Lcom/supertws/dubokutv/LanSyncManager;->sLastIncomingSyncResponseAt:J
 
-    .line 452
+    .line 453
     new-instance v1, Ljava/lang/StringBuilder;
 
     invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
@@ -3822,13 +3831,13 @@
 
     invoke-static {v14, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 453
+    .line 454
     invoke-direct {v15, v0}, Lcom/supertws/dubokutv/LanSyncManager;->respondAllRecords(Ljava/lang/String;)V
 
-    .line 454
+    .line 455
     return-void
 
-    .line 457
+    .line 458
     :cond_13
     const-string v1, "name"
 
@@ -3836,7 +3845,7 @@
 
     move-result-object v6
 
-    .line 458
+    .line 459
     invoke-virtual {v6}, Ljava/lang/String;->isEmpty()Z
 
     move-result v1
@@ -3845,7 +3854,7 @@
 
     return-void
 
-    .line 460
+    .line 461
     :cond_14
     const-string v1, "id"
 
@@ -3853,14 +3862,14 @@
 
     move-result-object v12
 
-    .line 461
+    .line 462
     const-string v1, "episode"
 
     invoke-virtual {v5, v1}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v11
 
-    .line 462
+    .line 463
     const-string v1, "progressInMillis"
 
     const-wide/16 v2, -0x1
@@ -3869,26 +3878,26 @@
 
     move-result-wide v0
 
-    .line 463
+    .line 464
     const-string v8, "durationInMillis"
 
     invoke-virtual {v5, v8, v2, v3}, Lorg/json/JSONObject;->optLong(Ljava/lang/String;J)J
 
     move-result-wide v18
 
-    .line 464
+    .line 465
     const-string v8, "modifiedAt"
 
     invoke-virtual {v5, v8, v2, v3}, Lorg/json/JSONObject;->optLong(Ljava/lang/String;J)J
 
     move-result-wide v16
 
-    .line 465
+    .line 466
     invoke-virtual {v5, v7, v4}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v2
 
-    .line 466
+    .line 467
     invoke-static {v2}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v3
@@ -3899,7 +3908,7 @@
 
     goto :goto_4
 
-    .line 467
+    .line 468
     :cond_15
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -3939,7 +3948,7 @@
 
     move-object v13, v2
 
-    .line 468
+    .line 469
     :goto_4
     const-string v2, "clockVersion"
 
@@ -3947,28 +3956,28 @@
 
     move-result-object v7
 
-    .line 469
+    .line 470
     const-string v2, "videoPageUrl"
 
     invoke-virtual {v5, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v20
 
-    .line 470
+    .line 471
     const-string v2, "detailPageUrl"
 
     invoke-virtual {v5, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v30
 
-    .line 471
+    .line 472
     const-string v2, "posterUrl"
 
     invoke-virtual {v5, v2}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v31
 
-    .line 473
+    .line 474
     move-object/from16 v21, v6
 
     move-wide/from16 v22, v0
@@ -3987,7 +3996,7 @@
 
     if-nez v2, :cond_16
 
-    .line 475
+    .line 476
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -4008,10 +4017,10 @@
 
     invoke-static {v14, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 476
+    .line 477
     return-void
 
-    .line 478
+    .line 479
     :cond_16
     invoke-static/range {v30 .. v30}, Lcom/supertws/dubokutv/CloudSnapshotMerger;->isHttpUrl(Ljava/lang/String;)Z
 
@@ -4030,7 +4039,7 @@
     :cond_17
     move-object v5, v4
 
-    .line 480
+    .line 481
     :goto_5
     move-wide/from16 v21, v0
 
@@ -4044,13 +4053,13 @@
 
     return-void
 
-    .line 482
+    .line 483
     :cond_18
     invoke-static {v9, v13}, Lcom/supertws/dubokutv/LanSyncManager;->incomingProgressKey(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v3
 
-    .line 483
+    .line 484
     sget-object v8, Lcom/supertws/dubokutv/LanSyncManager;->sIncomingExecutor:Ljava/util/concurrent/ThreadPoolExecutor;
 
     new-instance v4, Lcom/supertws/dubokutv/LanSyncManager$2;
@@ -4096,14 +4105,14 @@
 
     invoke-virtual {v1, v0}, Ljava/util/concurrent/ThreadPoolExecutor;->execute(Ljava/lang/Runnable;)V
 
-    .line 629
+    .line 630
     goto :goto_8
 
-    .line 441
+    .line 442
     :cond_19
     move-object/from16 v33, v14
 
-    .line 442
+    .line 443
     :goto_6
     const-string v0, "Rejected LAN sync packet from unknown device"
     :try_end_8
@@ -4116,10 +4125,10 @@
     :try_end_9
     .catch Ljava/lang/Exception; {:try_start_9 .. :try_end_9} :catch_3
 
-    .line 443
+    .line 444
     return-void
 
-    .line 627
+    .line 628
     :catch_3
     move-exception v0
 
@@ -4137,7 +4146,7 @@
 
     move-object v1, v14
 
-    .line 628
+    .line 629
     :goto_7
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -4163,7 +4172,7 @@
 
     invoke-static {v1, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 630
+    .line 631
     :goto_8
     return-void
 .end method
@@ -4171,7 +4180,7 @@
 .method private static incomingProgressKey(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
     .locals 1
 
-    .line 283
+    .line 284
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -4200,12 +4209,12 @@
 .method static isLanSyncEnabled()Z
     .locals 1
 
-    .line 265
+    .line 266
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 266
+    .line 267
     if-eqz v0, :cond_0
 
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
@@ -4232,7 +4241,7 @@
 .method static isResumeHoldMatch(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
     .locals 2
 
-    .line 903
+    .line 902
     const/4 v0, 0x0
 
     if-eqz p0, :cond_2
@@ -4245,13 +4254,13 @@
 
     goto :goto_0
 
-    .line 904
+    .line 903
     :cond_0
     invoke-static {p1, p2}, Lcom/supertws/dubokutv/LanSyncManager;->resumeHoldKey(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object p1
 
-    .line 905
+    .line 904
     if-eqz p1, :cond_1
 
     invoke-virtual {p0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -4265,7 +4274,7 @@
     :cond_1
     return v0
 
-    .line 903
+    .line 902
     :cond_2
     :goto_0
     return v0
@@ -4279,7 +4288,7 @@
         }
     .end annotation
 
-    .line 719
+    .line 720
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sClockProbes:Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-virtual {v0, p0}, Ljava/util/concurrent/ConcurrentHashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
@@ -4294,7 +4303,7 @@
 .method static synthetic lambda$syncLanClock$2()V
     .locals 8
 
-    .line 716
+    .line 717
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
     move-result-object v0
@@ -4303,12 +4312,12 @@
 
     move-result-object v0
 
-    .line 717
+    .line 718
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v1
 
-    .line 718
+    .line 719
     sget-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sClockProbes:Ljava/util/concurrent/ConcurrentHashMap;
 
     invoke-static {v1, v2}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
@@ -4317,7 +4326,7 @@
 
     invoke-virtual {v3, v0, v4}, Ljava/util/concurrent/ConcurrentHashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 719
+    .line 720
     sget-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sSyncQueue:Ljava/util/concurrent/ScheduledExecutorService;
 
     new-instance v4, Lcom/supertws/dubokutv/LanSyncManager$$ExternalSyntheticLambda4;
@@ -4330,7 +4339,7 @@
 
     invoke-interface {v3, v4, v5, v6, v7}, Ljava/util/concurrent/ScheduledExecutorService;->schedule(Ljava/util/concurrent/Callable;JLjava/util/concurrent/TimeUnit;)Ljava/util/concurrent/ScheduledFuture;
 
-    .line 721
+    .line 722
     :try_start_0
     new-instance v3, Lorg/json/JSONObject;
 
@@ -4356,7 +4365,7 @@
 
     const-string v5, "*"
 
-    .line 722
+    .line 723
     invoke-virtual {v3, v4, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     move-result-object v3
@@ -4373,7 +4382,7 @@
 
     move-result-object v1
 
-    .line 723
+    .line 724
     invoke-virtual {v1}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
     move-result-object v1
@@ -4384,7 +4393,7 @@
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 724
+    .line 725
     goto :goto_0
 
     :catch_0
@@ -4424,7 +4433,7 @@
 
     invoke-static {v1, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 725
+    .line 726
     :goto_0
     return-void
 .end method
@@ -4432,7 +4441,7 @@
 .method public static maybeAutoNextOnResume(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
     .locals 16
 
-    .line 987
+    .line 986
     move-object/from16 v0, p2
 
     const-string v1, " "
@@ -4444,7 +4453,7 @@
     :try_start_0
     sget-wide v10, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
 
-    .line 988
+    .line 987
     const-wide/16 v4, 0x0
 
     cmp-long v6, v10, v4
@@ -4453,7 +4462,7 @@
 
     return v3
 
-    .line 989
+    .line 988
     :cond_0
     if-eqz p0, :cond_8
 
@@ -4463,13 +4472,13 @@
 
     goto/16 :goto_2
 
-    .line 990
+    .line 989
     :cond_1
     move-object/from16 v12, p1
 
     check-cast v12, Lqa/f0;
 
-    .line 991
+    .line 990
     move-object/from16 v6, p0
 
     check-cast v6, Landroidx/media3/exoplayer/h0;
@@ -4478,7 +4487,7 @@
 
     move-result-wide v6
 
-    .line 992
+    .line 991
     cmp-long v8, v6, v4
 
     if-gtz v8, :cond_2
@@ -4491,7 +4500,7 @@
 
     move-result-wide v6
 
-    .line 993
+    .line 992
     :cond_2
     cmp-long v8, v6, v4
 
@@ -4499,11 +4508,11 @@
 
     return v3
 
-    .line 994
+    .line 993
     :cond_3
     sput-wide v4, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
 
-    .line 995
+    .line 994
     instance-of v4, v0, Ljava/lang/Enum;
 
     const/4 v13, 0x1
@@ -4531,7 +4540,7 @@
     :cond_4
     const/4 v8, 0x0
 
-    .line 996
+    .line 995
     :goto_0
     new-instance v0, Ljava/lang/StringBuilder;
 
@@ -4637,7 +4646,7 @@
 
     invoke-static {v2, v0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 997
+    .line 996
     iget-object v9, v12, Lqa/f0;->k:Ljava/lang/String;
 
     move-wide v4, v10
@@ -4648,7 +4657,7 @@
 
     if-nez v0, :cond_7
 
-    .line 998
+    .line 997
     const-wide/16 v4, 0x1388
 
     cmp-long v0, v10, v4
@@ -4667,7 +4676,7 @@
 
     if-gez v0, :cond_6
 
-    .line 999
+    .line 998
     move-object/from16 v0, p0
 
     check-cast v0, Landroidx/compose/foundation/layout/s0;
@@ -4676,7 +4685,7 @@
 
     invoke-interface {v0, v4, v10, v11}, Landroidx/compose/foundation/layout/s0;->s(IJ)V
 
-    .line 1000
+    .line 999
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -4727,11 +4736,11 @@
 
     invoke-static {v2, v0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1002
+    .line 1001
     :cond_6
     return v3
 
-    .line 1004
+    .line 1003
     :cond_7
     new-instance v0, Ljava/lang/StringBuilder;
 
@@ -4777,7 +4786,7 @@
 
     invoke-static {v2, v0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1005
+    .line 1004
     move-object/from16 v0, p3
 
     check-cast v0, Lrb/k;
@@ -4788,19 +4797,19 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 1006
+    .line 1005
     return v13
 
-    .line 989
+    .line 988
     :cond_8
     :goto_2
     return v3
 
-    .line 1007
+    .line 1006
     :catchall_0
     move-exception v0
 
-    .line 1008
+    .line 1007
     new-instance v1, Ljava/lang/StringBuilder;
 
     invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
@@ -4825,14 +4834,14 @@
 
     invoke-static {v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1009
+    .line 1008
     return v3
 .end method
 
 .method public static mergeCloudSnapshot(Lorg/json/JSONObject;Ljava/lang/String;)Z
     .locals 0
 
-    .line 1396
+    .line 1395
     invoke-static {p0}, Lcom/supertws/dubokutv/CloudSnapshotMerger;->merge(Lorg/json/JSONObject;)Z
 
     move-result p0
@@ -4843,10 +4852,10 @@
 .method public static offerCloudHandoff(Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;J)V
     .locals 8
 
-    .line 1400
+    .line 1399
     invoke-static {p0, p5, p6}, Lcom/supertws/dubokutv/LanSyncManager;->onRemoteProgress(Ljava/lang/String;J)V
 
-    .line 1401
+    .line 1400
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sHandoff:Lcom/supertws/dubokutv/HandoffProgress;
 
     move-object v1, p0
@@ -4861,33 +4870,33 @@
 
     invoke-virtual/range {v0 .. v7}, Lcom/supertws/dubokutv/HandoffProgress;->offer(Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;J)V
 
-    .line 1402
+    .line 1401
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->applyLiveHandoffIfActive()V
 
-    .line 1403
+    .line 1402
     return-void
 .end method
 
 .method public static onActivityPause(Landroid/app/Activity;)V
     .locals 2
 
-    .line 1257
+    .line 1256
     const/4 p0, 0x0
 
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
 
-    .line 1258
+    .line 1257
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldKey:Ljava/lang/String;
 
-    .line 1259
+    .line 1258
     const-wide/16 v0, 0x0
 
     sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
 
-    .line 1260
+    .line 1259
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->markPauseUrgent()V
 
-    .line 1261
+    .line 1260
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->flushActivePlayback()Z
 
     move-result p0
@@ -4896,7 +4905,7 @@
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->onActivityPause()V
 
-    .line 1262
+    .line 1261
     :cond_0
     return-void
 .end method
@@ -4904,26 +4913,26 @@
 .method public static onActivityResume(Landroid/app/Activity;)V
     .locals 4
 
-    .line 1243
+    .line 1242
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveActivity:Landroid/app/Activity;
 
-    .line 1244
+    .line 1243
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveExoPlayer:Ljava/lang/Object;
 
     if-eqz v0, :cond_1
 
-    .line 1245
+    .line 1244
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->currentResumeHoldKey()Ljava/lang/String;
 
     move-result-object v0
 
-    .line 1246
+    .line 1245
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldKey:Ljava/lang/String;
 
-    .line 1247
+    .line 1246
     if-eqz v0, :cond_0
 
-    .line 1248
+    .line 1247
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v0
@@ -4934,75 +4943,75 @@
 
     goto :goto_0
 
-    .line 1249
+    .line 1248
     :cond_0
     const-wide/16 v0, 0x0
 
     :goto_0
     sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
 
-    .line 1251
+    .line 1250
     :cond_1
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncDebounced()V
 
-    .line 1252
+    .line 1251
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->syncLanClock()V
 
-    .line 1253
+    .line 1252
     invoke-virtual {p0}, Landroid/app/Activity;->getApplicationContext()Landroid/content/Context;
 
     move-result-object p0
 
     invoke-static {p0}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchOnResume(Landroid/content/Context;)V
 
-    .line 1254
+    .line 1253
     return-void
 .end method
 
 .method public static onAppCreate(Landroid/content/Context;)V
     .locals 2
 
-    .line 1193
+    .line 1192
     invoke-static {p0}, Lcom/supertws/dubokutv/LanSyncManager;->getInstance(Landroid/content/Context;)Lcom/supertws/dubokutv/LanSyncManager;
 
     move-result-object p0
 
-    .line 1194
+    .line 1193
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object v0
 
-    .line 1195
+    .line 1194
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->ensure()V
 
-    .line 1196
+    .line 1195
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
 
     move-result-object v0
 
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
-    .line 1197
+    .line 1196
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->initialize(Landroid/content/Context;)V
 
-    .line 1198
+    .line 1197
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/LanSyncManager;->registerCloudRecovery(Landroid/content/Context;)V
 
-    .line 1199
+    .line 1198
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchOnStartup(Landroid/content/Context;)V
 
-    .line 1200
+    .line 1199
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->syncLanClock()V
 
-    .line 1201
+    .line 1200
     new-instance v0, Ljava/lang/Thread;
 
     new-instance v1, Lcom/supertws/dubokutv/LanSyncManager$7;
@@ -5013,33 +5022,33 @@
 
     invoke-direct {v0, v1, p0}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
 
-    .line 1216
+    .line 1215
     invoke-virtual {v0}, Ljava/lang/Thread;->start()V
 
-    .line 1217
+    .line 1216
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
 
-    .line 1218
+    .line 1217
     return-void
 .end method
 
 .method public static onHistoryOpened()V
     .locals 1
 
-    .line 1334
+    .line 1333
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncDebounced()V
 
-    .line 1335
+    .line 1334
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 1336
+    .line 1335
     if-eqz v0, :cond_0
 
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchOnHistory(Landroid/content/Context;)V
 
-    .line 1337
+    .line 1336
     :cond_0
     return-void
 .end method
@@ -5047,22 +5056,22 @@
 .method public static onLanSyncSettingChanged(Z)V
     .locals 2
 
-    .line 336
+    .line 337
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sInstance:Lcom/supertws/dubokutv/LanSyncManager;
 
-    .line 337
+    .line 338
     if-nez v0, :cond_0
 
     return-void
 
-    .line 338
+    .line 339
     :cond_0
     if-eqz p0, :cond_1
 
-    .line 339
+    .line 340
     invoke-virtual {v0}, Lcom/supertws/dubokutv/LanSyncManager;->startReceiver()V
 
-    .line 340
+    .line 341
     new-instance p0, Ljava/lang/Thread;
 
     new-instance v1, Lcom/supertws/dubokutv/LanSyncManager$AnnounceRunnable;
@@ -5077,32 +5086,32 @@
 
     invoke-virtual {p0}, Ljava/lang/Thread;->start()V
 
-    .line 341
+    .line 342
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->syncLanClock()V
 
     goto :goto_0
 
-    .line 343
+    .line 344
     :cond_1
     invoke-virtual {v0}, Lcom/supertws/dubokutv/LanSyncManager;->stopReceiver()V
 
-    .line 344
+    .line 345
     sget-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sClockRefresh:Ljava/util/concurrent/ScheduledFuture;
 
-    .line 345
+    .line 346
     if-eqz p0, :cond_2
 
     const/4 v0, 0x0
 
     invoke-interface {p0, v0}, Ljava/util/concurrent/ScheduledFuture;->cancel(Z)Z
 
-    .line 346
+    .line 347
     :cond_2
     const/4 p0, 0x0
 
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sClockRefresh:Ljava/util/concurrent/ScheduledFuture;
 
-    .line 348
+    .line 349
     :goto_0
     return-void
 .end method
@@ -5110,12 +5119,12 @@
 .method public static onPlaybackSaveCommitted(Ljava/lang/Object;)V
     .locals 10
 
-    .line 1382
+    .line 1381
     move-object v0, p0
 
     check-cast v0, Lpa/c;
 
-    .line 1383
+    .line 1382
     sget-object v1, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
@@ -5124,7 +5133,7 @@
 
     invoke-virtual {v1, v2}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->initialize(Landroid/content/Context;)V
 
-    .line 1384
+    .line 1383
     sget-object v1, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
     iget-object v2, v0, Lpa/c;->b:Ljava/lang/String;
@@ -5143,7 +5152,7 @@
 
     iget-wide v5, v0, Lpa/c;->e:J
 
-    .line 1385
+    .line 1384
     invoke-static {v3, v4, v5, v6}, Lcom/supertws/dubokutv/PlaybackEvent;->nearEnd(JJ)Z
 
     move-result v1
@@ -5161,7 +5170,7 @@
     :goto_0
     const/4 v1, 0x1
 
-    .line 1386
+    .line 1385
     :goto_1
     sget-object v3, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
@@ -5181,13 +5190,13 @@
 
     return-void
 
-    .line 1387
+    .line 1386
     :cond_2
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
 
     move-result-object v4
 
-    .line 1388
+    .line 1387
     invoke-static {v4}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object v3
@@ -5196,7 +5205,7 @@
 
     move-result-object v9
 
-    .line 1389
+    .line 1388
     iget-object v5, v0, Lpa/c;->b:Ljava/lang/String;
 
     iget-object v6, v0, Lpa/c;->i:Ljava/lang/String;
@@ -5207,15 +5216,15 @@
 
     move-result-object v0
 
-    .line 1390
+    .line 1389
     invoke-static {p0, v1, v0}, Lcom/supertws/dubokutv/LanSyncManager;->publishPlaybackProgress(Ljava/lang/Object;ZLcom/supertws/dubokutv/SyncVersion;)V
 
-    .line 1391
+    .line 1390
     if-eqz v1, :cond_3
 
     invoke-static {v2}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave(Z)V
 
-    .line 1392
+    .line 1391
     :cond_3
     return-void
 .end method
@@ -5223,17 +5232,17 @@
 .method public static onRecordSaved()V
     .locals 0
 
-    .line 1407
+    .line 1406
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave()V
 
-    .line 1408
+    .line 1407
     return-void
 .end method
 
 .method public static onRemoteProgress(Ljava/lang/String;J)V
     .locals 2
 
-    .line 1374
+    .line 1373
     if-eqz p0, :cond_0
 
     :try_start_0
@@ -5253,7 +5262,7 @@
 
     if-eqz v0, :cond_0
 
-    .line 1375
+    .line 1374
     sget-object v0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
@@ -5262,7 +5271,7 @@
 
     invoke-virtual {v0, v1}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->initialize(Landroid/content/Context;)V
 
-    .line 1376
+    .line 1375
     sget-object v0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
     invoke-virtual {v0, p0, p1, p2}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->remoteUpdated(Ljava/lang/String;J)V
@@ -5271,7 +5280,7 @@
 
     goto :goto_0
 
-    .line 1378
+    .line 1377
     :catchall_0
     move-exception p0
 
@@ -5279,21 +5288,21 @@
     :goto_0
     nop
 
-    .line 1379
+    .line 1378
     return-void
 .end method
 
 .method public static parseEpisodeNum(Ljava/lang/String;)I
     .locals 2
 
-    .line 144
+    .line 145
     const/4 v0, 0x0
 
     if-nez p0, :cond_0
 
     return v0
 
-    .line 145
+    .line 146
     :cond_0
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->EP_PATTERN:Ljava/util/regex/Pattern;
 
@@ -5301,14 +5310,14 @@
 
     move-result-object p0
 
-    .line 146
+    .line 147
     invoke-virtual {p0}, Ljava/util/regex/Matcher;->find()Z
 
     move-result v1
 
     if-eqz v1, :cond_1
 
-    .line 148
+    .line 149
     const/4 v1, 0x1
 
     :try_start_0
@@ -5324,11 +5333,11 @@
 
     return p0
 
-    .line 149
+    .line 150
     :catch_0
     move-exception p0
 
-    .line 151
+    .line 152
     :cond_1
     return v0
 .end method
@@ -5336,28 +5345,28 @@
 .method private static publishPlaybackProgress(Ljava/lang/Object;ZLcom/supertws/dubokutv/SyncVersion;)V
     .locals 3
 
-    .line 786
+    .line 787
     if-nez p0, :cond_0
 
     return-void
 
-    .line 787
+    .line 788
     :cond_0
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
 
     move-result-object v0
 
-    .line 788
+    .line 789
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->markCloudDirty(Landroid/content/Context;)V
 
-    .line 789
+    .line 790
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
 
     move-result v1
 
     if-nez v1, :cond_2
 
-    .line 790
+    .line 791
     const/4 p0, 0x0
 
     invoke-static {p1, p0, p0}, Lcom/supertws/dubokutv/SyncDecision;->requiresCloudUpload(ZZZ)Z
@@ -5368,11 +5377,11 @@
 
     invoke-static {p1}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave(Z)V
 
-    .line 791
+    .line 792
     :cond_1
     return-void
 
-    .line 793
+    .line 794
     :cond_2
     new-instance v1, Ljava/lang/Thread;
 
@@ -5382,17 +5391,17 @@
 
     invoke-direct {v1, v2}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
 
-    .line 866
+    .line 865
     invoke-virtual {v1}, Ljava/lang/Thread;->start()V
 
-    .line 867
+    .line 866
     return-void
 .end method
 
 .method private static querySavedDuration(Ljava/lang/String;Ljava/lang/String;)J
     .locals 7
 
-    .line 960
+    .line 959
     const-wide/16 v0, 0x0
 
     if-eqz p0, :cond_b
@@ -5405,14 +5414,14 @@
 
     goto/16 :goto_8
 
-    .line 961
+    .line 960
     :cond_0
     nop
 
-    .line 962
+    .line 961
     nop
 
-    .line 964
+    .line 963
     const/4 v2, 0x0
 
     :try_start_0
@@ -5420,19 +5429,19 @@
 
     move-result-object v3
 
-    .line 965
+    .line 964
     if-nez v3, :cond_1
+
+    .line 972
+    nop
 
     .line 973
     nop
 
-    .line 974
-    nop
-
-    .line 965
+    .line 964
     return-wide v0
 
-    .line 966
+    .line 965
     :cond_1
     const-string v4, "record_database"
 
@@ -5444,13 +5453,13 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_6
 
-    .line 967
+    .line 966
     if-nez v3, :cond_3
 
-    .line 973
+    .line 972
     nop
 
-    .line 974
+    .line 973
     if-eqz v3, :cond_2
 
     :try_start_1
@@ -5463,12 +5472,12 @@
     :catchall_0
     move-exception p0
 
-    .line 967
+    .line 966
     :cond_2
     :goto_0
     return-wide v0
 
-    .line 968
+    .line 967
     :cond_3
     :try_start_2
     const-string v4, "SELECT durationInMillis FROM records WHERE name = ? AND episode = ? ORDER BY modifiedAt DESC LIMIT 1"
@@ -5479,7 +5488,7 @@
 
     aput-object p0, v6, v5
 
-    .line 969
+    .line 968
     if-eqz p1, :cond_4
 
     goto :goto_1
@@ -5492,12 +5501,12 @@
 
     aput-object p1, v6, p0
 
-    .line 968
+    .line 967
     invoke-virtual {v3, v4, v6}, Landroid/database/sqlite/SQLiteDatabase;->rawQuery(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;
 
     move-result-object v2
 
-    .line 970
+    .line 969
     if-eqz v2, :cond_7
 
     invoke-interface {v2}, Landroid/database/Cursor;->moveToFirst()Z
@@ -5512,7 +5521,7 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_5
 
-    .line 973
+    .line 972
     if-eqz v2, :cond_5
 
     :try_start_3
@@ -5525,7 +5534,7 @@
     :catchall_1
     move-exception v0
 
-    .line 974
+    .line 973
     :cond_5
     :goto_2
     if-eqz v3, :cond_6
@@ -5540,12 +5549,12 @@
     :catchall_2
     move-exception v0
 
-    .line 970
+    .line 969
     :cond_6
     :goto_3
     return-wide p0
 
-    .line 973
+    .line 972
     :cond_7
     if-eqz v2, :cond_8
 
@@ -5559,7 +5568,7 @@
     :catchall_3
     move-exception p0
 
-    .line 974
+    .line 973
     :cond_8
     :goto_4
     if-eqz v3, :cond_a
@@ -5576,7 +5585,7 @@
 
     goto :goto_7
 
-    .line 971
+    .line 970
     :catchall_5
     move-exception p0
 
@@ -5587,7 +5596,7 @@
 
     move-object v3, v2
 
-    .line 973
+    .line 972
     :goto_5
     if-eqz v2, :cond_9
 
@@ -5601,7 +5610,7 @@
     :catchall_7
     move-exception p0
 
-    .line 974
+    .line 973
     :cond_9
     :goto_6
     if-eqz v3, :cond_a
@@ -5611,12 +5620,12 @@
     :try_end_8
     .catchall {:try_start_8 .. :try_end_8} :catchall_4
 
-    .line 976
+    .line 975
     :cond_a
     :goto_7
     return-wide v0
 
-    .line 960
+    .line 959
     :cond_b
     :goto_8
     return-wide v0
@@ -5625,7 +5634,7 @@
 .method private static querySavedProgress(Ljava/lang/String;Ljava/lang/String;)J
     .locals 7
 
-    .line 940
+    .line 939
     const-wide/16 v0, 0x0
 
     if-eqz p0, :cond_b
@@ -5638,14 +5647,14 @@
 
     goto/16 :goto_8
 
-    .line 941
+    .line 940
     :cond_0
     nop
 
-    .line 942
+    .line 941
     nop
 
-    .line 944
+    .line 943
     const/4 v2, 0x0
 
     :try_start_0
@@ -5653,19 +5662,19 @@
 
     move-result-object v3
 
-    .line 945
+    .line 944
     if-nez v3, :cond_1
+
+    .line 952
+    nop
 
     .line 953
     nop
 
-    .line 954
-    nop
-
-    .line 945
+    .line 944
     return-wide v0
 
-    .line 946
+    .line 945
     :cond_1
     const-string v4, "record_database"
 
@@ -5677,13 +5686,13 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_6
 
-    .line 947
+    .line 946
     if-nez v3, :cond_3
 
-    .line 953
+    .line 952
     nop
 
-    .line 954
+    .line 953
     if-eqz v3, :cond_2
 
     :try_start_1
@@ -5696,12 +5705,12 @@
     :catchall_0
     move-exception p0
 
-    .line 947
+    .line 946
     :cond_2
     :goto_0
     return-wide v0
 
-    .line 948
+    .line 947
     :cond_3
     :try_start_2
     const-string v4, "SELECT progressInMillis FROM records WHERE name = ? AND episode = ? ORDER BY modifiedAt DESC LIMIT 1"
@@ -5712,7 +5721,7 @@
 
     aput-object p0, v6, v5
 
-    .line 949
+    .line 948
     if-eqz p1, :cond_4
 
     goto :goto_1
@@ -5725,12 +5734,12 @@
 
     aput-object p1, v6, p0
 
-    .line 948
+    .line 947
     invoke-virtual {v3, v4, v6}, Landroid/database/sqlite/SQLiteDatabase;->rawQuery(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;
 
     move-result-object v2
 
-    .line 950
+    .line 949
     if-eqz v2, :cond_7
 
     invoke-interface {v2}, Landroid/database/Cursor;->moveToFirst()Z
@@ -5745,7 +5754,7 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_5
 
-    .line 953
+    .line 952
     if-eqz v2, :cond_5
 
     :try_start_3
@@ -5758,7 +5767,7 @@
     :catchall_1
     move-exception v0
 
-    .line 954
+    .line 953
     :cond_5
     :goto_2
     if-eqz v3, :cond_6
@@ -5773,12 +5782,12 @@
     :catchall_2
     move-exception v0
 
-    .line 950
+    .line 949
     :cond_6
     :goto_3
     return-wide p0
 
-    .line 953
+    .line 952
     :cond_7
     if-eqz v2, :cond_8
 
@@ -5792,7 +5801,7 @@
     :catchall_3
     move-exception p0
 
-    .line 954
+    .line 953
     :cond_8
     :goto_4
     if-eqz v3, :cond_a
@@ -5809,7 +5818,7 @@
 
     goto :goto_7
 
-    .line 951
+    .line 950
     :catchall_5
     move-exception p0
 
@@ -5820,7 +5829,7 @@
 
     move-object v3, v2
 
-    .line 953
+    .line 952
     :goto_5
     if-eqz v2, :cond_9
 
@@ -5834,7 +5843,7 @@
     :catchall_7
     move-exception p0
 
-    .line 954
+    .line 953
     :cond_9
     :goto_6
     if-eqz v3, :cond_a
@@ -5844,12 +5853,12 @@
     :try_end_8
     .catchall {:try_start_8 .. :try_end_8} :catchall_4
 
-    .line 956
+    .line 955
     :cond_a
     :goto_7
     return-wide v0
 
-    .line 940
+    .line 939
     :cond_b
     :goto_8
     return-wide v0
@@ -5858,14 +5867,14 @@
 .method static receiverRetryDelayMs(I)J
     .locals 4
 
-    .line 174
+    .line 175
     const-wide/16 v0, 0x3e8
 
     if-gez p0, :cond_0
 
     return-wide v0
 
-    .line 175
+    .line 176
     :cond_0
     const/4 v2, 0x6
 
@@ -5875,7 +5884,7 @@
 
     return-wide v0
 
-    .line 176
+    .line 177
     :cond_1
     const/16 v2, 0xa
 
@@ -5885,7 +5894,7 @@
 
     shl-long/2addr v0, p0
 
-    .line 177
+    .line 178
     const-wide/16 v2, 0x7530
 
     invoke-static {v0, v1, v2, v3}, Ljava/lang/Math;->min(JJ)J
@@ -5898,17 +5907,17 @@
 .method public static recordResumeStartOffset(Ljava/lang/Object;J)V
     .locals 4
 
-    .line 928
+    .line 927
     if-nez p0, :cond_0
 
     return-void
 
-    .line 929
+    .line 928
     :cond_0
     :try_start_0
     check-cast p0, Lqa/f0;
 
-    .line 930
+    .line 929
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -5955,7 +5964,7 @@
 
     move-result-object v0
 
-    .line 931
+    .line 930
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -5966,11 +5975,11 @@
 
     return-void
 
-    .line 932
+    .line 931
     :cond_3
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastResumeKey:Ljava/lang/String;
 
-    .line 933
+    .line 932
     const-wide/16 v0, 0x0
 
     cmp-long v2, p1, v0
@@ -5991,7 +6000,7 @@
 
     goto :goto_1
 
-    .line 934
+    .line 933
     :goto_2
     cmp-long v2, p1, v0
 
@@ -6002,7 +6011,7 @@
     :cond_5
     sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sPendingResumeOffset:J
 
-    .line 935
+    .line 934
     const-string p1, "LanSyncManager"
 
     new-instance p2, Ljava/lang/StringBuilder;
@@ -6065,52 +6074,52 @@
 
     goto :goto_3
 
-    .line 936
+    .line 935
     :catchall_0
     move-exception p0
 
     :goto_3
     nop
 
-    .line 937
+    .line 936
     return-void
 .end method
 
 .method public static registerActivePlayer(Ljava/lang/Object;Landroid/app/Activity;Ljava/lang/Object;Ljava/lang/Object;)V
     .locals 0
 
-    .line 870
+    .line 869
     if-eqz p0, :cond_0
 
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveExoPlayer:Ljava/lang/Object;
 
-    .line 871
+    .line 870
     :cond_0
     if-eqz p1, :cond_1
 
     sput-object p1, Lcom/supertws/dubokutv/LanSyncManager;->sActiveActivity:Landroid/app/Activity;
 
-    .line 872
+    .line 871
     :cond_1
     if-eqz p2, :cond_2
 
     sput-object p2, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
 
-    .line 873
+    .line 872
     :cond_2
     if-eqz p3, :cond_3
 
     sput-object p3, Lcom/supertws/dubokutv/LanSyncManager;->sActiveRefreshCallback:Ljava/lang/Object;
 
-    .line 875
+    .line 874
     :cond_3
     if-eqz p2, :cond_5
 
-    .line 876
+    .line 875
     :try_start_0
     check-cast p2, Lqa/f0;
 
-    .line 877
+    .line 876
     const-string p0, "LanSyncManager"
 
     new-instance p1, Ljava/lang/StringBuilder;
@@ -6173,7 +6182,7 @@
 
     goto :goto_1
 
-    .line 879
+    .line 878
     :catchall_0
     move-exception p0
 
@@ -6181,33 +6190,33 @@
     :goto_1
     nop
 
-    .line 880
+    .line 879
     return-void
 .end method
 
 .method public static registerActiveVideo(Ljava/lang/Object;Ljava/lang/Object;)V
     .locals 2
 
-    .line 883
+    .line 882
     if-eqz p0, :cond_0
 
     sput-object p0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveVideoAddress:Ljava/lang/Object;
 
-    .line 884
+    .line 883
     :cond_0
     if-eqz p1, :cond_1
 
     sput-object p1, Lcom/supertws/dubokutv/LanSyncManager;->sActiveRefreshCallback:Ljava/lang/Object;
 
-    .line 886
+    .line 885
     :cond_1
     if-eqz p0, :cond_4
 
-    .line 887
+    .line 886
     :try_start_0
     check-cast p0, Lqa/f0;
 
-    .line 888
+    .line 887
     sget-object p1, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldKey:Ljava/lang/String;
 
     if-eqz p1, :cond_2
@@ -6224,17 +6233,17 @@
 
     if-nez p1, :cond_2
 
-    .line 889
+    .line 888
     const/4 p1, 0x0
 
     sput-object p1, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldKey:Ljava/lang/String;
 
-    .line 890
+    .line 889
     const-wide/16 v0, 0x0
 
     sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
 
-    .line 892
+    .line 891
     :cond_2
     const-string p1, "LanSyncManager"
 
@@ -6298,7 +6307,7 @@
 
     goto :goto_1
 
-    .line 894
+    .line 893
     :catchall_0
     move-exception p0
 
@@ -6306,7 +6315,7 @@
     :goto_1
     nop
 
-    .line 895
+    .line 894
     return-void
 .end method
 
@@ -6317,13 +6326,13 @@
 
     monitor-enter v0
 
-    .line 1225
+    .line 1224
     :try_start_0
     sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sNetworkCallback:Landroid/net/ConnectivityManager$NetworkCallback;
 
     if-nez v1, :cond_1
 
-    .line 1226
+    .line 1225
     const-string v1, "connectivity"
 
     invoke-virtual {p0, v1}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -6334,14 +6343,14 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 1227
+    .line 1226
     if-nez v1, :cond_0
 
     monitor-exit v0
 
     return-void
 
-    .line 1228
+    .line 1227
     :cond_0
     :try_start_1
     new-instance v2, Lcom/supertws/dubokutv/LanSyncManager$8;
@@ -6352,7 +6361,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 1235
+    .line 1234
     :try_start_2
     new-instance p0, Landroid/net/NetworkRequest$Builder;
 
@@ -6375,20 +6384,20 @@
     .catch Ljava/lang/RuntimeException; {:try_start_2 .. :try_end_2} :catch_0
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    .line 1239
+    .line 1238
     goto :goto_0
 
-    .line 1236
+    .line 1235
     :catch_0
     move-exception p0
 
-    .line 1237
+    .line 1236
     const/4 v1, 0x0
 
     :try_start_3
     sput-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sNetworkCallback:Landroid/net/ConnectivityManager$NetworkCallback;
 
-    .line 1238
+    .line 1237
     const-string v1, "LanSyncManager"
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -6421,19 +6430,19 @@
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_0
 
-    .line 1240
+    .line 1239
     :goto_0
     monitor-exit v0
 
     return-void
 
-    .line 1225
+    .line 1224
     :cond_1
     monitor-exit v0
 
     return-void
 
-    .line 1224
+    .line 1223
     :catchall_0
     move-exception p0
 
@@ -6445,12 +6454,12 @@
 .method public static requestSyncDebounced()V
     .locals 7
 
-    .line 697
+    .line 698
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v0
 
-    .line 698
+    .line 699
     sget-wide v2, Lcom/supertws/dubokutv/LanSyncManager;->sLastRequestSyncTime:J
 
     sub-long v2, v0, v2
@@ -6461,24 +6470,24 @@
 
     if-gez v6, :cond_0
 
-    .line 699
+    .line 700
     return-void
 
-    .line 701
+    .line 702
     :cond_0
     sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sLastRequestSyncTime:J
 
-    .line 702
+    .line 703
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->requestSyncFromLan()V
 
-    .line 703
+    .line 704
     return-void
 .end method
 
 .method public static requestSyncFromLan()V
     .locals 2
 
-    .line 678
+    .line 679
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
 
     move-result v0
@@ -6487,7 +6496,7 @@
 
     return-void
 
-    .line 679
+    .line 680
     :cond_0
     new-instance v0, Ljava/lang/Thread;
 
@@ -6497,24 +6506,24 @@
 
     invoke-direct {v0, v1}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
 
-    .line 693
+    .line 694
     invoke-virtual {v0}, Ljava/lang/Thread;->start()V
 
-    .line 694
+    .line 695
     return-void
 .end method
 
 .method public static resolveLatestRecord(Ljava/lang/Object;Ljava/lang/Object;)Lpa/c;
     .locals 23
 
-    .line 1100
+    .line 1099
     const-string v1, "LanSyncManager"
 
     move-object/from16 v2, p0
 
     check-cast v2, Lpa/c;
 
-    .line 1102
+    .line 1101
     :try_start_0
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
 
@@ -6522,41 +6531,41 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 1103
+    .line 1102
     if-nez v3, :cond_0
 
     return-object v2
 
-    .line 1105
+    .line 1104
     :cond_0
     nop
 
-    .line 1106
+    .line 1105
     nop
 
-    .line 1108
+    .line 1107
     const/4 v4, 0x0
 
     if-eqz p1, :cond_1
 
-    .line 1110
+    .line 1109
     :try_start_1
     move-object/from16 v0, p1
 
     check-cast v0, Lqa/p;
 
-    .line 1111
+    .line 1110
     iget-object v5, v0, Lqa/p;->f:Ljava/lang/String;
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_1
 
-    .line 1112
+    .line 1111
     :try_start_2
     iget-object v0, v0, Lqa/p;->b:Ljava/lang/String;
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    .line 1113
+    .line 1112
     goto :goto_1
 
     :catchall_0
@@ -6574,17 +6583,17 @@
 
     goto :goto_1
 
-    .line 1108
+    .line 1107
     :cond_1
     move-object v0, v4
 
     move-object v5, v0
 
-    .line 1115
+    .line 1114
     :goto_1
     if-eqz v2, :cond_5
 
-    .line 1116
+    .line 1115
     if-eqz v5, :cond_2
 
     :try_start_3
@@ -6597,7 +6606,7 @@
     :cond_2
     iget-object v5, v2, Lpa/c;->b:Ljava/lang/String;
 
-    .line 1117
+    .line 1116
     :cond_3
     if-eqz v0, :cond_4
 
@@ -6610,7 +6619,7 @@
     :cond_4
     iget-object v0, v2, Lpa/c;->i:Ljava/lang/String;
 
-    .line 1120
+    .line 1119
     :cond_5
     if-eqz v5, :cond_6
 
@@ -6631,7 +6640,7 @@
 
     goto/16 :goto_9
 
-    .line 1124
+    .line 1123
     :cond_7
     const-string v6, "record_database"
 
@@ -6641,16 +6650,16 @@
 
     move-result-object v3
 
-    .line 1125
+    .line 1124
     if-nez v3, :cond_8
 
     return-object v2
 
-    .line 1127
+    .line 1126
     :cond_8
     nop
 
-    .line 1128
+    .line 1127
     if-eqz v5, :cond_9
 
     invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
@@ -6667,7 +6676,7 @@
 
     if-nez v4, :cond_9
 
-    .line 1129
+    .line 1128
     const-string v4, "SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR detailPageUrl = ? ORDER BY modifiedAt DESC LIMIT 1"
 
     filled-new-array {v5, v0}, [Ljava/lang/String;
@@ -6680,7 +6689,7 @@
 
     goto :goto_2
 
-    .line 1131
+    .line 1130
     :cond_9
     if-eqz v5, :cond_a
 
@@ -6690,7 +6699,7 @@
 
     if-nez v4, :cond_a
 
-    .line 1132
+    .line 1131
     const-string v0, "SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? ORDER BY modifiedAt DESC LIMIT 1"
 
     filled-new-array {v5}, [Ljava/lang/String;
@@ -6703,7 +6712,7 @@
 
     goto :goto_2
 
-    .line 1135
+    .line 1134
     :cond_a
     const-string v4, "SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE detailPageUrl = ? ORDER BY modifiedAt DESC LIMIT 1"
 
@@ -6715,92 +6724,92 @@
 
     move-result-object v0
 
-    .line 1139
+    .line 1138
     :goto_2
     if-eqz v0, :cond_12
 
-    .line 1140
+    .line 1139
     invoke-interface {v0}, Landroid/database/Cursor;->moveToFirst()Z
 
     move-result v4
 
     if-eqz v4, :cond_11
 
-    .line 1141
+    .line 1140
     invoke-interface {v0, v7}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
 
     move-result-object v4
 
-    .line 1142
+    .line 1141
     const/4 v5, 0x1
 
     invoke-interface {v0, v5}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
 
     move-result-object v5
 
-    .line 1143
+    .line 1142
     const/4 v6, 0x2
 
     invoke-interface {v0, v6}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
 
     move-result-object v6
 
-    .line 1144
+    .line 1143
     const/4 v7, 0x3
 
     invoke-interface {v0, v7}, Landroid/database/Cursor;->getLong(I)J
 
     move-result-wide v12
 
-    .line 1145
+    .line 1144
     const/4 v7, 0x4
 
     invoke-interface {v0, v7}, Landroid/database/Cursor;->getLong(I)J
 
     move-result-wide v14
 
-    .line 1146
+    .line 1145
     const/4 v7, 0x5
 
     invoke-interface {v0, v7}, Landroid/database/Cursor;->getLong(I)J
 
     move-result-wide v16
 
-    .line 1147
+    .line 1146
     const/4 v7, 0x6
 
     invoke-interface {v0, v7}, Landroid/database/Cursor;->getLong(I)J
 
     move-result-wide v18
 
-    .line 1148
+    .line 1147
     const/4 v7, 0x7
 
     invoke-interface {v0, v7}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
 
     move-result-object v7
 
-    .line 1149
+    .line 1148
     const/16 v8, 0x8
 
     invoke-interface {v0, v8}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
 
     move-result-object v8
 
-    .line 1150
+    .line 1149
     const/16 v9, 0x9
 
     invoke-interface {v0, v9}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
 
     move-result-object v9
 
-    .line 1151
+    .line 1150
     invoke-interface {v0}, Landroid/database/Cursor;->close()V
 
-    .line 1152
+    .line 1151
     invoke-virtual {v3}, Landroid/database/sqlite/SQLiteDatabase;->close()V
 
-    .line 1154
+    .line 1153
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -6851,12 +6860,12 @@
 
     invoke-static {v1, v0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1155
+    .line 1154
     new-instance v0, Lpa/c;
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_2
 
-    .line 1156
+    .line 1155
     const-string v3, ""
 
     if-eqz v4, :cond_b
@@ -6866,7 +6875,7 @@
     :cond_b
     move-object v4, v3
 
-    .line 1157
+    .line 1156
     :goto_3
     if-eqz v5, :cond_c
 
@@ -6877,7 +6886,7 @@
     :cond_c
     move-object v10, v3
 
-    .line 1158
+    .line 1157
     :goto_4
     if-eqz v6, :cond_d
 
@@ -6888,7 +6897,7 @@
     :cond_d
     move-object v11, v3
 
-    .line 1163
+    .line 1162
     :goto_5
     if-eqz v7, :cond_e
 
@@ -6899,7 +6908,7 @@
     :cond_e
     move-object/from16 v20, v3
 
-    .line 1164
+    .line 1163
     :goto_6
     if-eqz v8, :cond_f
 
@@ -6910,7 +6919,7 @@
     :cond_f
     move-object/from16 v21, v3
 
-    .line 1165
+    .line 1164
     :goto_7
     if-eqz v9, :cond_10
 
@@ -6929,32 +6938,32 @@
     :try_start_4
     invoke-direct/range {v8 .. v22}, Lpa/c;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJJJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 1155
+    .line 1154
     return-object v0
 
-    .line 1168
+    .line 1167
     :cond_11
     invoke-interface {v0}, Landroid/database/Cursor;->close()V
 
-    .line 1170
+    .line 1169
     :cond_12
     invoke-virtual {v3}, Landroid/database/sqlite/SQLiteDatabase;->close()V
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_2
 
-    .line 1173
+    .line 1172
     goto :goto_a
 
-    .line 1121
+    .line 1120
     :cond_13
     :goto_9
     return-object v2
 
-    .line 1171
+    .line 1170
     :catchall_2
     move-exception v0
 
-    .line 1172
+    .line 1171
     new-instance v3, Ljava/lang/StringBuilder;
 
     invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
@@ -6979,7 +6988,7 @@
 
     invoke-static {v1, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1174
+    .line 1173
     :goto_a
     return-object v2
 .end method
@@ -6987,7 +6996,7 @@
 .method private respondAllRecords(Ljava/lang/String;)V
     .locals 2
 
-    .line 633
+    .line 634
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
 
     move-result v0
@@ -6996,7 +7005,7 @@
 
     return-void
 
-    .line 634
+    .line 635
     :cond_0
     new-instance v0, Ljava/lang/Thread;
 
@@ -7006,17 +7015,17 @@
 
     invoke-direct {v0, v1}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
 
-    .line 674
+    .line 675
     invoke-virtual {v0}, Ljava/lang/Thread;->start()V
 
-    .line 675
+    .line 676
     return-void
 .end method
 
 .method static resumeHoldKey(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
     .locals 1
 
-    .line 898
+    .line 897
     if-eqz p0, :cond_2
 
     invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
@@ -7027,7 +7036,7 @@
 
     goto :goto_1
 
-    .line 899
+    .line 898
     :cond_0
     new-instance v0, Ljava/lang/StringBuilder;
 
@@ -7061,7 +7070,7 @@
 
     return-object p0
 
-    .line 898
+    .line 897
     :cond_2
     :goto_1
     const/4 p0, 0x0
@@ -7072,14 +7081,14 @@
 .method static sendProgressAck(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 4
 
-    .line 271
+    .line 272
     const-string v0, "LanSyncManager"
 
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->getAppContext()Landroid/content/Context;
 
     move-result-object v1
 
-    .line 272
+    .line 273
     if-eqz v1, :cond_1
 
     invoke-static {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
@@ -7094,7 +7103,7 @@
 
     if-eqz v2, :cond_1
 
-    .line 273
+    .line 274
     invoke-static {v1}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object v1
@@ -7111,7 +7120,7 @@
 
     goto :goto_1
 
-    .line 275
+    .line 276
     :cond_0
     :try_start_0
     new-instance v1, Lorg/json/JSONObject;
@@ -7136,7 +7145,7 @@
 
     const-string v2, "to"
 
-    .line 276
+    .line 277
     invoke-virtual {v1, v2, p0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     move-result-object p0
@@ -7153,21 +7162,21 @@
 
     move-result-object p0
 
-    .line 277
+    .line 278
     invoke-virtual {p0}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
     move-result-object p0
 
     invoke-static {p0, p2}, Lcom/supertws/dubokutv/LanSyncManager;->sendUdpPacket(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 278
+    .line 279
     const-string p0, "Progress ACK sent"
 
     invoke-static {v0, p0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 279
+    .line 280
     goto :goto_0
 
     :catch_0
@@ -7201,11 +7210,11 @@
 
     invoke-static {v0, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 280
+    .line 281
     :goto_0
     return-void
 
-    .line 273
+    .line 274
     :cond_1
     :goto_1
     return-void
@@ -7214,17 +7223,17 @@
 .method private static sendUdpPacket(Ljava/lang/String;Ljava/lang/String;)V
     .locals 0
 
-    .line 729
+    .line 730
     invoke-static {p0, p1}, Lcom/supertws/dubokutv/LanSyncManager;->sendUdpPacketResult(Ljava/lang/String;Ljava/lang/String;)Z
 
-    .line 730
+    .line 731
     return-void
 .end method
 
 .method private static sendUdpPacketResult(Ljava/lang/String;Ljava/lang/String;)Z
     .locals 8
 
-    .line 733
+    .line 734
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
 
     move-result v0
@@ -7235,14 +7244,14 @@
 
     return v1
 
-    .line 734
+    .line 735
     :cond_0
     nop
 
-    .line 735
+    .line 736
     nop
 
-    .line 737
+    .line 738
     const/4 v0, 0x0
 
     :try_start_0
@@ -7252,7 +7261,7 @@
 
     move-result-object p0
 
-    .line 738
+    .line 739
     new-instance v2, Ljava/net/DatagramSocket;
 
     invoke-direct {v2}, Ljava/net/DatagramSocket;-><init>()V
@@ -7260,13 +7269,13 @@
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_1
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 739
+    .line 740
     const/4 v0, 0x1
 
     :try_start_1
     invoke-virtual {v2, v0}, Ljava/net/DatagramSocket;->setBroadcast(Z)V
 
-    .line 741
+    .line 742
     const/16 v3, 0x2695
 
     const/16 v4, 0x2694
@@ -7279,12 +7288,12 @@
 
     if-nez v5, :cond_1
 
-    .line 742
+    .line 743
     invoke-static {p1}, Ljava/net/InetAddress;->getByName(Ljava/lang/String;)Ljava/net/InetAddress;
 
     move-result-object p1
 
-    .line 743
+    .line 744
     new-instance v5, Ljava/net/DatagramPacket;
 
     array-length v6, p0
@@ -7293,7 +7302,7 @@
 
     invoke-virtual {v2, v5}, Ljava/net/DatagramSocket;->send(Ljava/net/DatagramPacket;)V
 
-    .line 744
+    .line 745
     new-instance v4, Ljava/net/DatagramPacket;
 
     array-length v5, p0
@@ -7302,13 +7311,13 @@
 
     invoke-virtual {v2, v4}, Ljava/net/DatagramSocket;->send(Ljava/net/DatagramPacket;)V
 
-    .line 745
+    .line 746
     nop
 
-    .line 746
+    .line 747
     goto :goto_2
 
-    .line 748
+    .line 749
     :cond_1
     const-string p1, "255.255.255.255"
 
@@ -7316,7 +7325,7 @@
 
     move-result-object p1
 
-    .line 749
+    .line 750
     new-instance v5, Ljava/net/DatagramPacket;
 
     array-length v6, p0
@@ -7325,7 +7334,7 @@
 
     invoke-virtual {v2, v5}, Ljava/net/DatagramSocket;->send(Ljava/net/DatagramPacket;)V
 
-    .line 750
+    .line 751
     new-instance v5, Ljava/net/DatagramPacket;
 
     array-length v6, p0
@@ -7337,16 +7346,16 @@
     .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1} :catch_0
     .catchall {:try_start_1 .. :try_end_1} :catchall_1
 
-    .line 751
+    .line 752
     nop
 
-    .line 755
+    .line 756
     :try_start_2
     invoke-static {}, Ljava/net/NetworkInterface;->getNetworkInterfaces()Ljava/util/Enumeration;
 
     move-result-object p1
 
-    .line 756
+    .line 757
     :cond_2
     :goto_0
     if-eqz p1, :cond_6
@@ -7357,14 +7366,14 @@
 
     if-eqz v1, :cond_6
 
-    .line 757
+    .line 758
     invoke-interface {p1}, Ljava/util/Enumeration;->nextElement()Ljava/lang/Object;
 
     move-result-object v1
 
     check-cast v1, Ljava/net/NetworkInterface;
 
-    .line 758
+    .line 759
     invoke-virtual {v1}, Ljava/net/NetworkInterface;->isLoopback()Z
 
     move-result v5
@@ -7379,7 +7388,7 @@
 
     goto :goto_0
 
-    .line 759
+    .line 760
     :cond_3
     invoke-virtual {v1}, Ljava/net/NetworkInterface;->getInterfaceAddresses()Ljava/util/List;
 
@@ -7402,15 +7411,15 @@
 
     check-cast v5, Ljava/net/InterfaceAddress;
 
-    .line 760
+    .line 761
     invoke-virtual {v5}, Ljava/net/InterfaceAddress;->getBroadcast()Ljava/net/InetAddress;
 
     move-result-object v5
 
-    .line 761
+    .line 762
     if-eqz v5, :cond_4
 
-    .line 762
+    .line 763
     new-instance v6, Ljava/net/DatagramPacket;
 
     array-length v7, p0
@@ -7419,7 +7428,7 @@
 
     invoke-virtual {v2, v6}, Ljava/net/DatagramSocket;->send(Ljava/net/DatagramPacket;)V
 
-    .line 763
+    .line 764
     new-instance v6, Ljava/net/DatagramPacket;
 
     array-length v7, p0
@@ -7430,25 +7439,25 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    .line 764
+    .line 765
     nop
 
-    .line 766
+    .line 767
     :cond_4
     goto :goto_1
 
-    .line 767
+    .line 768
     :cond_5
     goto :goto_0
 
-    .line 768
+    .line 769
     :catchall_0
     move-exception p0
 
     :cond_6
     nop
 
-    .line 773
+    .line 774
     :goto_2
     invoke-virtual {v2}, Ljava/net/DatagramSocket;->isClosed()Z
 
@@ -7456,16 +7465,16 @@
 
     if-nez p0, :cond_7
 
-    .line 774
+    .line 775
     invoke-virtual {v2}, Ljava/net/DatagramSocket;->close()V
 
-    .line 777
+    .line 778
     :cond_7
     const/4 v1, 0x1
 
     goto :goto_4
 
-    .line 773
+    .line 774
     :catchall_1
     move-exception p0
 
@@ -7473,7 +7482,7 @@
 
     goto :goto_5
 
-    .line 770
+    .line 771
     :catch_0
     move-exception p0
 
@@ -7481,17 +7490,17 @@
 
     goto :goto_3
 
-    .line 773
+    .line 774
     :catchall_2
     move-exception p0
 
     goto :goto_5
 
-    .line 770
+    .line 771
     :catch_1
     move-exception p0
 
-    .line 771
+    .line 772
     :goto_3
     :try_start_3
     const-string p1, "LanSyncManager"
@@ -7522,7 +7531,7 @@
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_2
 
-    .line 773
+    .line 774
     if-eqz v0, :cond_8
 
     invoke-virtual {v0}, Ljava/net/DatagramSocket;->isClosed()Z
@@ -7531,15 +7540,15 @@
 
     if-nez p0, :cond_8
 
-    .line 774
+    .line 775
     invoke-virtual {v0}, Ljava/net/DatagramSocket;->close()V
 
-    .line 777
+    .line 778
     :cond_8
     :goto_4
     return v1
 
-    .line 773
+    .line 774
     :goto_5
     if-eqz v0, :cond_9
 
@@ -7549,10 +7558,10 @@
 
     if-nez p1, :cond_9
 
-    .line 774
+    .line 775
     invoke-virtual {v0}, Ljava/net/DatagramSocket;->close()V
 
-    .line 776
+    .line 777
     :cond_9
     throw p0
 .end method
@@ -7560,7 +7569,7 @@
 .method static shouldAutoNextOnResume(JJZLjava/lang/String;)Z
     .locals 3
 
-    .line 980
+    .line 979
     const/4 v0, 0x0
 
     if-eqz p4, :cond_4
@@ -7577,7 +7586,7 @@
 
     goto :goto_1
 
-    .line 981
+    .line 980
     :cond_0
     if-eqz p5, :cond_3
 
@@ -7589,7 +7598,7 @@
 
     goto :goto_0
 
-    .line 982
+    .line 981
     :cond_1
     sub-long/2addr p2, p0
 
@@ -7604,12 +7613,12 @@
     :cond_2
     return v0
 
-    .line 981
+    .line 980
     :cond_3
     :goto_0
     return v0
 
-    .line 980
+    .line 979
     :cond_4
     :goto_1
     return v0
@@ -7618,13 +7627,13 @@
 .method private static showToast(Ljava/lang/String;)V
     .locals 2
 
-    .line 1179
+    .line 1178
     :try_start_0
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveActivity:Landroid/app/Activity;
 
     if-eqz v0, :cond_0
 
-    .line 1180
+    .line 1179
     new-instance v0, Landroid/os/Handler;
 
     invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
@@ -7643,7 +7652,7 @@
 
     goto :goto_0
 
-    .line 1189
+    .line 1188
     :catchall_0
     move-exception p0
 
@@ -7651,17 +7660,17 @@
     :goto_0
     nop
 
-    .line 1190
+    .line 1189
     return-void
 .end method
 
 .method public static skipUnchangedPlaybackSave(Ljava/lang/Object;)Z
     .locals 8
 
-    .line 1357
+    .line 1356
     check-cast p0, Lpa/c;
 
-    .line 1358
+    .line 1357
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v0
@@ -7674,7 +7683,7 @@
 
     if-gez v5, :cond_1
 
-    .line 1359
+    .line 1358
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldKey:Ljava/lang/String;
 
     iget-object v1, p0, Lpa/c;->b:Ljava/lang/String;
@@ -7689,18 +7698,18 @@
 
     return v4
 
-    .line 1360
+    .line 1359
     :cond_0
     const/4 v0, 0x0
 
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldKey:Ljava/lang/String;
 
-    .line 1361
+    .line 1360
     const-wide/16 v0, 0x0
 
     sput-wide v0, Lcom/supertws/dubokutv/LanSyncManager;->sResumeSyncHoldUntilMs:J
 
-    .line 1363
+    .line 1362
     :cond_1
     sget-object v0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
@@ -7710,10 +7719,10 @@
 
     invoke-virtual {v0, v1}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->initialize(Landroid/content/Context;)V
 
-    .line 1364
+    .line 1363
     nop
 
-    .line 1365
+    .line 1364
     const/4 v0, 0x0
 
     :try_start_0
@@ -7738,7 +7747,7 @@
     :cond_2
     const/4 v4, 0x0
 
-    .line 1366
+    .line 1365
     :goto_0
     move v7, v4
 
@@ -7749,7 +7758,7 @@
 
     const/4 v7, 0x0
 
-    .line 1367
+    .line 1366
     :goto_1
     sget-object v2, Lcom/supertws/dubokutv/PlaybackSaveGuard;->INSTANCE:Lcom/supertws/dubokutv/PlaybackSaveGuard;
 
@@ -7763,7 +7772,7 @@
 
     move-result v0
 
-    .line 1368
+    .line 1367
     if-nez v0, :cond_3
 
     iget-object v1, p0, Lpa/c;->b:Ljava/lang/String;
@@ -7774,7 +7783,7 @@
 
     invoke-static {v1, v2, p0}, Lcom/supertws/dubokutv/LanSyncManager;->dedupeOtherEpisodes(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 1369
+    .line 1368
     :cond_3
     return v0
 .end method
@@ -7786,7 +7795,7 @@
 
     monitor-enter v0
 
-    .line 706
+    .line 707
     :try_start_0
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
 
@@ -7800,19 +7809,19 @@
 
     return-void
 
-    .line 707
+    .line 708
     :cond_0
     :try_start_1
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v1
 
-    .line 708
+    .line 709
     sget-wide v3, Lcom/supertws/dubokutv/LanSyncManager;->sLastClockProbeAt:J
 
     sub-long v3, v1, v3
 
-    .line 709
+    .line 710
     const-wide/16 v5, 0x7530
 
     cmp-long v7, v3, v5
@@ -7826,18 +7835,18 @@
     :cond_1
     const-wide/32 v5, 0x1b7740
 
-    .line 710
+    .line 711
     :goto_0
     sget-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sClockRefresh:Ljava/util/concurrent/ScheduledFuture;
 
-    .line 711
+    .line 712
     if-eqz v3, :cond_2
 
     const/4 v4, 0x0
 
     invoke-interface {v3, v4}, Ljava/util/concurrent/ScheduledFuture;->cancel(Z)Z
 
-    .line 712
+    .line 713
     :cond_2
     sget-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sSyncQueue:Ljava/util/concurrent/ScheduledExecutorService;
 
@@ -7855,19 +7864,19 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 713
+    .line 714
     if-gez v7, :cond_3
 
     monitor-exit v0
 
     return-void
 
-    .line 714
+    .line 715
     :cond_3
     :try_start_2
     sput-wide v1, Lcom/supertws/dubokutv/LanSyncManager;->sLastClockProbeAt:J
 
-    .line 715
+    .line 716
     new-instance v1, Ljava/lang/Thread;
 
     new-instance v2, Lcom/supertws/dubokutv/LanSyncManager$$ExternalSyntheticLambda3;
@@ -7878,17 +7887,17 @@
 
     invoke-direct {v1, v2, v3}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
 
-    .line 725
+    .line 726
     invoke-virtual {v1}, Ljava/lang/Thread;->start()V
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    .line 726
+    .line 727
     monitor-exit v0
 
     return-void
 
-    .line 705
+    .line 706
     :catchall_0
     move-exception v1
 
@@ -7902,7 +7911,7 @@
 .method synthetic lambda$handleIncomingJson$0$com-supertws-dubokutv-LanSyncManager(Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)V
     .locals 7
 
-    .line 382
+    .line 383
     :try_start_0
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
@@ -7920,7 +7929,7 @@
 
     invoke-static {v0, v1}, Ljava/lang/Thread;->sleep(J)V
 
-    .line 383
+    .line 384
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyClock;->now(Landroid/content/Context;)J
@@ -7933,7 +7942,7 @@
 
     move-result-wide v2
 
-    .line 384
+    .line 385
     new-instance v4, Lorg/json/JSONObject;
 
     invoke-direct {v4}, Lorg/json/JSONObject;-><init>()V
@@ -7956,7 +7965,7 @@
 
     const-string v5, "to"
 
-    .line 385
+    .line 386
     invoke-virtual {v4, v5, p1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     move-result-object p1
@@ -7989,7 +7998,7 @@
 
     iget-object p3, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
-    .line 386
+    .line 387
     invoke-static {p3}, Lcom/supertws/dubokutv/FamilyClock;->uncertainty(Landroid/content/Context;)J
 
     move-result-wide p3
@@ -8010,7 +8019,7 @@
 
     move-result-object p1
 
-    .line 387
+    .line 388
     invoke-virtual {p1}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
     move-result-object p1
@@ -8019,7 +8028,7 @@
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 388
+    .line 389
     goto :goto_0
 
     :catch_0
@@ -8055,7 +8064,7 @@
 
     invoke-static {p2, p1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 389
+    .line 390
     :goto_0
     return-void
 .end method
@@ -8063,14 +8072,14 @@
 .method scheduleReceiverRestartLocked()V
     .locals 6
 
-    .line 181
+    .line 182
     iget v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRetryCount:I
 
     invoke-static {v0}, Lcom/supertws/dubokutv/LanSyncManager;->receiverRetryDelayMs(I)J
 
     move-result-wide v0
 
-    .line 182
+    .line 183
     iget v2, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRetryCount:I
 
     const v3, 0x7fffffff
@@ -8081,11 +8090,11 @@
 
     iput v2, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRetryCount:I
 
-    .line 183
+    .line 184
     :cond_0
     iget-wide v2, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverGeneration:J
 
-    .line 184
+    .line 185
     iget-object v4, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRestart:Ljava/util/concurrent/ScheduledFuture;
 
     if-eqz v4, :cond_1
@@ -8094,7 +8103,7 @@
 
     invoke-interface {v4, v5}, Ljava/util/concurrent/ScheduledFuture;->cancel(Z)Z
 
-    .line 185
+    .line 186
     :cond_1
     new-instance v4, Ljava/lang/StringBuilder;
 
@@ -8136,7 +8145,7 @@
 
     invoke-static {v5, v4}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 186
+    .line 187
     sget-object v4, Lcom/supertws/dubokutv/LanSyncManager;->sSyncQueue:Ljava/util/concurrent/ScheduledExecutorService;
 
     new-instance v5, Lcom/supertws/dubokutv/LanSyncManager$ReceiverRestartRunnable;
@@ -8151,7 +8160,7 @@
 
     iput-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRestart:Ljava/util/concurrent/ScheduledFuture;
 
-    .line 187
+    .line 188
     return-void
 .end method
 
@@ -8160,7 +8169,7 @@
 
     monitor-enter p0
 
-    .line 190
+    .line 191
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
@@ -8168,7 +8177,7 @@
 
     move-result-object v0
 
-    .line 191
+    .line 192
     iget-boolean v1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRunning:Z
 
     if-nez v1, :cond_2
@@ -8181,39 +8190,39 @@
 
     goto :goto_0
 
-    .line 192
+    .line 193
     :cond_0
     iget-object v1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRestart:Ljava/util/concurrent/ScheduledFuture;
 
     if-eqz v1, :cond_1
 
-    .line 193
+    .line 194
     const/4 v2, 0x0
 
     invoke-interface {v1, v2}, Ljava/util/concurrent/ScheduledFuture;->cancel(Z)Z
 
-    .line 194
+    .line 195
     const/4 v1, 0x0
 
     iput-object v1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRestart:Ljava/util/concurrent/ScheduledFuture;
 
-    .line 196
+    .line 197
     :cond_1
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->ensure()V
 
-    .line 197
+    .line 198
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
 
     move-result-object v0
 
     sput-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
 
-    .line 198
+    .line 199
     const/4 v0, 0x1
 
     iput-boolean v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRunning:Z
 
-    .line 199
+    .line 200
     iget-wide v1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverGeneration:J
 
     const-wide/16 v3, 0x1
@@ -8222,7 +8231,7 @@
 
     iput-wide v1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverGeneration:J
 
-    .line 200
+    .line 201
     new-instance v3, Ljava/lang/Thread;
 
     new-instance v4, Lcom/supertws/dubokutv/LanSyncManager$1;
@@ -8231,32 +8240,32 @@
 
     invoke-direct {v3, v4}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
 
-    .line 246
+    .line 247
     invoke-virtual {v3, v0}, Ljava/lang/Thread;->setDaemon(Z)V
 
-    .line 247
+    .line 248
     const-string v0, "LanSync-Receiver"
 
     invoke-virtual {v3, v0}, Ljava/lang/Thread;->setName(Ljava/lang/String;)V
 
-    .line 248
+    .line 249
     invoke-virtual {v3}, Ljava/lang/Thread;->start()V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 249
+    .line 250
     monitor-exit p0
 
     return-void
 
-    .line 191
+    .line 192
     :cond_2
     :goto_0
     monitor-exit p0
 
     return-void
 
-    .line 189
+    .line 190
     :catchall_0
     move-exception v0
 
@@ -8270,13 +8279,13 @@
 
     monitor-enter p0
 
-    .line 252
+    .line 253
     const/4 v0, 0x0
 
     :try_start_0
     iput-boolean v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRunning:Z
 
-    .line 253
+    .line 254
     iget-wide v1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverGeneration:J
 
     const-wide/16 v3, 0x1
@@ -8285,43 +8294,43 @@
 
     iput-wide v1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverGeneration:J
 
-    .line 254
+    .line 255
     iput v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRetryCount:I
 
-    .line 255
+    .line 256
     iget-object v1, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRestart:Ljava/util/concurrent/ScheduledFuture;
 
     const/4 v2, 0x0
 
     if-eqz v1, :cond_0
 
-    .line 256
+    .line 257
     invoke-interface {v1, v0}, Ljava/util/concurrent/ScheduledFuture;->cancel(Z)Z
 
-    .line 257
+    .line 258
     iput-object v2, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRestart:Ljava/util/concurrent/ScheduledFuture;
 
-    .line 259
+    .line 260
     :cond_0
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverSocket:Ljava/net/DatagramSocket;
 
-    .line 260
+    .line 261
     iput-object v2, p0, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverSocket:Ljava/net/DatagramSocket;
 
-    .line 261
+    .line 262
     if-eqz v0, :cond_1
 
     invoke-virtual {v0}, Ljava/net/DatagramSocket;->close()V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 262
+    .line 263
     :cond_1
     monitor-exit p0
 
     return-void
 
-    .line 251
+    .line 252
     :catchall_0
     move-exception v0
 
