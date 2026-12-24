@@ -35,6 +35,18 @@ async function call(e, path, { method = 'GET', body, auth = SECRET, ip = '192.0.
 async function create(e, familyId, familySecret = SECRET, ip) {
   return call(e, '/v1/families', { method: 'POST', body: { familyId, familySecret }, auth: null, ...(ip ? { ip } : {}) });
 }
+function extractConfirmToken(html) {
+  const match = /name="confirmToken"\s+value="([A-Za-z0-9_-]{43})"/.exec(html);
+  assert.ok(match, 'Expected confirmToken hidden input in confirmation HTML');
+  return match[1];
+}
+async function submitConfirm(e, confirmToken, { decision = 'confirm', ip = '192.0.2.4' } = {}) {
+  return worker.fetch(new Request('https://worker.test/v1/family-auth/confirm', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', 'CF-Connecting-IP': ip },
+    body: new URLSearchParams({ confirmToken, decision }).toString()
+  }), e);
+}
 test('registers family idempotently and stores its hash only in Durable Object SQL', async () => {
   const e = env();
   assert.equal((await create(e, FAMILY)).status, 201);
@@ -299,7 +311,11 @@ test('links Google and GitHub stable IDs and rejects a provider identity already
   e.FETCH = async input => String(input).includes('oauth2.googleapis.com/token') ? Response.json({ access_token: 'google-token' }) : Response.json({ sub: 'google-subject', name: 'Alice Example' });
   const googleStart = await call(e, `/v1/family-auth/sessions/${session.sessionId}/oauth/google`, { auth: null });
   const googleState = new URL(googleStart.headers.get('location')).searchParams.get('state');
-  assert.equal((await call(e, `/v1/oauth/google/callback?code=good&state=${googleState}`, { auth: null })).status, 200);
+  const googleCb = await call(e, `/v1/oauth/google/callback?code=good&state=${googleState}`, { auth: null });
+  assert.equal(googleCb.status, 200);
+  const googleConfirmHtml = await googleCb.text();
+  assert.equal((await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json()).status, 'pending');
+  assert.equal((await submitConfirm(e, extractConfirmToken(googleConfirmHtml))).status, 200);
   assert.equal((await call(e, `/v1/oauth/google/callback?code=good&state=${googleState}`, { auth: null })).status, 400);
   const linked = await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json();
   assert.deepEqual(Object.fromEntries(Object.entries(linked).filter(([key]) => key !== 'familyTicket' && key !== 'familyId')), { status: 'linked', provider: 'google', displayName: 'Alice Example' });
@@ -308,7 +324,9 @@ test('links Google and GitHub stable IDs and rejects a provider identity already
   e.FETCH = async input => String(input).includes('github.com/login/oauth/access_token') ? Response.json({ access_token: 'github-token' }) : Response.json({ id: 9876, name: 'Bob Example', login: 'bob' });
   const githubStart = await call(e, `/v1/family-auth/sessions/${githubSession.sessionId}/oauth/github`, { auth: null });
   const githubState = new URL(githubStart.headers.get('location')).searchParams.get('state');
-  assert.equal((await call(e, `/v1/oauth/github/callback?code=good&state=${githubState}`, { auth: null })).status, 200);
+  const githubCb = await call(e, `/v1/oauth/github/callback?code=good&state=${githubState}`, { auth: null });
+  assert.equal(githubCb.status, 200);
+  assert.equal((await submitConfirm(e, extractConfirmToken(await githubCb.text()))).status, 200);
   assert.deepEqual(await (await call(e, `/v1/families/${FAMILY}/accounts`)).json(), {
     accounts: [{ provider: 'github', displayName: 'Bob Example' }, { provider: 'google', displayName: 'Alice Example' }],
     providers: ['github', 'google']
@@ -331,7 +349,9 @@ test('a later TV using the same provider identity claims the existing family onc
     const start = await call(e, `/v1/family-auth/sessions/${session.sessionId}/oauth/google`, { auth: null });
     const state = new URL(start.headers.get('location')).searchParams.get('state');
     e.FETCH = async input => String(input).includes('oauth2.googleapis.com/token') ? Response.json({ access_token: 'google-token' }) : Response.json({ sub: 'stable-household-account', name: 'Alice' });
-    assert.equal((await call(e, `/v1/oauth/google/callback?code=ok&state=${state}`, { auth: null })).status, 200);
+    const cb = await call(e, `/v1/oauth/google/callback?code=ok&state=${state}`, { auth: null });
+    assert.equal(cb.status, 200);
+    assert.equal((await submitConfirm(e, extractConfirmToken(await cb.text()))).status, 200);
     const result = await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json();
     return { session, result, claimed: await call(e, `/v1/family-auth/sessions/${session.sessionId}/claim`, { method: 'POST', auth: result.familyTicket }) };
   };
@@ -351,7 +371,9 @@ test('repeat linked status polls overwrite ticket_hash while unclaimed and stop 
   const start = await call(e, `/v1/family-auth/sessions/${session.sessionId}/oauth/google`, { auth: null });
   const state = new URL(start.headers.get('location')).searchParams.get('state');
   e.FETCH = async input => String(input).includes('oauth2.googleapis.com/token') ? Response.json({ access_token: 'google-token' }) : Response.json({ sub: 'repeat-poll-user', name: 'Carol' });
-  assert.equal((await call(e, `/v1/oauth/google/callback?code=ok&state=${state}`, { auth: null })).status, 200);
+  const cb = await call(e, `/v1/oauth/google/callback?code=ok&state=${state}`, { auth: null });
+  assert.equal(cb.status, 200);
+  assert.equal((await submitConfirm(e, extractConfirmToken(await cb.text()))).status, 200);
 
   const poll1 = await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json();
   const poll2 = await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json();
@@ -456,4 +478,139 @@ test('passes AbortSignal timeout to Google and GitHub OAuth fetches and fails sa
     assert.equal((await (await call(e, `/v1/family-auth/sessions/${session2.sessionId}`, { auth: session2.pollSecret })).json()).status, 'pending');
     e.database.close();
   }
+});
+
+test('merge cleanup persists deletedSources across partial deletion and skips already-deleted sources on retry', async () => {
+  const e = env();
+  const sourceA = '323e4567-e89b-42d3-a456-426614174011';
+  const sourceB = '423e4567-e89b-42d3-a456-426614174012';
+  const secretA = Buffer.alloc(32, 11).toString('base64url');
+  const secretB = Buffer.alloc(32, 12).toString('base64url');
+  const devA = '523e4567-e89b-42d3-a456-426614174011';
+  const devB = '623e4567-e89b-42d3-a456-426614174012';
+  assert.equal((await create(e, FAMILY)).status, 201);
+  assert.equal((await create(e, sourceA, secretA)).status, 201);
+  assert.equal((await create(e, sourceB, secretB)).status, 201);
+  const codeA = (await (await call(e, `/v1/families/${sourceA}/join-code`, { method: 'POST', auth: secretA })).json()).joinCode;
+  const codeB = (await (await call(e, `/v1/families/${sourceB}/join-code`, { method: 'POST', auth: secretB })).json()).joinCode;
+  const row = (id, name, dev) => ({ id, name, episode: '第1集', progressInMillis: 1000, durationInMillis: 10000, createdAt: 1, modifiedAt: 100, videoPageUrl: '', detailPageUrl: '', posterUrl: '', clockVersion: { utcMillis: 100, logicalCounter: 1, deviceId: dev } });
+  assert.equal((await call(e, `/v2/sync/${sourceA}/${devA}`, { method: 'PUT', auth: secretA, body: { schemaVersion: 2, familyId: sourceA, deviceId: devA, updatedAt: 100, records: [row('a1', 'ShowA', devA)] } })).status, 204);
+  assert.equal((await call(e, `/v2/sync/${sourceB}/${devB}`, { method: 'PUT', auth: secretB, body: { schemaVersion: 2, familyId: sourceB, deviceId: devB, updatedAt: 100, records: [row('b1', 'ShowB', devB)] } })).status, 204);
+  assert.equal((await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'copy', sourceCodes: [codeA, codeB] } })).status, 200);
+
+  // First cleanup attempt deletes sourceA's snapshot, marks sourceA deleted, then fails deleting sourceB
+  e.fault.failDeleteAfter = 1;
+  const partial = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [codeA, codeB], confirmed: true } });
+  assert.equal(partial.status, 500);
+  assert.equal((await partial.json()).error, 'merge_cleanup_failed');
+  const manifestRow = e.database.prepare('SELECT deleted_sources FROM merge_manifests WHERE target_family_id = ?').get(FAMILY);
+  assert.deepEqual(JSON.parse(manifestRow.deleted_sources), [sourceA]);
+
+  // Retry must skip already-deleted sourceA (only 1 R2 list and 1 R2 delete for sourceB) and succeed
+  const listBefore = e.counts.list;
+  const deleteBefore = e.counts.delete;
+  const retry = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [codeA, codeB], confirmed: true } });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { cleanedFamilies: [sourceA, sourceB] });
+  assert.equal(e.counts.list - listBefore, 1, 'Retry should skip listing already-deleted sourceA');
+  assert.equal(e.counts.delete - deleteBefore, 1, 'Retry should skip deleting already-deleted sourceA');
+  assert.equal(e.database.prepare('SELECT target_family_id FROM merge_manifests WHERE target_family_id = ?').get(FAMILY), undefined);
+  assert.equal((await call(e, `/v2/sync/${sourceA}/${devA}`, { auth: secretA })).status, 401);
+  assert.equal((await call(e, `/v2/sync/${sourceB}/${devB}`, { auth: secretB })).status, 401);
+  assert.equal((await call(e, `/v2/sync/${FAMILY}/${devA}`, { auth: SECRET })).status, 200);
+  assert.equal((await call(e, `/v2/sync/${FAMILY}/${devB}`, { auth: SECRET })).status, 200);
+  e.database.close();
+});
+
+test('TV OAuth QR flow displays userCode and deviceName, requires explicit POST confirmation, supports cancel, logs audit, and rate-limits transfers', async () => {
+  const e = env();
+  const familyB = '323e4567-e89b-42d3-a456-426614174099';
+  const secretB = Buffer.alloc(32, 22).toString('base64url');
+  assert.equal((await create(e, FAMILY)).status, 201);
+  assert.equal((await create(e, familyB, secretB)).status, 201);
+  e.GOOGLE_CLIENT_ID = 'google-client'; e.GOOGLE_CLIENT_SECRET = 'google-secret';
+  e.FETCH = async input => String(input).includes('oauth2.googleapis.com/token')
+    ? Response.json({ access_token: 'tok' })
+    : Response.json({ sub: 'phish-protected-user', name: 'Dana' });
+
+  // 1. Backward-compatible session creation without deviceName defaults to TV and returns 6-char unambiguous userCode
+  const legacySess = await (await call(e, `/v1/family-auth/sessions?familyId=${FAMILY}`, { method: 'POST' })).json();
+  assert.match(legacySess.userCode, /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{3}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{3}$/);
+  assert.equal(legacySess.deviceName, 'TV');
+
+  // 2. Device label passed via deviceName appears on landing & confirmation pages with userCode
+  const s1 = await (await call(e, `/v1/family-auth/sessions?familyId=${FAMILY}&mode=link&deviceName=${encodeURIComponent('BRAVIA 4K UR3')}`, { method: 'POST' })).json();
+  assert.equal(s1.deviceName, 'BRAVIA 4K UR3');
+  const landing = await call(e, `/auth/${s1.sessionId}`, { auth: null });
+  const landingHtml = await landing.text();
+  assert.match(landingHtml, /BRAVIA 4K UR3/);
+  assert.ok(landingHtml.includes(s1.userCode));
+
+  const start1 = await call(e, `/v1/family-auth/sessions/${s1.sessionId}/oauth/google`, { auth: null });
+  const state1 = new URL(start1.headers.get('location')).searchParams.get('state');
+  const cb1 = await call(e, `/v1/oauth/google/callback?code=ok&state=${state1}`, { auth: null });
+  assert.equal(cb1.status, 200);
+  assert.match(cb1.headers.get('content-security-policy'), /form-action 'self'/);
+  const cb1Html = await cb1.text();
+  assert.ok(cb1Html.includes(s1.userCode));
+  assert.match(cb1Html, /BRAVIA 4K UR3/);
+  assert.match(cb1Html, /Link this TV/);
+  // Still pending until explicit POST confirmation!
+  assert.equal((await (await call(e, `/v1/family-auth/sessions/${s1.sessionId}`, { auth: s1.pollSecret })).json()).status, 'pending');
+  // Bad token rejected
+  assert.equal((await submitConfirm(e, 'A'.repeat(43))).status, 400);
+  const tok1 = extractConfirmToken(cb1Html);
+  assert.equal((await submitConfirm(e, tok1)).status, 200);
+  // Replayed token rejected
+  assert.equal((await submitConfirm(e, tok1)).status, 400);
+  assert.equal((await (await call(e, `/v1/family-auth/sessions/${s1.sessionId}`, { auth: s1.pollSecret })).json()).status, 'linked');
+
+  // 3. Second TV joining existing family shows "Join existing family" and supports Cancel
+  const sCancel = await (await call(e, `/v1/family-auth/sessions?familyId=${familyB}&mode=join`, { method: 'POST', auth: secretB, body: { deviceName: 'MiBox Living Room' } })).json();
+  assert.equal(sCancel.deviceName, 'MiBox Living Room');
+  const startCancel = await call(e, `/v1/family-auth/sessions/${sCancel.sessionId}/oauth/google`, { auth: null });
+  const stateCancel = new URL(startCancel.headers.get('location')).searchParams.get('state');
+  const cbCancel = await call(e, `/v1/oauth/google/callback?code=ok&state=${stateCancel}`, { auth: null });
+  const cbCancelHtml = await cbCancel.text();
+  assert.match(cbCancelHtml, /Join existing family/);
+  assert.match(cbCancelHtml, /MiBox Living Room/);
+  assert.ok(cbCancelHtml.includes(sCancel.userCode));
+  assert.equal((await submitConfirm(e, extractConfirmToken(cbCancelHtml), { decision: 'cancel' })).status, 200);
+  assert.equal((await (await call(e, `/v1/family-auth/sessions/${sCancel.sessionId}`, { auth: sCancel.pollSecret })).json()).status, 'cancelled');
+
+  // 4. Confirming a join transfers the TV to FAMILY and writes sanitized audit rows (no raw subject/secret)
+  const sJoin = await (await call(e, `/v1/family-auth/sessions?familyId=${familyB}&mode=join&deviceName=HisenseTV`, { method: 'POST', auth: secretB })).json();
+  const startJoin = await call(e, `/v1/family-auth/sessions/${sJoin.sessionId}/oauth/google`, { auth: null });
+  const stateJoin = new URL(startJoin.headers.get('location')).searchParams.get('state');
+  const cbJoin = await call(e, `/v1/oauth/google/callback?code=ok&state=${stateJoin}`, { auth: null });
+  assert.equal((await submitConfirm(e, extractConfirmToken(await cbJoin.text()))).status, 200);
+  const pollJoin = await (await call(e, `/v1/family-auth/sessions/${sJoin.sessionId}`, { auth: sJoin.pollSecret })).json();
+  assert.equal(pollJoin.status, 'linked');
+  assert.equal(pollJoin.familyId, FAMILY);
+  const auditRows = e.database.prepare('SELECT event, provider, subject_hash, source_family_id, target_family_id, device_name, ip_hash FROM family_auth_audit ORDER BY id').all();
+  assert.deepEqual(auditRows.map(r => r.event), ['link_confirmed', 'confirm_cancelled', 'transfer_confirmed']);
+  assert.equal(auditRows[2].source_family_id, familyB);
+  assert.equal(auditRows[2].target_family_id, FAMILY);
+  assert.equal(auditRows[2].device_name, 'HisenseTV');
+  for (const r of auditRows) {
+    assert.match(r.subject_hash, /^[0-9a-f]{64}$/);
+    assert.match(r.ip_hash, /^[0-9a-f]{64}$/);
+    assert.equal(JSON.stringify(r).includes('phish-protected-user'), false);
+    assert.equal(JSON.stringify(r).includes(SECRET), false);
+  }
+
+  // 5. QR-driven family transfers are rate-limited after 10 transfers/hour per account (even across different IPs)
+  for (let i = 0; i < 9; i++) {
+    const ip = `198.51.100.${10 + i}`;
+    const s = await (await call(e, `/v1/family-auth/sessions?familyId=${familyB}&mode=join&deviceName=TV${i}`, { method: 'POST', auth: secretB, ip })).json();
+    const st = new URL((await call(e, `/v1/family-auth/sessions/${s.sessionId}/oauth/google`, { auth: null, ip })).headers.get('location')).searchParams.get('state');
+    const cb = await call(e, `/v1/oauth/google/callback?code=ok&state=${st}`, { auth: null, ip });
+    assert.equal((await submitConfirm(e, extractConfirmToken(await cb.text()), { ip })).status, 200);
+  }
+  const sLimited = await (await call(e, `/v1/family-auth/sessions?familyId=${familyB}&mode=join&deviceName=TV10`, { method: 'POST', auth: secretB, ip: '198.51.100.99' })).json();
+  const stLimited = new URL((await call(e, `/v1/family-auth/sessions/${sLimited.sessionId}/oauth/google`, { auth: null, ip: '198.51.100.99' })).headers.get('location')).searchParams.get('state');
+  const cbLimited = await call(e, `/v1/oauth/google/callback?code=ok&state=${stLimited}`, { auth: null, ip: '198.51.100.99' });
+  const limitedResp = await submitConfirm(e, extractConfirmToken(await cbLimited.text()), { ip: '198.51.100.99' });
+  assert.equal(limitedResp.status, 429);
+  e.database.close();
 });

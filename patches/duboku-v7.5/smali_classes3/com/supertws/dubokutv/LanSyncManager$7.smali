@@ -30,7 +30,7 @@
         }
     .end annotation
 
-    .line 1341
+    .line 1374
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -43,7 +43,7 @@
 .method public run()V
     .locals 4
 
-    .line 1343
+    .line 1376
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
     iget-object v0, v0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
@@ -56,40 +56,24 @@
 
     if-eqz v0, :cond_0
 
-    .line 1344
+    .line 1377
     :try_start_0
-    new-instance v0, Lorg/json/JSONObject;
+    iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
-    invoke-direct {v0}, Lorg/json/JSONObject;-><init>()V
+    iget-object v0, v0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
-    const-string v2, "action"
-
-    const-string v3, "FAMILY_DISCOVER"
-
-    invoke-virtual {v0, v2, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object v0
 
-    const-string v2, "from"
-
-    sget-object v3, Lcom/supertws/dubokutv/LanSyncManager;->sCurrentDeviceId:Ljava/lang/String;
-
-    invoke-virtual {v0, v2, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-
-    move-result-object v0
-
-    const-string v2, "nonce"
-
-    .line 1345
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->registerDiscoveryNonce()Ljava/lang/String;
 
-    move-result-object v3
+    move-result-object v2
 
-    invoke-virtual {v0, v2, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v2}, Lcom/supertws/dubokutv/FamilyIdentity;->discover(Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object v0
 
-    .line 1346
     invoke-virtual {v0}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
     move-result-object v0
@@ -98,7 +82,7 @@
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 1347
+    .line 1378
     goto :goto_0
 
     :catch_0
@@ -134,7 +118,7 @@
 
     invoke-static {v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1348
+    .line 1379
     :cond_0
     :goto_0
     const-wide/16 v2, 0x7d0
@@ -155,7 +139,7 @@
 
     invoke-virtual {v0}, Ljava/lang/Thread;->interrupt()V
 
-    .line 1349
+    .line 1380
     :goto_1
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
@@ -165,7 +149,7 @@
 
     move-result-object v0
 
-    .line 1350
+    .line 1381
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
 
     move-result-object v2
@@ -176,24 +160,20 @@
 
     invoke-static {v2, v3}, Lcom/supertws/dubokutv/CloudSyncClient;->registerFamily(Ljava/lang/String;Ljava/lang/String;)Z
 
-    .line 1351
+    .line 1382
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->isLanSyncEnabled()Z
 
     move-result v2
 
     if-eqz v2, :cond_1
 
-    .line 1352
+    .line 1383
     :try_start_2
-    invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
+    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->registerDiscoveryNonce()Ljava/lang/String;
 
     move-result-object v2
 
-    invoke-virtual {v2}, Ljava/util/UUID;->toString()Ljava/lang/String;
-
-    move-result-object v2
-
-    invoke-virtual {v0, v2}, Lcom/supertws/dubokutv/FamilyIdentity;->offer(Ljava/lang/String;)Lorg/json/JSONObject;
+    invoke-virtual {v0, v2}, Lcom/supertws/dubokutv/FamilyIdentity;->discover(Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object v0
 
@@ -207,14 +187,14 @@
 
     goto :goto_2
 
-    .line 1353
+    .line 1384
     :catch_2
     move-exception v0
 
     :goto_2
     nop
 
-    .line 1355
+    .line 1386
     :cond_1
     return-void
 .end method

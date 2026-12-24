@@ -17,12 +17,43 @@ public final class FamilyAuthClient {
     private FamilyAuthClient() { }
 
     public static JSONObject create(String familyId, String familySecret) throws Exception {
-        return create(familyId, familySecret, true);
+        return create(familyId, familySecret, true, defaultDeviceName());
     }
 
     public static JSONObject create(String familyId, String familySecret, boolean join) throws Exception {
+        return create(familyId, familySecret, join, defaultDeviceName());
+    }
+
+    public static JSONObject create(String familyId, String familySecret, boolean join, String deviceName) throws Exception {
         CloudSyncClient.registerFamilyForAuth(familyId, familySecret);
-        return request("POST", "/v1/family-auth/sessions?familyId=" + enc(familyId) + (join ? "&mode=join" : ""), familySecret, null);
+        String path = "/v1/family-auth/sessions?familyId=" + enc(familyId) + (join ? "&mode=join" : "");
+        String cleanName = sanitizeDeviceName(deviceName);
+        if (!cleanName.isEmpty()) path += "&deviceName=" + enc(cleanName);
+        return request("POST", path, familySecret, null);
+    }
+
+    private static String defaultDeviceName() {
+        return sanitizeDeviceName(android.os.Build.MODEL);
+    }
+
+    private static String sanitizeDeviceName(String value) {
+        if (value == null) return "";
+        StringBuilder sb = new StringBuilder();
+        boolean lastSpace = false;
+        for (int i = 0; i < value.length() && sb.length() < 64; i++) {
+            char c = value.charAt(i);
+            if (c < 32 || c == 127) continue;
+            if (Character.isWhitespace(c)) {
+                if (sb.length() > 0 && !lastSpace) {
+                    sb.append(' ');
+                    lastSpace = true;
+                }
+            } else {
+                sb.append(c);
+                lastSpace = false;
+            }
+        }
+        return sb.toString().trim();
     }
 
     public static JSONObject status(String sessionId, String pollSecret) throws Exception {

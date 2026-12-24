@@ -49,6 +49,17 @@ function normalizeJoinCode(value: unknown): string | null {
   const normalized = value.toUpperCase().replace(/[ -]/g, '');
   return /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$/.test(normalized) ? normalized : null;
 }
+function newUserCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  let code = '';
+  for (const byte of bytes) code += JOIN_ALPHABET[byte & 31];
+  return `${code.slice(0, 3)}-${code.slice(3)}`;
+}
+function cleanDeviceName(value: unknown): string {
+  if (typeof value !== 'string') return 'TV';
+  const cleaned = Array.from(value.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 64).join('');
+  return cleaned || 'TV';
+}
 function newJoinCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(10));
   let accumulator = 0, bits = 0, result = '';
@@ -282,14 +293,25 @@ export class RegistrationCoordinator {
     this.sql.exec('CREATE TABLE IF NOT EXISTS join_codes (family_id TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, encrypted_payload TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS join_attempts (kind TEXT NOT NULL, subject_hash TEXT NOT NULL, occurred_at INTEGER NOT NULL)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS join_attempts_subject_time ON join_attempts (kind, subject_hash, occurred_at)');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS merge_manifests (target_family_id TEXT PRIMARY KEY, source_families TEXT NOT NULL, source_fingerprint TEXT NOT NULL)');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_sessions (session_hash TEXT PRIMARY KEY, poll_hash TEXT NOT NULL, family_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, status TEXT NOT NULL, provider TEXT, subject TEXT, join_mode INTEGER NOT NULL DEFAULT 0, ticket_hash TEXT, claimed INTEGER NOT NULL DEFAULT 0)');
+    this.sql.exec("CREATE TABLE IF NOT EXISTS merge_manifests (target_family_id TEXT PRIMARY KEY, source_families TEXT NOT NULL, source_fingerprint TEXT NOT NULL, deleted_sources TEXT NOT NULL DEFAULT '[]')");
+    if (!this.sql.exec<{ name: string }>('PRAGMA table_info(merge_manifests)').toArray().some(column => column.name === 'deleted_sources')) this.sql.exec("ALTER TABLE merge_manifests ADD COLUMN deleted_sources TEXT NOT NULL DEFAULT '[]'");
+    this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_sessions (session_hash TEXT PRIMARY KEY, poll_hash TEXT NOT NULL, family_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, status TEXT NOT NULL, provider TEXT, subject TEXT, join_mode INTEGER NOT NULL DEFAULT 0, ticket_hash TEXT, claimed INTEGER NOT NULL DEFAULT 0, device_name TEXT, user_code TEXT, confirm_hash TEXT, pending_provider TEXT, pending_subject TEXT, pending_subject_hash TEXT, pending_display_name TEXT, pending_target_family_id TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_states (state_hash TEXT PRIMARY KEY, session_hash TEXT NOT NULL, provider TEXT NOT NULL, expires_at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_provider_links (provider TEXT NOT NULL, subject TEXT NOT NULL, family_id TEXT NOT NULL, linked_at INTEGER NOT NULL, display_name TEXT, PRIMARY KEY (provider, subject))');
-    if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().some(column => column.name === 'subject')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN subject TEXT');
-    if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().some(column => column.name === 'join_mode')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN join_mode INTEGER NOT NULL DEFAULT 0');
-    if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().some(column => column.name === 'ticket_hash')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN ticket_hash TEXT');
-    if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().some(column => column.name === 'claimed')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, occurred_at INTEGER NOT NULL, event TEXT NOT NULL, provider TEXT NOT NULL, subject_hash TEXT NOT NULL, source_family_id TEXT NOT NULL, target_family_id TEXT NOT NULL, device_name TEXT NOT NULL, ip_hash TEXT NOT NULL)');
+    const authCols = new Set(this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().map(column => column.name));
+    if (!authCols.has('subject')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN subject TEXT');
+    if (!authCols.has('join_mode')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN join_mode INTEGER NOT NULL DEFAULT 0');
+    if (!authCols.has('ticket_hash')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN ticket_hash TEXT');
+    if (!authCols.has('claimed')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0');
+    if (!authCols.has('device_name')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN device_name TEXT');
+    if (!authCols.has('user_code')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN user_code TEXT');
+    if (!authCols.has('confirm_hash')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN confirm_hash TEXT');
+    if (!authCols.has('pending_provider')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN pending_provider TEXT');
+    if (!authCols.has('pending_subject')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN pending_subject TEXT');
+    if (!authCols.has('pending_subject_hash')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN pending_subject_hash TEXT');
+    if (!authCols.has('pending_display_name')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN pending_display_name TEXT');
+    if (!authCols.has('pending_target_family_id')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN pending_target_family_id TEXT');
     if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_provider_links)').toArray().some(column => column.name === 'display_name')) this.sql.exec('ALTER TABLE family_provider_links ADD COLUMN display_name TEXT');
   }
 
@@ -369,14 +391,25 @@ export class RegistrationCoordinator {
     }
     if (path === '/merge/mark') {
       if (typeof body.targetFamilyId !== 'string' || !validId(body.targetFamilyId) || !Array.isArray(body.sourceFamilies) || body.sourceFamilies.some(id => typeof id !== 'string' || !validId(id)) || !Array.isArray(body.sourceSnapshotHashes) || body.sourceSnapshotHashes.some(hash => typeof hash !== 'string' || !/^[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9a-f]{64}$/i.test(hash))) return error(400, 'invalid_request');
-      this.sql.exec('INSERT OR REPLACE INTO merge_manifests (target_family_id, source_families, source_fingerprint) VALUES (?, ?, ?)', body.targetFamilyId, JSON.stringify(body.sourceFamilies), JSON.stringify(body.sourceSnapshotHashes));
+      this.sql.exec("INSERT OR REPLACE INTO merge_manifests (target_family_id, source_families, source_fingerprint, deleted_sources) VALUES (?, ?, ?, '[]')", body.targetFamilyId, JSON.stringify(body.sourceFamilies), JSON.stringify(body.sourceSnapshotHashes));
       return json({ saved: true });
+    }
+    if (path === '/merge/mark-deleted') {
+      if (typeof body.targetFamilyId !== 'string' || !validId(body.targetFamilyId) || typeof body.sourceFamilyId !== 'string' || !validId(body.sourceFamilyId)) return error(400, 'invalid_request');
+      return this.storage.transactionSync(() => {
+        const rows = this.sql.exec<{ deleted_sources: string }>('SELECT deleted_sources FROM merge_manifests WHERE target_family_id = ?', body.targetFamilyId).toArray();
+        if (!rows.length) return error(404, 'not_found');
+        const deleted = new Set<string>(JSON.parse(rows[0].deleted_sources || '[]'));
+        deleted.add(body.sourceFamilyId as string);
+        this.sql.exec('UPDATE merge_manifests SET deleted_sources = ? WHERE target_family_id = ?', JSON.stringify([...deleted].sort()), body.targetFamilyId);
+        return json({ deletedSources: [...deleted].sort() });
+      });
     }
     if (path === '/merge/get') {
       if (typeof body.targetFamilyId !== 'string' || !validId(body.targetFamilyId)) return error(400, 'invalid_request');
-      const rows = this.sql.exec<{ source_families: string; source_fingerprint: string }>('SELECT source_families, source_fingerprint FROM merge_manifests WHERE target_family_id = ?', body.targetFamilyId).toArray();
+      const rows = this.sql.exec<{ source_families: string; source_fingerprint: string; deleted_sources: string }>('SELECT source_families, source_fingerprint, deleted_sources FROM merge_manifests WHERE target_family_id = ?', body.targetFamilyId).toArray();
       if (!rows.length) return error(404, 'not_found');
-      try { return json({ sourceFamilies: JSON.parse(rows[0].source_families), sourceSnapshotHashes: JSON.parse(rows[0].source_fingerprint) }); }
+      try { return json({ sourceFamilies: JSON.parse(rows[0].source_families), sourceSnapshotHashes: JSON.parse(rows[0].source_fingerprint), deletedSources: JSON.parse(rows[0].deleted_sources || '[]') }); }
       catch { return error(500, 'internal_error'); }
     }
     if (path === '/merge/clear') {
@@ -392,13 +425,18 @@ export class RegistrationCoordinator {
     if (!Number.isSafeInteger(now)) return error(400, 'invalid_request');
     return this.storage.transactionSync(() => {
       if (path === '/auth/create-session') {
-        if (typeof body.sessionHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.sessionHash) || typeof body.pollHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.pollHash) || typeof body.familyId !== 'string' || !validId(body.familyId) || typeof body.joinMode !== 'boolean' || !Number.isSafeInteger(body.expiresAt) || body.expiresAt !== (now as number) + 300_000) return error(400, 'invalid_request');
+        if (typeof body.sessionHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.sessionHash) || typeof body.pollHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.pollHash) || typeof body.familyId !== 'string' || !validId(body.familyId) || typeof body.joinMode !== 'boolean' || !Number.isSafeInteger(body.expiresAt) || body.expiresAt !== (now as number) + 300_000 || typeof body.userCode !== 'string' || !/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{3}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{3}$/.test(body.userCode) || typeof body.deviceName !== 'string' || typeof body.ipHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.ipHash)) return error(400, 'invalid_request');
         const family = this.sql.exec('SELECT family_id FROM families WHERE family_id=?', body.familyId).toArray();
         const revoked = this.sql.exec('SELECT family_id FROM revoked_families WHERE family_id=?', body.familyId).toArray().length > 0;
         if (!family.length || revoked) return error(401, 'unauthorized');
+        this.sql.exec('DELETE FROM join_attempts WHERE occurred_at <= ?', (now as number) - 3_600_000);
+        const createAttempts = this.sql.exec<{ count: number }>("SELECT COUNT(*) AS count FROM join_attempts WHERE kind = 'auth_create_ip' AND subject_hash = ?", body.ipHash).toArray()[0].count;
+        if (createAttempts >= 20) return error(429, 'rate_limited');
+        this.sql.exec("INSERT INTO join_attempts (kind, subject_hash, occurred_at) VALUES ('auth_create_ip', ?, ?)", body.ipHash, now);
         this.sql.exec('DELETE FROM family_auth_sessions WHERE expires_at<=?', now);
         this.sql.exec('DELETE FROM family_auth_states WHERE expires_at<=?', now);
-        this.sql.exec("INSERT INTO family_auth_sessions (session_hash,poll_hash,family_id,created_at,expires_at,status,join_mode) VALUES (?,?,?,?,?,'pending',?)", body.sessionHash, body.pollHash, body.familyId, now, body.expiresAt, body.joinMode ? 1 : 0);
+        const deviceName = cleanDeviceName(body.deviceName);
+        this.sql.exec("INSERT INTO family_auth_sessions (session_hash,poll_hash,family_id,created_at,expires_at,status,join_mode,device_name,user_code) VALUES (?,?,?,?,?,'pending',?,?,?)", body.sessionHash, body.pollHash, body.familyId, now, body.expiresAt, body.joinMode ? 1 : 0, deviceName, body.userCode);
         return json({ created: true }, 201);
       }
       if (path === '/auth/get-secret') {
@@ -422,9 +460,42 @@ export class RegistrationCoordinator {
         const accounts = this.sql.exec<{ provider: string; display_name: string | null }>('SELECT provider,display_name FROM family_provider_links WHERE family_id=? ORDER BY provider,linked_at DESC', body.familyId).toArray().map(row => ({ provider: row.provider, displayName: row.display_name ?? '' }));
         return json({ accounts, providers: [...new Set(accounts.map(account => account.provider))] });
       }
+      if (path === '/auth/confirm-link') {
+        if (typeof body.confirmHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.confirmHash) || !['confirm', 'cancel'].includes(String(body.decision)) || typeof body.ipHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.ipHash)) return error(400, 'invalid_request');
+        this.sql.exec('DELETE FROM join_attempts WHERE occurred_at <= ?', (now as number) - 3_600_000);
+        const ipAttempts = this.sql.exec<{ count: number }>("SELECT COUNT(*) AS count FROM join_attempts WHERE kind = 'auth_confirm_ip' AND subject_hash = ?", body.ipHash).toArray()[0].count;
+        if (ipAttempts >= 20) return error(429, 'rate_limited');
+        this.sql.exec("INSERT INTO join_attempts (kind, subject_hash, occurred_at) VALUES ('auth_confirm_ip', ?, ?)", body.ipHash, now);
+        const pending = this.sql.exec<{ session_hash: string; family_id: string; expires_at: number; status: string; join_mode: number; device_name: string | null; confirm_hash: string | null; pending_provider: string | null; pending_subject: string | null; pending_subject_hash: string | null; pending_display_name: string | null; pending_target_family_id: string | null }>('SELECT session_hash,family_id,expires_at,status,join_mode,device_name,confirm_hash,pending_provider,pending_subject,pending_subject_hash,pending_display_name,pending_target_family_id FROM family_auth_sessions WHERE confirm_hash=?', body.confirmHash).toArray()[0];
+        if (!pending || !pending.confirm_hash || !equalHash(fromHex(pending.confirm_hash), fromHex(body.confirmHash)) || pending.status !== 'pending' || pending.expires_at <= (now as number) || !pending.pending_provider || !pending.pending_subject || !pending.pending_subject_hash || !pending.pending_display_name || !pending.pending_target_family_id) return error(400, 'invalid_confirmation');
+        const deviceName = cleanDeviceName(pending.device_name);
+        if (body.decision === 'cancel') {
+          this.sql.exec("UPDATE family_auth_sessions SET status='cancelled',confirm_hash=NULL,pending_provider=NULL,pending_subject=NULL,pending_subject_hash=NULL,pending_display_name=NULL,pending_target_family_id=NULL WHERE session_hash=? AND status='pending'", pending.session_hash);
+          this.sql.exec('INSERT INTO family_auth_audit (occurred_at,event,provider,subject_hash,source_family_id,target_family_id,device_name,ip_hash) VALUES (?,?,?,?,?,?,?,?)', now, 'confirm_cancelled', pending.pending_provider, pending.pending_subject_hash, pending.family_id, pending.pending_target_family_id, deviceName, body.ipHash);
+          return json({ cancelled: true, deviceName, provider: pending.pending_provider });
+        }
+        if (!this.sql.exec('SELECT family_id FROM families WHERE family_id=?', pending.family_id).toArray().length || this.sql.exec('SELECT family_id FROM revoked_families WHERE family_id=?', pending.family_id).toArray().length) return error(401, 'unauthorized');
+        const existing = this.sql.exec<{ family_id: string }>('SELECT family_id FROM family_provider_links WHERE provider=? AND subject=?', pending.pending_provider, pending.pending_subject).toArray()[0];
+        const targetFamilyId = pending.join_mode && existing ? existing.family_id : pending.family_id;
+        if (existing && existing.family_id !== pending.family_id && !pending.join_mode) return error(409, 'account_already_linked');
+        if (pending.join_mode && existing && (!this.sql.exec('SELECT family_id FROM families WHERE family_id=?', existing.family_id).toArray().length || this.sql.exec('SELECT family_id FROM revoked_families WHERE family_id=?', existing.family_id).toArray().length)) return error(409, 'family_unavailable');
+        const isTransfer = targetFamilyId !== pending.family_id;
+        if (isTransfer) {
+          const transferAttempts = this.sql.exec<{ count: number }>("SELECT COUNT(*) AS count FROM join_attempts WHERE kind = 'auth_transfer_acct' AND subject_hash = ?", pending.pending_subject_hash).toArray()[0].count;
+          if (transferAttempts >= 10) {
+            this.sql.exec('INSERT INTO family_auth_audit (occurred_at,event,provider,subject_hash,source_family_id,target_family_id,device_name,ip_hash) VALUES (?,?,?,?,?,?,?,?)', now, 'transfer_rate_limited', pending.pending_provider, pending.pending_subject_hash, pending.family_id, targetFamilyId, deviceName, body.ipHash);
+            return error(429, 'rate_limited');
+          }
+          this.sql.exec("INSERT INTO join_attempts (kind, subject_hash, occurred_at) VALUES ('auth_transfer_acct', ?, ?)", pending.pending_subject_hash, now);
+        }
+        this.sql.exec('INSERT INTO family_provider_links (provider,subject,family_id,linked_at,display_name) VALUES (?,?,?,?,?) ON CONFLICT(provider,subject) DO UPDATE SET family_id=excluded.family_id,linked_at=excluded.linked_at,display_name=excluded.display_name', pending.pending_provider, pending.pending_subject, targetFamilyId, now, pending.pending_display_name);
+        this.sql.exec("UPDATE family_auth_sessions SET status='linked',provider=?,subject=?,family_id=?,confirm_hash=NULL,pending_provider=NULL,pending_subject=NULL,pending_subject_hash=NULL,pending_display_name=NULL,pending_target_family_id=NULL WHERE session_hash=? AND status='pending'", pending.pending_provider, pending.pending_subject, targetFamilyId, pending.session_hash);
+        this.sql.exec('INSERT INTO family_auth_audit (occurred_at,event,provider,subject_hash,source_family_id,target_family_id,device_name,ip_hash) VALUES (?,?,?,?,?,?,?,?)', now, isTransfer ? 'transfer_confirmed' : 'link_confirmed', pending.pending_provider, pending.pending_subject_hash, pending.family_id, targetFamilyId, deviceName, body.ipHash);
+        return json({ linked: true, familyId: targetFamilyId, sourceFamilyId: pending.family_id, displayName: pending.pending_display_name, deviceName, provider: pending.pending_provider, transfer: isTransfer });
+      }
       if (typeof body.sessionHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.sessionHash)) return error(400, 'invalid_request');
-      const session = this.sql.exec<{ poll_hash: string; family_id: string; expires_at: number; status: string; provider: string | null; subject: string | null; join_mode: number; ticket_hash: string | null; claimed: number }>('SELECT poll_hash,family_id,expires_at,status,provider,subject,join_mode,ticket_hash,claimed FROM family_auth_sessions WHERE session_hash=?', body.sessionHash).toArray()[0];
-      if (path === '/auth/page-session') return session ? json({ status: session.expires_at <= (now as number) ? 'expired' : session.status }) : error(404, 'not_found');
+      const session = this.sql.exec<{ poll_hash: string; family_id: string; expires_at: number; status: string; provider: string | null; subject: string | null; join_mode: number; ticket_hash: string | null; claimed: number; device_name: string | null; user_code: string | null }>('SELECT poll_hash,family_id,expires_at,status,provider,subject,join_mode,ticket_hash,claimed,device_name,user_code FROM family_auth_sessions WHERE session_hash=?', body.sessionHash).toArray()[0];
+      if (path === '/auth/page-session') return session ? json({ status: session.expires_at <= (now as number) ? 'expired' : session.status, deviceName: cleanDeviceName(session.device_name), userCode: session.user_code ?? '', joinMode: session.join_mode === 1 }) : error(404, 'not_found');
       if (path === '/auth/status' || path === '/auth/cancel') {
         if (!session || typeof body.pollHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.pollHash) || !equalHash(fromHex(session.poll_hash), fromHex(body.pollHash))) return error(401, 'unauthorized');
         let status = session.expires_at <= (now as number) && session.status === 'pending' ? 'expired' : session.status;
@@ -453,6 +524,20 @@ export class RegistrationCoordinator {
         if (!session || session.expires_at <= (now as number) || session.status !== 'pending' || typeof body.stateHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.stateHash) || !['google', 'github'].includes(String(body.provider))) return error(400, 'invalid_session');
         this.sql.exec('INSERT INTO family_auth_states (state_hash,session_hash,provider,expires_at) VALUES (?,?,?,?)', body.stateHash, body.sessionHash, body.provider, session.expires_at);
         return json({ started: true });
+      }
+      if (path === '/auth/prepare-confirm') {
+        if (typeof body.familyId !== 'string' || !validId(body.familyId) || typeof body.provider !== 'string' || !['google', 'github'].includes(body.provider) || typeof body.subject !== 'string' || !body.subject || body.subject.length > 255 || typeof body.subjectHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.subjectHash) || typeof body.displayName !== 'string' || typeof body.confirmHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.confirmHash)) return error(400, 'invalid_request');
+        if (!session || session.family_id !== body.familyId || session.status !== 'pending' || session.expires_at <= (now as number)) return error(400, 'invalid_session');
+        if (!this.sql.exec('SELECT family_id FROM families WHERE family_id=?', body.familyId).toArray().length || this.sql.exec('SELECT family_id FROM revoked_families WHERE family_id=?', body.familyId).toArray().length) return error(401, 'unauthorized');
+        const existing = this.sql.exec<{ family_id: string }>('SELECT family_id FROM family_provider_links WHERE provider=? AND subject=?', body.provider, body.subject).toArray()[0];
+        const targetFamilyId = session.join_mode && existing ? existing.family_id : body.familyId;
+        if (existing && existing.family_id !== body.familyId && !session.join_mode) return error(409, 'account_already_linked');
+        if (session.join_mode && existing && (!this.sql.exec('SELECT family_id FROM families WHERE family_id=?', existing.family_id).toArray().length || this.sql.exec('SELECT family_id FROM revoked_families WHERE family_id=?', existing.family_id).toArray().length)) return error(409, 'family_unavailable');
+        const displayName = cleanDisplayName(body.displayName);
+        if (!displayName) return error(400, 'invalid_request');
+        this.sql.exec("UPDATE family_auth_sessions SET confirm_hash=?,pending_provider=?,pending_subject=?,pending_subject_hash=?,pending_display_name=?,pending_target_family_id=? WHERE session_hash=? AND status='pending'", body.confirmHash, body.provider, body.subject, body.subjectHash, displayName, targetFamilyId, body.sessionHash);
+        const action = session.join_mode && existing ? 'join_existing_family' : 'link_this_tv';
+        return json({ ready: true, action, targetFamilyId, displayName, deviceName: cleanDeviceName(session.device_name), userCode: session.user_code ?? '' });
       }
       if (path === '/auth/link') {
         if (typeof body.familyId !== 'string' || !validId(body.familyId) || typeof body.provider !== 'string' || !['google', 'github'].includes(body.provider) || typeof body.subject !== 'string' || !body.subject || body.subject.length > 255 || typeof body.displayName !== 'string') return error(400, 'invalid_request');
@@ -612,9 +697,25 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
     sources.push(source);
   }
   sources.sort((a, b) => a.familyId.localeCompare(b.familyId));
+  let cleanupManifest: { sourceFamilies: string[]; sourceSnapshotHashes: string[]; deletedSources: string[] } | null = null;
+  let deletedSources = new Set<string>();
+  if (input.action === 'cleanup') {
+    const manifestResponse = await coordinator(env, 'merge/get', { targetFamilyId });
+    if (manifestResponse.status !== 200) return error(409, 'merge_copy_required');
+    cleanupManifest = await manifestResponse.json() as { sourceFamilies: string[]; sourceSnapshotHashes: string[]; deletedSources?: string[] } as { sourceFamilies: string[]; sourceSnapshotHashes: string[]; deletedSources: string[] };
+    deletedSources = new Set(Array.isArray(cleanupManifest.deletedSources) ? cleanupManifest.deletedSources : []);
+    if (JSON.stringify(cleanupManifest.sourceFamilies) !== JSON.stringify(sources.map(item => item.familyId))) return error(409, 'source_changed_recopy_required');
+    if (sources.some(source => !cleanupManifest!.sourceSnapshotHashes.some(hash => hash.startsWith(`${source.familyId}:`)))) return error(409, 'source_snapshot_unavailable');
+  }
   const loaded: { familyId: string; snapshots: Snapshot[]; fingerprintParts: string[] }[] = [];
   try {
-    for (const source of sources) loaded.push({ familyId: source.familyId, ...await listFamilySnapshots(env, source.familyId) });
+    for (const source of sources) {
+      if (input.action === 'cleanup' && deletedSources.has(source.familyId)) {
+        loaded.push({ familyId: source.familyId, snapshots: [], fingerprintParts: [] });
+        continue;
+      }
+      loaded.push({ familyId: source.familyId, ...await listFamilySnapshots(env, source.familyId) });
+    }
   } catch { return error(409, 'source_snapshot_unavailable'); }
   const snapshots = loaded.flatMap(item => item.snapshots);
   const deviceIds = [...new Set(snapshots.map(snapshot => snapshot.deviceId))].sort();
@@ -650,15 +751,14 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
     if (marked.status !== 200) return error(500, 'merge_state_failed');
     return json({ copiedSnapshots: snapshots.length, devices: deviceIds });
   }
-  const manifestResponse = await coordinator(env, 'merge/get', { targetFamilyId });
-  if (manifestResponse.status !== 200) return error(409, 'merge_copy_required');
-  const manifest = await manifestResponse.json() as { sourceFamilies: string[]; sourceSnapshotHashes: string[] };
-  if (JSON.stringify(manifest.sourceFamilies) !== JSON.stringify(loaded.map(item => item.familyId)) || sourceSnapshotHashes.some(hash => !manifest.sourceSnapshotHashes.includes(hash))) return error(409, 'source_changed_recopy_required');
-  if (sources.some(source => !manifest.sourceSnapshotHashes.some(hash => hash.startsWith(`${source.familyId}:`)))) return error(409, 'source_snapshot_unavailable');
+  if (sourceSnapshotHashes.some(hash => !cleanupManifest!.sourceSnapshotHashes.includes(hash))) return error(409, 'source_changed_recopy_required');
   for (const source of sources) {
+    if (deletedSources.has(source.familyId)) continue;
     try {
       for (const snapshot of loaded.find(item => item.familyId === source.familyId)!.snapshots) await env.R2_BUCKET.delete(`v1/${source.familyId}/${snapshot.deviceId}.json`);
     } catch { return error(500, 'merge_cleanup_failed'); }
+    const progress = await coordinator(env, 'merge/mark-deleted', { targetFamilyId, sourceFamilyId: source.familyId });
+    if (progress.status !== 200) return error(500, 'merge_cleanup_failed');
   }
   const revoked = await coordinator(env, 'family/revoke-many', { familyIds: sources.map(item => item.familyId) });
   if (revoked.status !== 200) return error(500, 'merge_cleanup_failed');
@@ -667,17 +767,32 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
   return json({ cleanedFamilies: sources.map(item => item.familyId) });
 }
 
-function authPage(message: string, status = 200): Response {
-  return new Response(`<!doctype html><html><meta name="viewport" content="width=device-width"><title>Family sign-in</title><body style="font:18px system-ui;max-width:34rem;margin:12vh auto;padding:1rem"><h1>Family Sync</h1>${message}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } });
+function authPage(message: string, status = 200, allowForm = false): Response {
+  const formAction = allowForm ? "'self'" : "'none'";
+  return new Response(`<!doctype html><html><meta name="viewport" content="width=device-width"><title>Family sign-in</title><body style="font:18px system-ui;max-width:34rem;margin:12vh auto;padding:1rem"><h1>Family Sync</h1>${message}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action ${formAction}; frame-ancestors 'none'`, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } });
 }
 async function createAuthSession(request: Request, env: Env): Promise<Response> {
-  const familyId = new URL(request.url).searchParams.get('familyId') ?? '';
-  const joinMode = new URL(request.url).searchParams.get('mode') === 'join';
+  const url = new URL(request.url);
+  const familyId = url.searchParams.get('familyId') ?? '';
+  const joinMode = url.searchParams.get('mode') === 'join';
   if (!validId(familyId) || !(await authorized(request, familyId, env))) return error(401, 'unauthorized');
+  let rawDeviceName: unknown = url.searchParams.get('deviceName');
+  if (!rawDeviceName && request.body) {
+    const body = await readBody(request);
+    if (!('status' in body) && body.text.trim()) {
+      try {
+        const parsed = JSON.parse(body.text) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) rawDeviceName = parsed.deviceName;
+      } catch { /* ignore empty or non-JSON optional body */ }
+    }
+  }
+  const deviceName = cleanDeviceName(rawDeviceName);
+  const userCode = newUserCode();
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const sessionId = newToken(), pollSecret = newToken(), now = Date.now();
-  const result = await coordinator(env, 'auth/create-session', { sessionHash: await hashText(sessionId), pollHash: await hashText(pollSecret), familyId, joinMode, now, expiresAt: now + 300_000 });
+  const result = await coordinator(env, 'auth/create-session', { sessionHash: await hashText(sessionId), pollHash: await hashText(pollSecret), familyId, joinMode, deviceName, userCode, ipHash: await hashText(ip), now, expiresAt: now + 300_000 });
   if (result.status !== 201) return result;
-  return json({ sessionId, pollSecret, url: `${new URL(request.url).origin}/auth/${sessionId}`, expiresAt: now + 300_000 }, 201);
+  return json({ sessionId, pollSecret, userCode, deviceName, url: `${url.origin}/auth/${sessionId}`, expiresAt: now + 300_000 }, 201);
 }
 async function authSession(request: Request, env: Env, sessionId: string, action: 'status' | 'cancel'): Promise<Response> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(sessionId)) return error(400, 'invalid_session');
@@ -713,10 +828,15 @@ async function claimFamily(request: Request, env: Env, sessionId: string): Promi
 async function phonePage(sessionId: string, env: Env): Promise<Response> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(sessionId)) return error(404, 'not_found');
   const result = await coordinator(env, 'auth/page-session', { sessionHash: await hashText(sessionId), now: Date.now() });
-  if (!result.ok || (await result.json() as { status: string }).status !== 'pending') return authPage('<p>This sign-in request has expired or is already complete. Start again from your TV.</p>');
+  if (!result.ok) return authPage('<p>This sign-in request has expired or is already complete. Start again from your TV.</p>');
+  const info = await result.json() as { status: string; deviceName?: string; userCode?: string; joinMode?: boolean };
+  if (info.status !== 'pending') return authPage('<p>This sign-in request has expired or is already complete. Start again from your TV.</p>');
+  const deviceLabel = escapeHtml(cleanDeviceName(info.deviceName));
+  const codeHtml = info.userCode ? `<p>Confirmation code: <strong style="font-size:1.4em;letter-spacing:0.15em">${escapeHtml(info.userCode)}</strong></p><p>Verify that this code matches the code shown on your TV before continuing.</p>` : '';
+  const modeNote = info.joinMode ? '<p>After sign-in, you will confirm whether this TV joins your existing family or links a new family.</p>' : '<p>After sign-in, you will confirm linking your account to this TV.</p>';
   const buttons = [['google', 'Google', env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET], ['github', 'GitHub', env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET]]
     .map(([provider, label, configured]) => configured ? `<p><a href="/v1/family-auth/sessions/${sessionId}/oauth/${provider}">Continue with ${label}</a></p>` : `<p>${label} sign-in is not configured yet.</p>`).join('');
-  return authPage(`<p>Choose an account to link to the family shown on your TV.</p>${buttons}<p>This request expires in five minutes.</p>`);
+  return authPage(`<p>TV device: <strong>${deviceLabel}</strong></p>${codeHtml}${modeNote}${buttons}<p>This request expires in five minutes.</p>`);
 }
 async function qrImage(request: Request, env: Env, sessionId: string): Promise<Response> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(sessionId)) return error(404, 'not_found');
@@ -774,11 +894,84 @@ async function oauthCallback(request: Request, env: Env, provider: string): Prom
       displayName = cleanDisplayName(account.name ?? account.login ?? '') || 'GitHub user';
     }
     if (!subject || subject.length > 255) throw new Error('provider');
-    const linked = await coordinator(env, 'auth/link', { sessionHash, familyId, provider, subject, displayName, now: Date.now() });
-    if (linked.status === 409) return authPage('<p>This account is already linked to another family. Sign in with a different account.</p>', 409);
-    if (!linked.ok) throw new Error('link');
-    return authPage(`<p>Welcome, ${escapeHtml(displayName)}. Your account is linked to this family. You can return to your TV.</p>`);
+    const confirmToken = newToken();
+    const prepared = await coordinator(env, 'auth/prepare-confirm', {
+      sessionHash, familyId, provider, subject,
+      subjectHash: await hashText(`${provider}:${subject}`),
+      displayName, confirmHash: await hashText(confirmToken), now: Date.now()
+    });
+    if (prepared.status === 409) return authPage('<p>This account is already linked to another family. Sign in with a different account.</p>', 409);
+    if (!prepared.ok) throw new Error('link');
+    const details = await prepared.json() as { action: string; displayName: string; deviceName: string; userCode: string };
+    const providerLabel = provider === 'google' ? 'Google' : 'GitHub';
+    const actionSummary = details.action === 'join_existing_family'
+      ? `<p>Action: <strong>Join existing family</strong> — TV <strong>${escapeHtml(details.deviceName)}</strong> will receive access to your existing family sync group.</p>`
+      : `<p>Action: <strong>Link this TV</strong> — your ${providerLabel} account will be linked to TV <strong>${escapeHtml(details.deviceName)}</strong>.</p>`;
+    return authPage(
+      `<p>Signed in as <strong>${escapeHtml(details.displayName)}</strong> (${providerLabel}).</p>`
+      + `<p>TV device: <strong>${escapeHtml(details.deviceName)}</strong></p>`
+      + `<p>Confirmation code: <strong style="font-size:1.5em;letter-spacing:0.15em">${escapeHtml(details.userCode)}</strong></p>`
+      + actionSummary
+      + `<p>Only confirm if you started this sign-in on this TV and the confirmation code matches your TV screen.</p>`
+      + `<form method="POST" action="/v1/family-auth/confirm">`
+      + `<input type="hidden" name="confirmToken" value="${escapeHtml(confirmToken)}">`
+      + `<p><button type="submit" name="decision" value="confirm" style="font:inherit;padding:0.6em 1.2em">Confirm</button> `
+      + `<button type="submit" name="decision" value="cancel" style="font:inherit;padding:0.6em 1.2em">Cancel</button></p>`
+      + `</form>`,
+      200,
+      true
+    );
   } catch { return authPage('<p>Sign-in could not be completed. Return to the TV and try again.</p>', 400); }
+}
+
+async function confirmAuth(request: Request, env: Env): Promise<Response> {
+  const body = await readBody(request);
+  const wantsJson = (request.headers.get('accept') ?? '').includes('application/json');
+  if ('status' in body) return wantsJson ? error(body.status, 'invalid_request') : authPage('<p>Invalid confirmation request.</p>', body.status);
+  let confirmToken = '', decision = 'confirm';
+  const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
+  if (contentType.includes('application/json')) {
+    try {
+      const parsed = JSON.parse(body.text) as Record<string, unknown>;
+      confirmToken = typeof parsed?.confirmToken === 'string' ? parsed.confirmToken : '';
+      decision = typeof parsed?.decision === 'string' ? parsed.decision : 'confirm';
+    } catch { return wantsJson ? error(400, 'invalid_json') : authPage('<p>Invalid confirmation request.</p>', 400); }
+  } else {
+    const params = new URLSearchParams(body.text);
+    confirmToken = params.get('confirmToken') ?? '';
+    decision = params.get('decision') ?? 'confirm';
+  }
+  if (!/^[A-Za-z0-9_-]{43}$/.test(confirmToken) || !['confirm', 'cancel'].includes(decision)) {
+    return wantsJson ? error(400, 'invalid_confirmation') : authPage('<p>This confirmation request is invalid or has expired. Start again from your TV.</p>', 400);
+  }
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const result = await coordinator(env, 'auth/confirm-link', {
+    confirmHash: await hashText(confirmToken), decision, ipHash: await hashText(ip), now: Date.now()
+  });
+  if (result.status === 429) {
+    return wantsJson ? error(429, 'rate_limited') : authPage('<p>Too many family sign-in confirmations. Please try again later.</p>', 429);
+  }
+  if (result.status === 409) {
+    return wantsJson ? result : authPage('<p>This account is already linked to another family. Sign in with a different account.</p>', 409);
+  }
+  if (!result.ok) {
+    return wantsJson ? error(result.status, 'invalid_confirmation') : authPage('<p>This confirmation request is invalid or has expired. Start again from your TV.</p>', 400);
+  }
+  const outcome = await result.json() as { cancelled?: boolean; linked?: boolean; displayName?: string; deviceName?: string; provider?: string; familyId?: string; sourceFamilyId?: string; transfer?: boolean };
+  if (outcome.cancelled) {
+    console.log(JSON.stringify({ event: 'family_auth_cancelled', provider: outcome.provider, deviceName: outcome.deviceName }));
+    return wantsJson ? json({ cancelled: true }) : authPage('<p>Sign-in cancelled. No changes were made to your TV or family.</p>');
+  }
+  console.log(JSON.stringify({
+    event: outcome.transfer ? 'family_auth_transfer_confirmed' : 'family_auth_link_confirmed',
+    provider: outcome.provider,
+    deviceName: outcome.deviceName,
+    sourceFamilyId: outcome.sourceFamilyId,
+    targetFamilyId: outcome.familyId
+  }));
+  return wantsJson
+    ? json({ linked: true, familyId: outcome.familyId, transfer: Boolean(outcome.transfer) })
+    : authPage(`<p>Welcome, ${escapeHtml(outcome.displayName ?? '')}. TV <strong>${escapeHtml(outcome.deviceName ?? 'TV')}</strong> is now linked to your family. You can return to your TV.</p>`);
 }
 
 async function sync(request: Request, env: Env, familyId: string, deviceId: string): Promise<Response> {
@@ -819,6 +1012,7 @@ export default {
     try {
       const url = new URL(request.url);
       if (url.pathname === '/v1/family-auth/sessions' && request.method === 'POST') return await createAuthSession(request, env);
+      if (url.pathname === '/v1/family-auth/confirm' && request.method === 'POST') return await confirmAuth(request, env);
       const claimMatch = /^\/v1\/family-auth\/sessions\/([^/]+)\/claim$/.exec(url.pathname);
       if (claimMatch && request.method === 'POST') return await claimFamily(request, env, claimMatch[1]);
       const authMatch = /^\/v1\/family-auth\/sessions\/([^/]+)(?:\/(oauth\/(google|github)|cancel))?$/.exec(url.pathname);

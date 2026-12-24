@@ -508,7 +508,7 @@ class AuditRound2FixesTest(unittest.TestCase):
                         ctx.prefs.edit().putBoolean("lanSyncEnabled", true).apply();
                         LanSyncManager.sIncomingProgress.clear();
                         LanSyncManager.sIncomingProgressAt.clear();
-                        Method claim = LanSyncManager.class.getDeclaredMethod("claimIncomingProgress", String.class, String.class, String.class);
+                        Method claim = LanSyncManager.class.getDeclaredMethod("claimIncomingProgress", String.class, String.class, String.class, String.class);
                         claim.setAccessible(true);
                         LanSyncManager.sIncomingProgress.put(peerA + ":active-pending", "pending");
                         LanSyncManager.sIncomingProgressAt.put(peerA + ":active-pending", 1L);
@@ -518,7 +518,7 @@ class AuditRound2FixesTest(unittest.TestCase):
                             LanSyncManager.sIncomingProgressAt.put(k, 100L + i);
                         }
                         SystemClock.now = 5000L;
-                        boolean claimed = (Boolean) claim.invoke(null, peerA, "fresh-msg", "127.0.0.1");
+                        boolean claimed = (Boolean) claim.invoke(null, peerA, "fresh-msg", null, "127.0.0.1");
                         if (!claimed) throw new AssertionError("Expected fresh-msg claim to succeed");
                         if (!"pending".equals(LanSyncManager.sIncomingProgress.get(peerA + ":active-pending"))) {
                             throw new AssertionError("Bounded eviction dropped active pending entry!");
