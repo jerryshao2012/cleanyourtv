@@ -116,21 +116,25 @@ class SyncHardeningFixesTest(unittest.TestCase):
         self.assertIn("sessionMonotonicFloor(", CLOCK_JAVA)
         self.assertIn('"floorElapsed"', CLOCK_JAVA)
         self.assertIn('"floorBootCount"', CLOCK_JAVA)
+        self.assertIn('"floorBootId"', CLOCK_JAVA)
+        self.assertIn('"floorBootEpoch"', CLOCK_JAVA)
         self.assertIn("Build.VERSION.SDK_INT < 24", CLOCK_JAVA)
         self.assertIn("Settings.Global.BOOT_COUNT", CLOCK_JAVA)
         self.assertIn("sessionMonotonicFloor(", MATH_JAVA)
 
-        self.assertIn("SyncClockMath;->sessionMonotonicFloor(JJJJJII)J", CLOCK_SMALI)
+        self.assertIn("SyncClockMath;->sessionMonotonicFloor(JJJJJIILjava/lang/String;Ljava/lang/String;J)J", CLOCK_SMALI)
         self.assertIn('"floorElapsed"', CLOCK_SMALI)
         self.assertIn('"floorBootCount"', CLOCK_SMALI)
+        self.assertIn('"floorBootId"', CLOCK_SMALI)
+        self.assertIn('"floorBootEpoch"', CLOCK_SMALI)
         self.assertRegex(CLOCK_SMALI, r"const/16 [vp]\d+, 0x18")
-        self.assertIn(".method static sessionMonotonicFloor(JJJJJII)J", MATH_SMALI)
+        self.assertIn(".method static sessionMonotonicFloor(JJJJJIILjava/lang/String;Ljava/lang/String;J)J", MATH_SMALI)
 
     def test_7_lan_receiver_recovers_with_backoff_and_inbound_uses_bounded_executor(self):
         self.assertIn("new ThreadPoolExecutor(", LAN_JAVA)
         self.assertIn("new LinkedBlockingQueue<Runnable>(MAX_INCOMING_QUEUE)", LAN_JAVA)
-        self.assertIn("new ThreadPoolExecutor.DiscardOldestPolicy()", LAN_JAVA)
-        self.assertIn("sIncomingExecutor.execute(new Runnable()", LAN_JAVA)
+        self.assertIn("new IncomingRejectedHandler()", LAN_JAVA)
+        self.assertIn("sIncomingExecutor.execute(new IncomingTask(", LAN_JAVA)
         self.assertIn("scheduleReceiverRestartLocked()", LAN_JAVA)
         self.assertIn("ReceiverRestartRunnable", LAN_JAVA)
         stop = method_body(LAN_JAVA, "public synchronized void stopReceiver()")
@@ -138,6 +142,8 @@ class SyncHardeningFixesTest(unittest.TestCase):
         self.assertIn("mReceiverGeneration++", stop)
 
         self.assertTrue((PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$ReceiverRestartRunnable.smali").is_file())
+        self.assertTrue((PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$IncomingTask.smali").is_file())
+        self.assertTrue((PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$IncomingRejectedHandler.smali").is_file())
         self.assertIn("Ljava/util/concurrent/ThreadPoolExecutor;", LAN_SMALI)
         self.assertIn("scheduleReceiverRestartLocked()V", LAN_SMALI)
 

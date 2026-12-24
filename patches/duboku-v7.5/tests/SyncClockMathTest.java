@@ -36,6 +36,23 @@ public final class SyncClockMathTest {
         // Reset floor (0) does not add slewElapsed to 0
         assert SyncClockMath.correctedTime(1_000L, 0L, 0L, 5_000L) == 1_000L;
 
+        // API < 24 boot_id change resets floor even when currentElapsed >= savedFloorElapsed and backward wall step is small
+        assert SyncClockMath.sessionMonotonicFloor(1_700_000_000_000L, -5_000L,
+                1_700_000_010_000L, 10_000L, 25_000L, -1, -1,
+                "boot-uuid-1", "boot-uuid-2", 1_699_999_990_000L) == 0L;
+        // API < 24 same boot_id keeps floor on small backward wall step
+        assert SyncClockMath.sessionMonotonicFloor(1_700_000_000_000L, -5_000L,
+                1_700_000_010_000L, 10_000L, 25_000L, -1, -1,
+                "boot-uuid-1", "boot-uuid-1", 1_699_999_990_000L) == 1_700_000_010_000L;
+        // API < 24 unreadable boot_id falls back to bootEpoch shift (> 2s forward) to detect reboot even when uptime grew
+        assert SyncClockMath.sessionMonotonicFloor(1_700_000_050_000L, -10_000L,
+                1_700_000_055_000L, 10_000L, 20_000L, -1, -1,
+                "", "", 1_700_000_000_000L) == 0L;
+        // API < 24 unreadable boot_id on same boot with backward wall step (bootEpoch decreased) keeps floor
+        assert SyncClockMath.sessionMonotonicFloor(1_700_000_005_000L, 0L,
+                1_700_000_010_000L, 10_000L, 20_000L, -1, -1,
+                "", "", 1_700_000_000_000L) == 1_700_000_010_000L;
+
         System.out.println("Sync clock math tests passed");
     }
 }

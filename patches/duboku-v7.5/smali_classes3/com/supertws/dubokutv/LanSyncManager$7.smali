@@ -30,7 +30,7 @@
         }
     .end annotation
 
-    .line 1158
+    .line 1201
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -43,7 +43,7 @@
 .method public run()V
     .locals 4
 
-    .line 1160
+    .line 1203
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
     iget-object v0, v0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
@@ -56,7 +56,7 @@
 
     if-eqz v0, :cond_0
 
-    .line 1161
+    .line 1204
     :try_start_0
     new-instance v0, Lorg/json/JSONObject;
 
@@ -80,7 +80,7 @@
 
     const-string v2, "nonce"
 
-    .line 1162
+    .line 1205
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
     move-result-object v3
@@ -93,7 +93,7 @@
 
     move-result-object v0
 
-    .line 1163
+    .line 1206
     invoke-virtual {v0}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
     move-result-object v0
@@ -102,7 +102,7 @@
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 1164
+    .line 1207
     goto :goto_0
 
     :catch_0
@@ -138,7 +138,7 @@
 
     invoke-static {v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1165
+    .line 1208
     :cond_0
     :goto_0
     const-wide/16 v2, 0x7d0
@@ -159,7 +159,7 @@
 
     invoke-virtual {v0}, Ljava/lang/Thread;->interrupt()V
 
-    .line 1166
+    .line 1209
     :goto_1
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
@@ -169,7 +169,7 @@
 
     move-result-object v0
 
-    .line 1167
+    .line 1210
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
 
     move-result-object v2
@@ -180,14 +180,14 @@
 
     invoke-static {v2, v3}, Lcom/supertws/dubokutv/CloudSyncClient;->registerFamily(Ljava/lang/String;Ljava/lang/String;)Z
 
-    .line 1168
+    .line 1211
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->isLanSyncEnabled()Z
 
     move-result v2
 
     if-eqz v2, :cond_1
 
-    .line 1169
+    .line 1212
     :try_start_2
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
@@ -211,14 +211,14 @@
 
     goto :goto_2
 
-    .line 1170
+    .line 1213
     :catch_2
     move-exception v0
 
     :goto_2
     nop
 
-    .line 1172
+    .line 1215
     :cond_1
     return-void
 .end method
