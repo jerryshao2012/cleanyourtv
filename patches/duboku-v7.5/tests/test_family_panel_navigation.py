@@ -72,7 +72,8 @@ class FamilyPanelNavigationTest(unittest.TestCase):
         self.assertIn("setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS)", source)
         self.assertIn("setFocusable(true)", source)
         self.assertIn("onRequestFocusInDescendants(int direction, Rect previouslyFocusedRect)", source)
-        self.assertIn("(accountLinked ? cloudSyncToggle : authLinkButton).requestFocus(direction, previouslyFocusedRect)", source)
+        self.assertIn("android.view.View target = (accountLinked && cloudSyncToggle != null) ? cloudSyncToggle : authLinkButton;", source)
+        self.assertIn("if (target != null) return target.requestFocus(direction, previouslyFocusedRect);", source)
         self.assertIn("onRequestFocusInDescendants(ILandroid/graphics/Rect;)Z", smali)
         self.assertIn("cloudSyncToggle", smali)
         home = source.split("private void showHome()", 1)[1].split("private void startAuth()", 1)[0]

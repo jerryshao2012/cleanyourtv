@@ -41,6 +41,7 @@ public final class CloudSyncClient {
     public static final String BASE_URL = "https://cleantv-r2-sync.jerry-shao.workers.dev";
     private static final String TAG = "R2Sync";
     private static final int MAX_BODY_BYTES = 65_536;
+    private static final int MAX_RESPONSE_BYTES = 262_144;
     private static final ScheduledExecutorService QUEUE = Executors.newSingleThreadScheduledExecutor();
     private static final ScheduledExecutorService UPLOAD_QUEUE = Executors.newSingleThreadScheduledExecutor();
     private static final ExecutorService CAPTURE_QUEUE = new ThreadPoolExecutor(
@@ -910,8 +911,19 @@ public final class CloudSyncClient {
 
     private static String enc(String value) throws Exception { return URLEncoder.encode(value, "UTF-8"); }
     private static String read(InputStream in) throws Exception {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n;
-        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-        in.close(); return out.toString("UTF-8");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                if (out.size() + n > MAX_RESPONSE_BYTES) {
+                    throw new java.io.IOException("response_too_large");
+                }
+                out.write(buf, 0, n);
+            }
+            return out.toString("UTF-8");
+        } finally {
+            in.close();
+        }
     }
 }

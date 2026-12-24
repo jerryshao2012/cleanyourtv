@@ -590,6 +590,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public boolean requestFocus(int d, Rect r) { return true; }
                     public void scrollTo(int x, int y) {}
                     public boolean dispatchKeyEvent(KeyEvent e) { return false; }
+                    protected void onAttachedToWindow() {}
                     protected void onDetachedFromWindow() {}
                 }
             """,
@@ -897,6 +898,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 import android.content.ContentValues;
                 import android.database.Cursor;
                 public class SQLiteDatabase {
+                    public static final int CONFLICT_ABORT = 2;
                     public static final int CONFLICT_REPLACE = 5;
                     public volatile int inserts;
                     public void beginTransaction() {}
@@ -1097,9 +1099,11 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         String peerId = "00000000-0000-0000-0000-000000000002";
                         String smallerFamily = "00000000-0000-0000-0000-000000000001";
                         String secret = android.util.Base64.encodeToString(new byte[32], android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+                        String offerNonce = LanSyncManager.registerDiscoveryNonce();
                         String offerJson = new JSONObject()
                                 .put("action", "FAMILY_OFFER")
                                 .put("from", peerId)
+                                .put("nonce", offerNonce)
                                 .put("familyId", smallerFamily)
                                 .put("familySecret", secret)
                                 .toString();

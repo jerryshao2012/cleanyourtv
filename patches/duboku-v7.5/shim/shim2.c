@@ -111,10 +111,35 @@ extern void _exit(int) __attribute__((noreturn));
 #define SIGSEGV_ 11
 #define SA_SIGINFO_ 0x4
 
-/* bionic struct sigaction（arm64/arm 通用近似布局）:
- * handler 指针 @0；其后 mask(8B arm64/4B arm)；flags 跟随。给 256B 缓冲，
- * 两种候选布局都尝试（flags@16 / flags@8）。 */
-struct sa256 { unsigned long long b[32]; };
+/* bionic API 22 struct sigaction:
+ *   ARM64 (LP64): sa_flags@0 (u32 + 4B pad), sa_sigaction@8, sa_mask@16, sa_restorer@24
+ *   ARM32 (ILP32): sa_sigaction@0, sa_mask@4, sa_flags@8, sa_restorer@12
+ * Verified against AOSP android-5.1.1_r38 bionic <signal.h> & <asm/signal.h>. */
+#if defined(__aarch64__)
+struct shim_sigaction {
+    unsigned int sa_flags;
+    void (*sa_sigaction)(int, void *, void *);
+    unsigned long sa_mask;
+    void (*sa_restorer)(void);
+};
+_Static_assert(__builtin_offsetof(struct shim_sigaction, sa_flags) == 0, "arm64 sa_flags offset");
+_Static_assert(__builtin_offsetof(struct shim_sigaction, sa_sigaction) == 8, "arm64 sa_sigaction offset");
+_Static_assert(__builtin_offsetof(struct shim_sigaction, sa_mask) == 16, "arm64 sa_mask offset");
+_Static_assert(__builtin_offsetof(struct shim_sigaction, sa_restorer) == 24, "arm64 sa_restorer offset");
+_Static_assert(sizeof(struct shim_sigaction) == 32, "arm64 sigaction size");
+#elif defined(__arm__)
+struct shim_sigaction {
+    void (*sa_sigaction)(int, void *, void *);
+    unsigned long sa_mask;
+    unsigned long sa_flags;
+    void (*sa_restorer)(void);
+};
+_Static_assert(__builtin_offsetof(struct shim_sigaction, sa_sigaction) == 0, "arm32 sa_sigaction offset");
+_Static_assert(__builtin_offsetof(struct shim_sigaction, sa_mask) == 4, "arm32 sa_mask offset");
+_Static_assert(__builtin_offsetof(struct shim_sigaction, sa_flags) == 8, "arm32 sa_flags offset");
+_Static_assert(__builtin_offsetof(struct shim_sigaction, sa_restorer) == 12, "arm32 sa_restorer offset");
+_Static_assert(sizeof(struct shim_sigaction) == 16, "arm32 sigaction size");
+#endif
 
 static const char *kPath = "/sdcard/duboku_crash.txt";
 #define O_WRONLY_ 1
@@ -137,11 +162,57 @@ static int hx(unsigned long long v, char *out) {
     return n;
 }
 
+static int decu(unsigned int v, char *out) {
+    char t[12]; int i = 12, n = 0;
+    if (v == 0) { out[0] = '0'; return 1; }
+    while (v && i > 0) {
+        unsigned int q = v / 10U;
+        t[--i] = (char)('0' + (v - q * 10U));
+        v = q;
+    }
+    while (i < 12) out[n++] = t[i++];
+    return n;
+}
+
 #if defined(__aarch64__)
-#define UC_FAULT 48
-#define UC_LR    288
-#define UC_SP    296
-#define UC_PC    304
+/* Freestanding bionic ARM64 (LP64) layout matching AOSP android-5.1.1_r38
+ * <sys/ucontext.h> and <asm/sigcontext.h>. Note __reserved[4096] has 16-byte
+ * alignment, inserting 8 bytes of padding after __padding[120] so uc_mcontext
+ * starts at offset 176 (not 168). */
+typedef struct {
+    void *ss_sp;
+    int ss_flags;
+    unsigned long ss_size;
+} shim_stack_t;
+
+struct sigcontext {
+    u64 fault_address;
+    u64 regs[31];
+    u64 sp;
+    u64 pc;
+    u64 pstate;
+    unsigned char __reserved[4096] __attribute__((__aligned__(16)));
+};
+
+typedef struct ucontext {
+    unsigned long uc_flags;
+    struct ucontext *uc_link;
+    shim_stack_t uc_stack;
+    unsigned long uc_sigmask;
+    char __padding[128 - sizeof(unsigned long)];
+    struct sigcontext uc_mcontext;
+} ucontext_t;
+
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext) == 176, "arm64 uc_mcontext offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.fault_address) == 176, "arm64 fault_address offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.regs[30]) == 424, "arm64 lr offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.sp) == 432, "arm64 sp offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.pc) == 440, "arm64 pc offset");
+
+#define UC_FAULT __builtin_offsetof(ucontext_t, uc_mcontext.fault_address)
+#define UC_LR    __builtin_offsetof(ucontext_t, uc_mcontext.regs[30])
+#define UC_SP    __builtin_offsetof(ucontext_t, uc_mcontext.sp)
+#define UC_PC    __builtin_offsetof(ucontext_t, uc_mcontext.pc)
 #elif defined(__arm__)
 #  if defined(__has_include)
 #    if __has_include(<ucontext.h>)
@@ -251,16 +322,12 @@ static void handler(int sig, void *si, void *ucv) {
 }
 
 static int try_install(int sig) {
-    struct sa256 a;
-    for (int i = 0; i < 32; i++) a.b[i] = 0;
-    a.b[0] = (unsigned long long)(void *)&handler;
-    a.b[2] = SA_SIGINFO_;           /* 布局 A: flags@16 */
-    if (sigaction(sig, &a, 0) == 0) return 1;
-    for (int i = 0; i < 32; i++) a.b[i] = 0;
-    a.b[0] = (unsigned long long)(void *)&handler;
-    a.b[1] = SA_SIGINFO_;           /* 布局 B: flags@8 */
-    if (sigaction(sig, &a, 0) == 0) return 1;
-    return 0;
+    struct shim_sigaction a;
+    a.sa_sigaction = &handler;
+    a.sa_mask = 0;
+    a.sa_flags = SA_SIGINFO_;
+    a.sa_restorer = 0;
+    return sigaction(sig, &a, 0) == 0 ? 1 : 0;
 }
 
 __attribute__((constructor))
@@ -285,7 +352,9 @@ void dbg_ensure(void) {
 /* ---------------- exit/_exit 拦截（区分主动退出 vs SIGKILL） ---------------- */
 static void raw_exit_group(int code) {
 #if defined(__aarch64__)
-    __asm__ volatile("mov x8, #94\n mov x0, %0\n svc #0" :: "r"(code) : "x8", "x0");
+    register long x8 __asm__("x8") = 94;
+    register long x0 __asm__("x0") = code;
+    __asm__ volatile("svc #0" : : "r"(x8), "r"(x0) : "memory");
 #else
     register int r7 __asm__("r7") = 248;
     register int r0 __asm__("r0") = code;
@@ -311,16 +380,18 @@ void exit(int code) __attribute__((weak, alias("_exit")));
 /* ---------------- kill/tgkill/abort 拦截（定位延迟自毁者） ---------------- */
 extern int getpid(void);
 static int read_comm(char *out, int cap) {
-    /* /proc/self/task/<tid>/comm */
+    /* /proc/self/task/<decimal-tid>/comm (or /proc/self/comm when tid <= 0) */
     char path[64];
     int tid;
     int fd, n, i = 0;
+    /* gettid = syscall 178 (arm64) / 224 (arm32) */
 #if defined(__aarch64__)
-    __asm__ volatile("mov %0, xzr" : "=r"(tid)); /* 占位，下面用 gettid syscall */
-#endif
-    /* gettid = syscall 178 (arm64) / 224 (arm32)? 直接用 syscall 号： */
-#if defined(__aarch64__)
-    __asm__ volatile("mov x8, #178\n svc #0" : "=r"(tid) :: "x8", "memory");
+    {
+        register long x8 __asm__("x8") = 178;
+        register long x0 __asm__("x0");
+        __asm__ volatile("svc #0" : "=r"(x0) : "r"(x8) : "memory");
+        tid = (int)x0;
+    }
 #else
     {
         register int r7 __asm__("r7") = 224;
@@ -330,13 +401,15 @@ static int read_comm(char *out, int cap) {
     }
 #endif
     n = 0;
-    /* 手工拼 /proc/self/task/%d/comm */
-    {
+    if (tid <= 0) {
+        const char *fallback = "/proc/self/comm";
+        while (fallback[i]) path[n++] = fallback[i++];
+        path[n] = 0;
+    } else {
         const char *p1 = "/proc/self/task/";
         const char *p2 = "/comm";
         while (p1[i]) path[n++] = p1[i++];
-        if (tid <= 0) { path[n++] = 's'; path[n++] = 'e'; path[n++] = 'l'; path[n++] = 'f'; }
-        else n += hx(tid, path + n);
+        n += decu((unsigned int)tid, path + n);
         i = 0;
         while (p2[i]) path[n++] = p2[i++];
         path[n] = 0;
