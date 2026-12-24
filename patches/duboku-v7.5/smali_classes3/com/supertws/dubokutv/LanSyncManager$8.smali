@@ -22,7 +22,7 @@
 .method constructor <init>(Landroid/content/Context;)V
     .locals 0
 
-    .line 1227
+    .line 1246
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$8;->val$context:Landroid/content/Context;
 
     invoke-direct {p0}, Landroid/net/ConnectivityManager$NetworkCallback;-><init>()V
@@ -35,14 +35,14 @@
 .method public onAvailable(Landroid/net/Network;)V
     .locals 0
 
-    .line 1229
+    .line 1248
     iget-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$8;->val$context:Landroid/content/Context;
 
     invoke-static {p1}, Lcom/supertws/dubokutv/CloudSyncClient;->onNetworkAvailable(Landroid/content/Context;)V
 
-    .line 1230
+    .line 1249
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->syncLanClock()V
 
-    .line 1231
+    .line 1250
     return-void
 .end method

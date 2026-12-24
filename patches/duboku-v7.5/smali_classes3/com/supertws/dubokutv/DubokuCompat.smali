@@ -21,7 +21,7 @@
 
 # direct methods
 .method static constructor <clinit>()V
-    .locals 9
+    .locals 8
 
     .line 26
     const/4 v0, 0x0
@@ -51,84 +51,84 @@
     sput-boolean v0, Lcom/supertws/dubokutv/DubokuCompat;->sPropsLoaded:Z
 
     .line 33
-    const/4 v1, 0x4
-
-    new-array v2, v1, [B
-
-    fill-array-data v2, :array_0
-
-    new-array v3, v1, [B
-
-    fill-array-data v3, :array_1
-
-    new-array v4, v1, [B
-
-    fill-array-data v4, :array_2
-
-    new-array v5, v1, [B
-
-    fill-array-data v5, :array_3
-
-    new-array v6, v1, [B
-
-    fill-array-data v6, :array_4
-
-    new-array v7, v1, [B
-
-    fill-array-data v7, :array_5
-
-    const/4 v8, 0x6
-
-    new-array v8, v8, [[B
-
-    aput-object v2, v8, v0
-
-    const/4 v2, 0x1
-
-    aput-object v3, v8, v2
-
-    const/4 v3, 0x2
-
-    aput-object v4, v8, v3
-
-    const/4 v4, 0x3
-
-    aput-object v5, v8, v4
-
-    aput-object v6, v8, v1
-
-    const/4 v5, 0x5
-
-    aput-object v7, v8, v5
-
-    sput-object v8, Lcom/supertws/dubokutv/DubokuCompat;->DEFAULT_CF_IPS:[[B
-
-    .line 42
-    new-array v5, v1, [B
-
-    fill-array-data v5, :array_6
-
-    new-array v6, v1, [B
-
-    fill-array-data v6, :array_7
-
-    new-array v7, v1, [B
-
-    fill-array-data v7, :array_8
-
-    new-array v8, v1, [B
-
-    fill-array-data v8, :array_9
+    const/4 v1, 0x6
 
     new-array v1, v1, [[B
 
-    aput-object v5, v1, v0
+    const/4 v2, 0x4
 
-    aput-object v6, v1, v2
+    new-array v3, v2, [B
 
-    aput-object v7, v1, v3
+    fill-array-data v3, :array_0
 
-    aput-object v8, v1, v4
+    aput-object v3, v1, v0
+
+    new-array v3, v2, [B
+
+    fill-array-data v3, :array_1
+
+    const/4 v4, 0x1
+
+    aput-object v3, v1, v4
+
+    new-array v3, v2, [B
+
+    fill-array-data v3, :array_2
+
+    const/4 v5, 0x2
+
+    aput-object v3, v1, v5
+
+    new-array v3, v2, [B
+
+    fill-array-data v3, :array_3
+
+    const/4 v6, 0x3
+
+    aput-object v3, v1, v6
+
+    new-array v3, v2, [B
+
+    fill-array-data v3, :array_4
+
+    aput-object v3, v1, v2
+
+    new-array v3, v2, [B
+
+    fill-array-data v3, :array_5
+
+    const/4 v7, 0x5
+
+    aput-object v3, v1, v7
+
+    sput-object v1, Lcom/supertws/dubokutv/DubokuCompat;->DEFAULT_CF_IPS:[[B
+
+    .line 42
+    new-array v1, v2, [[B
+
+    new-array v3, v2, [B
+
+    fill-array-data v3, :array_6
+
+    aput-object v3, v1, v0
+
+    new-array v0, v2, [B
+
+    fill-array-data v0, :array_7
+
+    aput-object v0, v1, v4
+
+    new-array v0, v2, [B
+
+    fill-array-data v0, :array_8
+
+    aput-object v0, v1, v5
+
+    new-array v0, v2, [B
+
+    fill-array-data v0, :array_9
+
+    aput-object v0, v1, v6
 
     sput-object v1, Lcom/supertws/dubokutv/DubokuCompat;->DEFAULT_TMDB_IPS:[[B
 
@@ -220,17 +220,17 @@
 .method private constructor <init>()V
     .locals 0
 
-    .line 633
+    .line 676
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 634
+    .line 677
     return-void
 .end method
 
 .method private static applySchemeCompat(Ljava/lang/String;)Ljava/lang/String;
     .locals 2
 
-    .line 286
+    .line 307
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x1a
@@ -247,7 +247,7 @@
 
     if-eqz v0, :cond_0
 
-    .line 287
+    .line 308
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -274,7 +274,7 @@
 
     return-object p0
 
-    .line 289
+    .line 310
     :cond_0
     return-object p0
 .end method
@@ -282,77 +282,77 @@
 .method public static createAudioTrack(Landroid/media/AudioAttributes;IIIIII)Landroid/media/AudioTrack;
     .locals 9
 
-    .line 211
+    .line 214
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x17
 
     if-lt v0, v1, :cond_0
 
-    .line 212
+    .line 215
     new-instance v0, Landroid/media/AudioFormat$Builder;
 
     invoke-direct {v0}, Landroid/media/AudioFormat$Builder;-><init>()V
 
-    .line 213
+    .line 216
     invoke-virtual {v0, p1}, Landroid/media/AudioFormat$Builder;->setSampleRate(I)Landroid/media/AudioFormat$Builder;
 
     move-result-object p1
 
-    .line 214
+    .line 217
     invoke-virtual {p1, p2}, Landroid/media/AudioFormat$Builder;->setChannelMask(I)Landroid/media/AudioFormat$Builder;
 
     move-result-object p1
 
-    .line 215
+    .line 218
     invoke-virtual {p1, p3}, Landroid/media/AudioFormat$Builder;->setEncoding(I)Landroid/media/AudioFormat$Builder;
 
     move-result-object p1
 
-    .line 216
+    .line 219
     invoke-virtual {p1}, Landroid/media/AudioFormat$Builder;->build()Landroid/media/AudioFormat;
 
     move-result-object p1
 
-    .line 217
+    .line 220
     new-instance p2, Landroid/media/AudioTrack$Builder;
 
     invoke-direct {p2}, Landroid/media/AudioTrack$Builder;-><init>()V
 
-    .line 218
+    .line 221
     invoke-virtual {p2, p0}, Landroid/media/AudioTrack$Builder;->setAudioAttributes(Landroid/media/AudioAttributes;)Landroid/media/AudioTrack$Builder;
 
     move-result-object p0
 
-    .line 219
+    .line 222
     invoke-virtual {p0, p1}, Landroid/media/AudioTrack$Builder;->setAudioFormat(Landroid/media/AudioFormat;)Landroid/media/AudioTrack$Builder;
 
     move-result-object p0
 
-    .line 220
+    .line 223
     invoke-virtual {p0, p6}, Landroid/media/AudioTrack$Builder;->setTransferMode(I)Landroid/media/AudioTrack$Builder;
 
     move-result-object p0
 
-    .line 221
+    .line 224
     invoke-virtual {p0, p4}, Landroid/media/AudioTrack$Builder;->setBufferSizeInBytes(I)Landroid/media/AudioTrack$Builder;
 
     move-result-object p0
 
-    .line 222
+    .line 225
     invoke-virtual {p0, p5}, Landroid/media/AudioTrack$Builder;->setSessionId(I)Landroid/media/AudioTrack$Builder;
 
     move-result-object p0
 
-    .line 223
+    .line 226
     invoke-virtual {p0}, Landroid/media/AudioTrack$Builder;->build()Landroid/media/AudioTrack;
 
     move-result-object p0
 
-    .line 217
+    .line 220
     return-object p0
 
-    .line 225
+    .line 228
     :cond_0
     if-eqz p0, :cond_1
 
@@ -365,21 +365,21 @@
     :cond_1
     const/4 p0, 0x1
 
-    .line 226
+    .line 229
     :goto_0
     nop
 
-    .line 227
+    .line 230
     const/4 v0, 0x4
 
     if-ne p0, v0, :cond_2
 
-    .line 228
+    .line 231
     const/4 v2, 0x4
 
     goto :goto_1
 
-    .line 229
+    .line 232
     :cond_2
     const/4 v0, 0x6
 
@@ -387,42 +387,44 @@
 
     if-ne p0, v0, :cond_3
 
-    .line 230
+    .line 233
     const/4 v2, 0x2
 
     goto :goto_1
 
-    .line 231
+    .line 234
     :cond_3
     const/4 v0, 0x5
 
     if-ne p0, v0, :cond_4
 
-    .line 232
+    .line 235
     const/4 v2, 0x5
 
     goto :goto_1
 
-    .line 233
+    .line 236
     :cond_4
     if-ne p0, v1, :cond_5
 
-    .line 234
+    .line 237
     const/4 v0, 0x0
 
     const/4 v2, 0x0
 
     goto :goto_1
 
-    .line 233
+    .line 236
     :cond_5
     const/4 v0, 0x3
 
     const/4 v2, 0x3
 
-    .line 236
+    .line 239
     :goto_1
-    new-instance v1, Landroid/media/AudioTrack;
+    new-instance p0, Landroid/media/AudioTrack;
+
+    move-object v1, p0
 
     move v3, p1
 
@@ -432,19 +434,19 @@
 
     move v6, p4
 
-    move v8, p5
-
     move v7, p6
+
+    move v8, p5
 
     invoke-direct/range {v1 .. v8}, Landroid/media/AudioTrack;-><init>(IIIIIII)V
 
-    return-object v1
+    return-object p0
 .end method
 
 .method public static enableTls12(Ljavax/net/ssl/SSLSocket;)V
     .locals 7
 
-    .line 581
+    .line 624
     const-string v0, "TLSv1.1"
 
     sget v1, Landroid/os/Build$VERSION;->SDK_INT:I
@@ -453,19 +455,19 @@
 
     if-ge v1, v2, :cond_6
 
-    .line 583
+    .line 626
     :try_start_0
     invoke-virtual {p0}, Ljavax/net/ssl/SSLSocket;->getSupportedProtocols()[Ljava/lang/String;
 
     move-result-object v1
 
-    .line 584
+    .line 627
     if-eqz v1, :cond_5
 
-    .line 585
+    .line 628
     nop
 
-    .line 586
+    .line 629
     array-length v2, v1
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
@@ -482,22 +484,22 @@
     :try_start_1
     aget-object v6, v1, v4
 
-    .line 587
+    .line 630
     invoke-virtual {v5, v6}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v6
 
     if-eqz v6, :cond_0
 
-    .line 588
+    .line 631
     nop
 
-    .line 589
+    .line 632
     const/4 v1, 0x1
 
     goto :goto_1
 
-    .line 586
+    .line 629
     :cond_0
     add-int/lit8 v4, v4, 0x1
 
@@ -506,31 +508,31 @@
     :cond_1
     const/4 v1, 0x0
 
-    .line 592
+    .line 635
     :goto_1
     if-eqz v1, :cond_5
 
-    .line 593
+    .line 636
     invoke-virtual {p0}, Ljavax/net/ssl/SSLSocket;->getEnabledProtocols()[Ljava/lang/String;
 
     move-result-object v1
 
-    .line 594
+    .line 637
     new-instance v2, Ljava/util/ArrayList;
 
     invoke-direct {v2}, Ljava/util/ArrayList;-><init>()V
 
-    .line 595
+    .line 638
     if-eqz v1, :cond_2
 
-    .line 596
+    .line 639
     invoke-static {v1}, Ljava/util/Arrays;->asList([Ljava/lang/Object;)Ljava/util/List;
 
     move-result-object v1
 
     invoke-interface {v2, v1}, Ljava/util/List;->addAll(Ljava/util/Collection;)Z
 
-    .line 598
+    .line 641
     :cond_2
     invoke-interface {v2, v5}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
 
@@ -538,10 +540,10 @@
 
     if-nez v1, :cond_3
 
-    .line 599
+    .line 642
     invoke-interface {v2, v5}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 601
+    .line 644
     :cond_3
     invoke-interface {v2, v0}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
 
@@ -549,10 +551,10 @@
 
     if-nez v1, :cond_4
 
-    .line 602
+    .line 645
     invoke-interface {v2, v0}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 604
+    .line 647
     :cond_4
     new-array v0, v3, [Ljava/lang/String;
 
@@ -566,15 +568,15 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 608
+    .line 651
     :cond_5
     goto :goto_2
 
-    .line 607
+    .line 650
     :catchall_0
     move-exception p0
 
-    .line 610
+    .line 653
     :cond_6
     :goto_2
     return-void
@@ -622,13 +624,11 @@
 
     invoke-virtual {v1, p0}, Ljava/util/Properties;->containsKey(Ljava/lang/Object;)Z
 
-    move-result v1
+    move-result v2
 
-    if-eqz v1, :cond_1
+    if-eqz v2, :cond_1
 
     .line 142
-    sget-object v1, Lcom/supertws/dubokutv/DubokuCompat;->sCacheProps:Ljava/util/Properties;
-
     invoke-virtual {v1, p0}, Ljava/util/Properties;->remove(Ljava/lang/Object;)Ljava/lang/Object;
 
     .line 143
@@ -673,16 +673,16 @@
         }
     .end annotation
 
-    .line 293
+    .line 314
     nop
 
-    .line 294
+    .line 315
     nop
 
-    .line 295
+    .line 316
     nop
 
-    .line 298
+    .line 319
     const/4 v0, 0x0
 
     move-object v2, p2
@@ -690,164 +690,164 @@
     const/4 v1, 0x0
 
     :goto_0
-    const/16 v3, 0x130
+    const/4 v3, 0x3
 
-    const/4 v4, 0x3
+    const/16 v4, 0x130
 
     const/4 v5, 0x0
 
-    if-ge v1, v4, :cond_9
+    if-ge v1, v3, :cond_9
 
-    .line 299
+    .line 320
     nop
 
-    .line 300
+    .line 321
     invoke-virtual {v2, p2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result v6
+    move-result v3
 
-    if-nez v6, :cond_0
+    if-nez v3, :cond_0
 
-    .line 301
+    .line 322
     invoke-virtual {p1}, Lokhttp3/c0;->b()Lokhttp3/b0;
 
-    move-result-object v6
+    move-result-object v3
 
-    .line 302
-    invoke-virtual {v6, v2}, Lokhttp3/b0;->f(Ljava/lang/String;)V
+    .line 323
+    invoke-virtual {v3, v2}, Lokhttp3/b0;->f(Ljava/lang/String;)V
 
-    .line 303
-    invoke-virtual {v6}, Lokhttp3/b0;->b()Lokhttp3/c0;
+    .line 324
+    invoke-virtual {v3}, Lokhttp3/b0;->b()Lokhttp3/c0;
 
-    move-result-object v6
+    move-result-object v3
 
     goto :goto_1
 
-    .line 300
+    .line 321
     :cond_0
-    move-object v6, p1
+    move-object v3, p1
 
-    .line 306
+    .line 327
     :goto_1
     :try_start_0
-    invoke-virtual {p0, v6}, Lokhttp3/z;->a(Lokhttp3/c0;)Lokhttp3/internal/connection/i;
+    invoke-virtual {p0, v3}, Lokhttp3/z;->a(Lokhttp3/c0;)Lokhttp3/internal/connection/i;
 
-    move-result-object v6
+    move-result-object v3
 
-    invoke-static {v6}, Lcom/google/firebase/perf/network/FirebasePerfOkHttpClient;->execute(Lokhttp3/i;)Lokhttp3/i0;
+    invoke-static {v3}, Lcom/google/firebase/perf/network/FirebasePerfOkHttpClient;->execute(Lokhttp3/i;)Lokhttp3/i0;
 
-    move-result-object v6
+    move-result-object v3
 
-    .line 307
-    invoke-virtual {v6}, Lokhttp3/i0;->i()Z
+    .line 328
+    invoke-virtual {v3}, Lokhttp3/i0;->i()Z
 
-    move-result v7
+    move-result v6
 
-    if-nez v7, :cond_7
+    if-nez v6, :cond_7
 
-    iget v7, v6, Lokhttp3/i0;->d:I
+    iget v6, v3, Lokhttp3/i0;->d:I
 
-    if-ne v7, v3, :cond_1
+    if-ne v6, v4, :cond_1
 
     goto :goto_3
 
-    .line 311
+    .line 332
     :cond_1
-    iget v7, v6, Lokhttp3/i0;->d:I
+    iget v6, v3, Lokhttp3/i0;->d:I
 
-    const/16 v8, 0x12d
+    const/16 v7, 0x12d
 
-    if-eq v7, v8, :cond_2
+    if-eq v6, v7, :cond_2
 
-    iget v7, v6, Lokhttp3/i0;->d:I
+    iget v6, v3, Lokhttp3/i0;->d:I
 
-    const/16 v8, 0x12e
+    const/16 v7, 0x12e
 
-    if-eq v7, v8, :cond_2
+    if-eq v6, v7, :cond_2
 
-    iget v7, v6, Lokhttp3/i0;->d:I
+    iget v6, v3, Lokhttp3/i0;->d:I
 
-    const/16 v8, 0x133
+    const/16 v7, 0x133
 
-    if-eq v7, v8, :cond_2
+    if-eq v6, v7, :cond_2
 
-    iget v7, v6, Lokhttp3/i0;->d:I
+    iget v6, v3, Lokhttp3/i0;->d:I
 
-    const/16 v8, 0x134
+    const/16 v7, 0x134
 
-    if-ne v7, v8, :cond_4
+    if-ne v6, v7, :cond_4
 
-    .line 312
+    .line 333
     :cond_2
-    const-string v7, "Location"
+    const-string v6, "Location"
 
-    invoke-virtual {v6, v7}, Lokhttp3/i0;->g(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v3, v6}, Lokhttp3/i0;->g(Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v7
+    move-result-object v6
 
-    .line 313
-    if-eqz v7, :cond_4
+    .line 334
+    if-eqz v6, :cond_4
 
-    invoke-virtual {v7}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v6}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v8
+    move-result v7
 
-    if-nez v8, :cond_4
+    if-nez v7, :cond_4
 
-    .line 314
-    iget v8, v6, Lokhttp3/i0;->d:I
+    .line 335
+    iget v7, v3, Lokhttp3/i0;->d:I
 
-    invoke-static {v2, v8}, Lcom/supertws/dubokutv/DubokuCompat;->logImageHttpCode(Ljava/lang/String;I)V
+    invoke-static {v2, v7}, Lcom/supertws/dubokutv/DubokuCompat;->logImageHttpCode(Ljava/lang/String;I)V
 
-    .line 315
-    iget-object v8, v6, Lokhttp3/i0;->i:Lokhttp3/j0;
+    .line 336
+    iget-object v7, v3, Lokhttp3/i0;->i:Lokhttp3/j0;
     :try_end_0
     .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_0
 
-    if-eqz v8, :cond_3
+    if-eqz v7, :cond_3
 
-    .line 316
+    .line 337
     :try_start_1
-    iget-object v6, v6, Lokhttp3/i0;->i:Lokhttp3/j0;
+    iget-object v3, v3, Lokhttp3/i0;->i:Lokhttp3/j0;
 
-    invoke-virtual {v6}, Lokhttp3/j0;->close()V
+    invoke-virtual {v3}, Lokhttp3/j0;->close()V
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
     goto :goto_2
 
     :catchall_0
-    move-exception v6
+    move-exception v3
 
-    .line 318
+    .line 339
     :cond_3
     :goto_2
     :try_start_2
-    invoke-static {v7}, Lcom/supertws/dubokutv/DubokuCompat;->applySchemeCompat(Ljava/lang/String;)Ljava/lang/String;
+    invoke-static {v6}, Lcom/supertws/dubokutv/DubokuCompat;->applySchemeCompat(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v2
 
-    .line 319
+    .line 340
     nop
 
-    .line 298
+    .line 319
     add-int/lit8 v1, v1, 0x1
 
     goto :goto_0
 
-    .line 323
+    .line 344
     :cond_4
-    iget v1, v6, Lokhttp3/i0;->d:I
+    iget v1, v3, Lokhttp3/i0;->d:I
 
-    const/16 v7, 0x193
+    const/16 v6, 0x193
 
-    if-eq v1, v7, :cond_5
+    if-eq v1, v6, :cond_5
 
-    iget v1, v6, Lokhttp3/i0;->d:I
+    iget v1, v3, Lokhttp3/i0;->d:I
 
-    const/16 v7, 0x1c3
+    const/16 v6, 0x1c3
 
-    if-ne v1, v7, :cond_6
+    if-ne v1, v6, :cond_6
 
     :cond_5
     invoke-static {}, Lcom/supertws/dubokutv/DubokuCompat;->isChinaEnvironment()Z
@@ -856,116 +856,251 @@
 
     if-eqz v1, :cond_6
 
-    .line 324
+    .line 345
     invoke-static {v2}, Lcom/supertws/dubokutv/DubokuCompat;->extractHost(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v1
 
-    .line 325
+    .line 346
     if-eqz v1, :cond_6
 
-    .line 326
+    .line 347
     invoke-static {v1}, Lcom/supertws/dubokutv/DubokuCompat;->markProxyHost(Ljava/lang/String;)V
 
-    .line 329
+    .line 350
     :cond_6
-    iget v1, v6, Lokhttp3/i0;->d:I
+    iget v1, v3, Lokhttp3/i0;->d:I
 
     invoke-static {v2, v1}, Lcom/supertws/dubokutv/DubokuCompat;->logImageHttpCode(Ljava/lang/String;I)V
     :try_end_2
     .catch Ljava/io/IOException; {:try_start_2 .. :try_end_2} :catch_0
 
-    .line 330
+    .line 351
     nop
 
-    .line 331
+    .line 352
     move-object v1, v5
 
     goto :goto_4
 
-    .line 308
+    .line 329
     :cond_7
     :goto_3
-    return-object v6
+    return-object v3
 
-    .line 332
+    .line 353
     :catch_0
     move-exception v1
 
-    .line 333
+    .line 354
     invoke-static {v2, v1}, Lcom/supertws/dubokutv/DubokuCompat;->logImageError(Ljava/lang/String;Ljava/lang/Throwable;)V
 
-    .line 334
+    .line 355
     nop
 
-    .line 335
+    .line 356
     invoke-static {v2}, Lcom/supertws/dubokutv/DubokuCompat;->extractHost(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v2
 
-    .line 336
+    .line 357
     if-eqz v2, :cond_8
 
-    .line 337
+    .line 358
     invoke-static {v2}, Lcom/supertws/dubokutv/DubokuCompat;->evictHost(Ljava/lang/String;)V
 
-    .line 339
+    .line 360
     :cond_8
-    move-object v6, v5
+    move-object v3, v5
 
     goto :goto_4
 
-    .line 298
+    .line 319
     :cond_9
     move-object v1, v5
 
-    move-object v6, v1
+    move-object v3, v1
 
-    .line 344
+    .line 365
     :goto_4
-    if-eqz p2, :cond_11
+    if-eqz p2, :cond_14
 
-    .line 345
+    .line 366
     nop
 
-    .line 346
-    const-string v2, "?url="
+    .line 367
+    invoke-static {p2}, Lcom/supertws/dubokutv/DubokuCompat;->extractHost(Ljava/lang/String;)Ljava/lang/String;
 
-    invoke-virtual {p2, v2}, Ljava/lang/String;->indexOf(Ljava/lang/String;)I
+    move-result-object v2
+
+    .line 368
+    const-string v6, "UTF-8"
+
+    if-eqz v2, :cond_d
+
+    const-string v7, "cleanyourtv-img-proxy.netlify.app"
+
+    invoke-virtual {v2, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v7
+
+    if-nez v7, :cond_a
+
+    .line 369
+    const-string v7, "wsrv.nl"
+
+    invoke-virtual {v2, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v7
+
+    if-nez v7, :cond_a
+
+    const-string v7, ".wsrv.nl"
+
+    invoke-virtual {v2, v7}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+
+    move-result v7
+
+    if-nez v7, :cond_a
+
+    .line 370
+    const-string v7, "weserv.nl"
+
+    invoke-virtual {v2, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v7
+
+    if-nez v7, :cond_a
+
+    const-string v7, ".weserv.nl"
+
+    invoke-virtual {v2, v7}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
 
     move-result v2
 
-    .line 347
-    if-lez v2, :cond_a
+    if-eqz v2, :cond_d
 
-    .line 348
-    add-int/lit8 v2, v2, 0x5
+    .line 371
+    :cond_a
+    const/16 v2, 0x3f
+
+    invoke-virtual {p2, v2}, Ljava/lang/String;->indexOf(I)I
+
+    move-result v2
+
+    .line 372
+    if-ltz v2, :cond_d
+
+    .line 373
+    add-int/lit8 v2, v2, 0x1
 
     invoke-virtual {p2, v2}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
     move-result-object v2
 
-    goto :goto_5
+    .line 374
+    const-string v7, "&"
 
-    .line 347
-    :cond_a
+    invoke-virtual {v2, v7}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object v2
+
+    array-length v7, v2
+
+    const/4 v8, 0x0
+
+    :goto_5
+    if-ge v8, v7, :cond_d
+
+    aget-object v9, v2, v8
+
+    .line 375
+    const-string v10, "url="
+
+    invoke-virtual {v9, v10}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v10
+
+    if-eqz v10, :cond_c
+
+    .line 377
+    const/4 v2, 0x4
+
+    :try_start_3
+    invoke-virtual {v9, v2}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-static {v2, v6}, Ljava/net/URLDecoder;->decode(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+
+    .line 378
+    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v7
+    :try_end_3
+    .catchall {:try_start_3 .. :try_end_3} :catchall_1
+
+    if-nez v7, :cond_b
+
+    .line 379
+    goto :goto_6
+
+    .line 378
+    :cond_b
     move-object v2, p2
 
-    .line 350
-    :goto_5
+    .line 381
+    :goto_6
+    goto :goto_8
+
+    :catchall_1
+    move-exception v2
+
+    .line 382
+    goto :goto_7
+
+    .line 374
+    :cond_c
+    add-int/lit8 v8, v8, 0x1
+
+    goto :goto_5
+
+    .line 389
+    :cond_d
+    :goto_7
+    move-object v2, p2
+
+    :goto_8
+    :try_start_4
+    invoke-static {v2, v6}, Ljava/net/URLEncoder;->encode(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v6
+    :try_end_4
+    .catchall {:try_start_4 .. :try_end_4} :catchall_2
+
+    .line 392
+    goto :goto_9
+
+    .line 390
+    :catchall_2
+    move-exception v6
+
+    .line 391
+    move-object v6, v2
+
+    .line 393
+    :goto_9
     invoke-static {}, Lcom/supertws/dubokutv/DubokuCompat;->isChinaEnvironment()Z
 
     move-result v7
 
     const-string v8, "https://cleanyourtv-img-proxy.netlify.app/img?url="
 
-    const/4 v9, 0x1
+    if-eqz v7, :cond_e
 
-    if-eqz v7, :cond_b
-
-    .line 351
-    new-array v4, v9, [Ljava/lang/String;
-
+    .line 394
     new-instance v7, Ljava/lang/StringBuilder;
 
     invoke-direct {v7}, Ljava/lang/StringBuilder;-><init>()V
@@ -974,22 +1109,22 @@
 
     move-result-object v7
 
-    invoke-virtual {v7, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v7, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v7
+    move-result-object v6
 
-    invoke-virtual {v7}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v7
+    move-result-object v6
 
-    aput-object v7, v4, v0
+    filled-new-array {v6}, [Ljava/lang/String;
 
-    goto :goto_6
+    move-result-object v6
 
-    .line 352
-    :cond_b
-    new-array v4, v4, [Ljava/lang/String;
+    goto :goto_a
 
+    .line 395
+    :cond_e
     new-instance v7, Ljava/lang/StringBuilder;
 
     invoke-direct {v7}, Ljava/lang/StringBuilder;-><init>()V
@@ -998,7 +1133,7 @@
 
     move-result-object v7
 
-    invoke-virtual {v7, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v7, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     move-result-object v7
 
@@ -1006,112 +1141,108 @@
 
     move-result-object v7
 
-    aput-object v7, v4, v0
+    new-instance v8, Ljava/lang/StringBuilder;
 
-    new-instance v7, Ljava/lang/StringBuilder;
+    invoke-direct {v8}, Ljava/lang/StringBuilder;-><init>()V
 
-    invoke-direct {v7}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v9, "https://wsrv.nl/?url="
 
-    const-string v8, "https://wsrv.nl/?url="
+    invoke-virtual {v8, v9}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v7, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result-object v8
 
-    move-result-object v7
+    invoke-virtual {v8, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v7, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result-object v8
 
-    move-result-object v7
+    invoke-virtual {v8}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    invoke-virtual {v7}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v8
 
-    move-result-object v7
+    new-instance v9, Ljava/lang/StringBuilder;
 
-    aput-object v7, v4, v9
+    invoke-direct {v9}, Ljava/lang/StringBuilder;-><init>()V
 
-    new-instance v7, Ljava/lang/StringBuilder;
+    const-string v10, "https://images.weserv.nl/?url="
 
-    invoke-direct {v7}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-virtual {v9, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    const-string v8, "https://images.weserv.nl/?url="
+    move-result-object v9
 
-    invoke-virtual {v7, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v9, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v7
+    move-result-object v6
 
-    invoke-virtual {v7, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v7
+    move-result-object v6
 
-    invoke-virtual {v7}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    filled-new-array {v7, v8, v6}, [Ljava/lang/String;
 
-    move-result-object v7
+    move-result-object v6
 
-    const/4 v8, 0x2
+    .line 400
+    :goto_a
+    array-length v7, v6
 
-    aput-object v7, v4, v8
+    :goto_b
+    if-ge v0, v7, :cond_14
 
-    .line 357
-    :goto_6
-    array-length v7, v4
+    aget-object v8, v6, v0
 
-    :goto_7
-    if-ge v0, v7, :cond_11
-
-    aget-object v8, v4, v0
-
-    .line 358
+    .line 401
     invoke-static {v8}, Lcom/supertws/dubokutv/DubokuCompat;->applySchemeCompat(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v8
 
-    .line 359
+    .line 402
     invoke-virtual {v8, p2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v9
 
-    if-eqz v9, :cond_c
+    if-eqz v9, :cond_f
 
-    .line 360
-    goto :goto_a
+    .line 403
+    goto :goto_e
 
-    .line 362
-    :cond_c
-    if-eqz v6, :cond_d
+    .line 405
+    :cond_f
+    if-eqz v3, :cond_10
 
-    iget-object v9, v6, Lokhttp3/i0;->i:Lokhttp3/j0;
+    iget-object v9, v3, Lokhttp3/i0;->i:Lokhttp3/j0;
 
-    if-eqz v9, :cond_d
+    if-eqz v9, :cond_10
 
-    .line 364
-    :try_start_3
-    iget-object v6, v6, Lokhttp3/i0;->i:Lokhttp3/j0;
+    .line 407
+    :try_start_5
+    iget-object v3, v3, Lokhttp3/i0;->i:Lokhttp3/j0;
 
-    invoke-virtual {v6}, Lokhttp3/j0;->close()V
-    :try_end_3
-    .catchall {:try_start_3 .. :try_end_3} :catchall_1
+    invoke-virtual {v3}, Lokhttp3/j0;->close()V
+    :try_end_5
+    .catchall {:try_start_5 .. :try_end_5} :catchall_3
 
-    .line 366
-    goto :goto_8
+    .line 409
+    goto :goto_c
 
-    .line 365
-    :catchall_1
-    move-exception v6
+    .line 408
+    :catchall_3
+    move-exception v3
 
-    .line 367
-    :goto_8
-    move-object v6, v5
+    .line 410
+    :goto_c
+    move-object v3, v5
 
-    .line 370
-    :cond_d
-    :try_start_4
+    .line 413
+    :cond_10
+    :try_start_6
     invoke-virtual {p1}, Lokhttp3/c0;->b()Lokhttp3/b0;
 
     move-result-object v9
 
-    .line 371
+    .line 414
     invoke-virtual {v9, v8}, Lokhttp3/b0;->f(Ljava/lang/String;)V
 
-    .line 372
+    .line 415
     invoke-virtual {v9}, Lokhttp3/b0;->b()Lokhttp3/c0;
 
     move-result-object v9
@@ -1124,48 +1255,48 @@
 
     move-result-object v9
 
-    .line 373
+    .line 416
     invoke-virtual {v9}, Lokhttp3/i0;->i()Z
 
     move-result v10
 
-    if-nez v10, :cond_f
+    if-nez v10, :cond_12
 
     iget v10, v9, Lokhttp3/i0;->d:I
 
-    if-ne v10, v3, :cond_e
+    if-ne v10, v4, :cond_11
 
-    goto :goto_9
+    goto :goto_d
 
-    .line 381
-    :cond_e
+    .line 424
+    :cond_11
     iget v10, v9, Lokhttp3/i0;->d:I
 
     invoke-static {v8, v10}, Lcom/supertws/dubokutv/DubokuCompat;->logImageHttpCode(Ljava/lang/String;I)V
 
-    .line 382
+    .line 425
     nop
 
-    .line 386
-    move-object v6, v9
+    .line 429
+    move-object v3, v9
 
-    goto :goto_a
+    goto :goto_e
 
-    .line 374
-    :cond_f
-    :goto_9
+    .line 417
+    :cond_12
+    :goto_d
     invoke-static {v2}, Lcom/supertws/dubokutv/DubokuCompat;->extractHost(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v1
 
-    .line 375
-    if-eqz v1, :cond_10
+    .line 418
+    if-eqz v1, :cond_13
 
-    .line 376
+    .line 419
     invoke-static {v1}, Lcom/supertws/dubokutv/DubokuCompat;->markProxyHost(Ljava/lang/String;)V
 
-    .line 378
-    :cond_10
+    .line 421
+    :cond_13
     const-string v1, "DubokuImg"
 
     new-instance v10, Ljava/lang/StringBuilder;
@@ -1187,40 +1318,40 @@
     move-result-object v10
 
     invoke-static {v1, v10}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
-    :try_end_4
-    .catch Ljava/io/IOException; {:try_start_4 .. :try_end_4} :catch_1
+    :try_end_6
+    .catch Ljava/io/IOException; {:try_start_6 .. :try_end_6} :catch_1
 
-    .line 379
+    .line 422
     return-object v9
 
-    .line 383
+    .line 426
     :catch_1
     move-exception v1
 
-    .line 384
+    .line 427
     invoke-static {v8, v1}, Lcom/supertws/dubokutv/DubokuCompat;->logImageError(Ljava/lang/String;Ljava/lang/Throwable;)V
 
-    .line 385
+    .line 428
     nop
 
-    .line 357
-    :goto_a
+    .line 400
+    :goto_e
     add-int/lit8 v0, v0, 0x1
 
-    goto :goto_7
+    goto :goto_b
 
-    .line 390
-    :cond_11
-    if-eqz v6, :cond_12
+    .line 433
+    :cond_14
+    if-eqz v3, :cond_15
 
-    .line 391
-    return-object v6
+    .line 434
+    return-object v3
 
-    .line 393
-    :cond_12
-    if-nez v1, :cond_13
+    .line 436
+    :cond_15
+    if-nez v1, :cond_16
 
-    .line 396
+    .line 439
     invoke-virtual {p0, p1}, Lokhttp3/z;->a(Lokhttp3/c0;)Lokhttp3/internal/connection/i;
 
     move-result-object p0
@@ -1231,28 +1362,22 @@
 
     return-object p0
 
-    .line 394
-    :cond_13
-    goto :goto_c
-
-    :goto_b
+    .line 437
+    :cond_16
     throw v1
-
-    :goto_c
-    goto :goto_b
 .end method
 
 .method private static extractHost(Ljava/lang/String;)Ljava/lang/String;
-    .locals 4
+    .locals 6
 
-    .line 268
+    .line 280
     const/4 v0, 0x0
 
     if-nez p0, :cond_0
 
     return-object v0
 
-    .line 270
+    .line 282
     :cond_0
     :try_start_0
     const-string v1, "://"
@@ -1261,51 +1386,106 @@
 
     move-result v1
 
-    .line 271
+    .line 283
     if-gez v1, :cond_1
 
     return-object v0
 
-    .line 272
+    .line 284
     :cond_1
     add-int/lit8 v1, v1, 0x3
 
-    .line 273
-    const/16 v2, 0x2f
-
-    invoke-virtual {p0, v2, v1}, Ljava/lang/String;->indexOf(II)I
+    .line 285
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
 
     move-result v2
 
-    .line 274
+    .line 286
+    move v3, v1
+
+    :goto_0
+    if-ge v3, v2, :cond_4
+
+    .line 287
+    invoke-virtual {p0, v3}, Ljava/lang/String;->charAt(I)C
+
+    move-result v4
+
+    .line 288
+    const/16 v5, 0x2f
+
+    if-eq v4, v5, :cond_3
+
+    const/16 v5, 0x3f
+
+    if-eq v4, v5, :cond_3
+
+    const/16 v5, 0x23
+
+    if-ne v4, v5, :cond_2
+
+    goto :goto_1
+
+    .line 286
+    :cond_2
+    add-int/lit8 v3, v3, 0x1
+
+    goto :goto_0
+
+    .line 289
+    :cond_3
+    :goto_1
+    nop
+
+    .line 290
+    move v2, v3
+
+    .line 293
+    :cond_4
+    add-int/lit8 v3, v2, -0x1
+
+    const/16 v4, 0x40
+
+    invoke-virtual {p0, v4, v3}, Ljava/lang/String;->lastIndexOf(II)I
+
+    move-result v3
+
+    .line 294
+    if-lt v3, v1, :cond_5
+
+    add-int/lit8 v1, v3, 0x1
+
+    .line 295
+    :cond_5
     const/16 v3, 0x3a
 
     invoke-virtual {p0, v3, v1}, Ljava/lang/String;->indexOf(II)I
 
     move-result v3
 
-    .line 275
-    if-ltz v3, :cond_3
+    .line 296
+    if-ltz v3, :cond_6
 
-    if-ltz v2, :cond_2
+    if-ge v3, v2, :cond_6
 
-    if-ge v3, v2, :cond_3
-
-    .line 276
-    :cond_2
+    .line 297
     move v2, v3
 
-    .line 278
-    :cond_3
-    if-gez v2, :cond_4
+    .line 299
+    :cond_6
+    if-gt v2, v1, :cond_7
 
-    invoke-virtual {p0}, Ljava/lang/String;->length()I
+    return-object v0
 
-    move-result v2
-
-    .line 279
-    :cond_4
+    .line 300
+    :cond_7
     invoke-virtual {p0, v1, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+
+    move-result-object p0
+
+    sget-object v1, Ljava/util/Locale;->US:Ljava/util/Locale;
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
 
     move-result-object p0
     :try_end_0
@@ -1313,30 +1493,30 @@
 
     return-object p0
 
-    .line 280
+    .line 301
     :catchall_0
     move-exception p0
 
-    .line 281
+    .line 302
     return-object v0
 .end method
 
 .method public static fixImageUrl(Ljava/lang/String;)Ljava/lang/String;
     .locals 2
 
-    .line 248
+    .line 251
     invoke-static {p0}, Lcom/supertws/dubokutv/DubokuCompat;->rewriteChinaImageUrl(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object p0
 
-    .line 249
+    .line 252
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x1a
 
     if-ge v0, v1, :cond_0
 
-    .line 250
+    .line 253
     if-eqz p0, :cond_0
 
     const-string v0, "https://"
@@ -1347,7 +1527,7 @@
 
     if-eqz v0, :cond_0
 
-    .line 251
+    .line 254
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -1374,7 +1554,7 @@
 
     return-object p0
 
-    .line 254
+    .line 257
     :cond_0
     return-object p0
 .end method
@@ -1382,21 +1562,21 @@
 .method public static getActiveNetwork(Landroid/net/ConnectivityManager;)Landroid/net/Network;
     .locals 2
 
-    .line 192
+    .line 195
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x17
 
     if-lt v0, v1, :cond_0
 
-    .line 193
+    .line 196
     invoke-virtual {p0}, Landroid/net/ConnectivityManager;->getActiveNetwork()Landroid/net/Network;
 
     move-result-object p0
 
     return-object p0
 
-    .line 195
+    .line 198
     :cond_0
     const/4 p0, 0x0
 
@@ -1406,12 +1586,12 @@
 .method private static getCachedAddresses(Ljava/lang/String;)[Ljava/net/InetAddress;
     .locals 8
 
-    .line 467
+    .line 510
     sget-object v0, Lcom/supertws/dubokutv/DubokuCompat;->sLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 468
+    .line 511
     :try_start_0
     sget-object v1, Lcom/supertws/dubokutv/DubokuCompat;->sCacheProps:Ljava/util/Properties;
 
@@ -1437,10 +1617,10 @@
 
     move-result-object v1
 
-    .line 469
+    .line 512
     if-eqz v1, :cond_3
 
-    .line 470
+    .line 513
     const/16 v2, 0x7c
 
     invoke-virtual {v1, v2}, Ljava/lang/String;->indexOf(I)I
@@ -1449,10 +1629,10 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_1
 
-    .line 471
+    .line 514
     if-lez v2, :cond_3
 
-    .line 473
+    .line 516
     add-int/lit8 v3, v2, 0x1
 
     :try_start_1
@@ -1468,7 +1648,7 @@
 
     move-result-wide v3
 
-    .line 475
+    .line 518
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v5
@@ -1481,7 +1661,7 @@
 
     if-gez v7, :cond_2
 
-    .line 476
+    .line 519
     const/4 v3, 0x0
 
     invoke-virtual {v1, v3, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
@@ -1494,12 +1674,12 @@
 
     move-result-object v1
 
-    .line 477
+    .line 520
     new-instance v2, Ljava/util/ArrayList;
 
     invoke-direct {v2}, Ljava/util/ArrayList;-><init>()V
 
-    .line 478
+    .line 521
     array-length v4, v1
 
     const/4 v5, 0x0
@@ -1509,7 +1689,7 @@
 
     aget-object v6, v1, v5
 
-    .line 479
+    .line 522
     invoke-virtual {v6}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v6
@@ -1518,23 +1698,23 @@
 
     move-result-object v6
 
-    .line 480
+    .line 523
     if-eqz v6, :cond_0
 
-    .line 481
+    .line 524
     invoke-static {p0, v6}, Ljava/net/InetAddress;->getByAddress(Ljava/lang/String;[B)Ljava/net/InetAddress;
 
     move-result-object v6
 
     invoke-interface {v2, v6}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 478
+    .line 521
     :cond_0
     add-int/lit8 v5, v5, 0x1
 
     goto :goto_0
 
-    .line 484
+    .line 527
     :cond_1
     invoke-interface {v2}, Ljava/util/List;->isEmpty()Z
 
@@ -1542,7 +1722,7 @@
 
     if-nez p0, :cond_2
 
-    .line 485
+    .line 528
     new-array p0, v3, [Ljava/net/InetAddress;
 
     invoke-interface {v2, p0}, Ljava/util/List;->toArray([Ljava/lang/Object;)[Ljava/lang/Object;
@@ -1558,23 +1738,23 @@
 
     return-object p0
 
-    .line 488
+    .line 531
     :catchall_0
     move-exception p0
 
     :cond_2
     nop
 
-    .line 491
+    .line 534
     :cond_3
     monitor-exit v0
 
-    .line 492
+    .line 535
     const/4 p0, 0x0
 
     return-object p0
 
-    .line 491
+    .line 534
     :catchall_1
     move-exception p0
 
@@ -1582,33 +1762,27 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_1
 
-    goto :goto_2
-
-    :goto_1
     throw p0
-
-    :goto_2
-    goto :goto_1
 .end method
 
 .method public static getColor(Landroid/content/res/Resources;ILandroid/content/res/Resources$Theme;)I
     .locals 2
 
-    .line 185
+    .line 188
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x17
 
     if-lt v0, v1, :cond_0
 
-    .line 186
+    .line 189
     invoke-virtual {p0, p1, p2}, Landroid/content/res/Resources;->getColor(ILandroid/content/res/Resources$Theme;)I
 
     move-result p0
 
     return p0
 
-    .line 188
+    .line 191
     :cond_0
     invoke-virtual {p0, p1}, Landroid/content/res/Resources;->getColor(I)I
 
@@ -1620,19 +1794,19 @@
 .method public static getDisplayModeSize(Landroid/view/Display;)Landroid/graphics/Point;
     .locals 2
 
-    .line 199
+    .line 202
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x17
 
     if-lt v0, v1, :cond_0
 
-    .line 200
+    .line 203
     invoke-virtual {p0}, Landroid/view/Display;->getMode()Landroid/view/Display$Mode;
 
     move-result-object p0
 
-    .line 201
+    .line 204
     new-instance v0, Landroid/graphics/Point;
 
     invoke-virtual {p0}, Landroid/view/Display$Mode;->getPhysicalWidth()I
@@ -1647,37 +1821,37 @@
 
     return-object v0
 
-    .line 203
+    .line 206
     :cond_0
     new-instance v0, Landroid/graphics/Point;
 
     invoke-direct {v0}, Landroid/graphics/Point;-><init>()V
 
-    .line 204
+    .line 207
     invoke-virtual {p0, v0}, Landroid/view/Display;->getRealSize(Landroid/graphics/Point;)V
 
-    .line 205
+    .line 208
     return-object v0
 .end method
 
 .method public static getDrawable(Landroid/content/res/Resources;ILandroid/content/res/Resources$Theme;)Landroid/graphics/drawable/Drawable;
     .locals 2
 
-    .line 178
+    .line 181
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x17
 
     if-lt v0, v1, :cond_0
 
-    .line 179
+    .line 182
     invoke-virtual {p0, p1, p2}, Landroid/content/res/Resources;->getDrawable(ILandroid/content/res/Resources$Theme;)Landroid/graphics/drawable/Drawable;
 
     move-result-object p0
 
     return-object p0
 
-    .line 181
+    .line 184
     :cond_0
     invoke-virtual {p0, p1}, Landroid/content/res/Resources;->getDrawable(I)Landroid/graphics/drawable/Drawable;
 
@@ -1694,12 +1868,12 @@
         }
     .end annotation
 
-    .line 563
+    .line 606
     array-length v0, p1
 
     new-array v0, v0, [Ljava/net/InetAddress;
 
-    .line 564
+    .line 607
     const/4 v1, 0x0
 
     :goto_0
@@ -1707,7 +1881,7 @@
 
     if-ge v1, v2, :cond_0
 
-    .line 565
+    .line 608
     aget-object v2, p1, v1
 
     invoke-static {p0, v2}, Ljava/net/InetAddress;->getByAddress(Ljava/lang/String;[B)Ljava/net/InetAddress;
@@ -1716,12 +1890,12 @@
 
     aput-object v2, v0, v1
 
-    .line 564
+    .line 607
     add-int/lit8 v1, v1, 0x1
 
     goto :goto_0
 
-    .line 567
+    .line 610
     :cond_0
     return-object v0
 .end method
@@ -1814,7 +1988,7 @@
 .method public static isChinaEnvironment()Z
     .locals 3
 
-    .line 401
+    .line 444
     :try_start_0
     invoke-static {}, Ljava/util/TimeZone;->getDefault()Ljava/util/TimeZone;
 
@@ -1824,7 +1998,7 @@
 
     move-result-object v0
 
-    .line 402
+    .line 445
     const/4 v1, 0x1
 
     if-eqz v0, :cond_1
@@ -1893,11 +2067,11 @@
 
     if-eqz v0, :cond_1
 
-    .line 403
+    .line 446
     :cond_0
     return v1
 
-    .line 405
+    .line 448
     :cond_1
     invoke-static {}, Ljava/util/Locale;->getDefault()Ljava/util/Locale;
 
@@ -1907,7 +2081,7 @@
 
     move-result-object v0
 
-    .line 406
+    .line 449
     if-eqz v0, :cond_2
 
     const-string v2, "CN"
@@ -1920,18 +2094,18 @@
 
     if-eqz v0, :cond_2
 
-    .line 407
+    .line 450
     return v1
 
-    .line 411
+    .line 454
     :cond_2
     goto :goto_0
 
-    .line 409
+    .line 452
     :catchall_0
     move-exception v0
 
-    .line 412
+    .line 455
     :goto_0
     const/4 v0, 0x0
 
@@ -1941,18 +2115,25 @@
 .method public static isProxyHost(Ljava/lang/String;)Z
     .locals 7
 
-    .line 160
+    .line 161
     const/4 v0, 0x0
 
     if-nez p0, :cond_0
 
     return v0
 
-    .line 161
+    .line 162
     :cond_0
+    sget-object v1, Ljava/util/Locale;->US:Ljava/util/Locale;
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
+
+    move-result-object p0
+
+    .line 163
     const-string v1, "iyf.tv"
 
-    invoke-virtual {p0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
@@ -1960,9 +2141,26 @@
 
     if-nez v1, :cond_4
 
+    const-string v1, ".iyf.tv"
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_4
+
     const-string v1, "tmdb.org"
 
-    invoke-virtual {p0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    .line 164
+    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_4
+
+    const-string v1, ".tmdb.org"
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
 
     move-result v1
 
@@ -1970,13 +2168,13 @@
 
     goto :goto_0
 
-    .line 162
+    .line 165
     :cond_1
     sget-object v1, Lcom/supertws/dubokutv/DubokuCompat;->sLock:Ljava/lang/Object;
 
     monitor-enter v1
 
-    .line 163
+    .line 166
     :try_start_0
     sget-object v3, Lcom/supertws/dubokutv/DubokuCompat;->sCacheProps:Ljava/util/Properties;
 
@@ -2004,10 +2202,10 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_1
 
-    .line 164
+    .line 167
     if-eqz p0, :cond_3
 
-    .line 166
+    .line 169
     :try_start_1
     invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
 
@@ -2017,7 +2215,7 @@
 
     move-result-wide v3
 
-    .line 168
+    .line 171
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v5
@@ -2032,27 +2230,27 @@
 
     if-gez p0, :cond_2
 
-    .line 169
+    .line 172
     :try_start_2
     monitor-exit v1
 
     return v2
 
-    .line 171
+    .line 174
     :catchall_0
     move-exception p0
 
     :cond_2
     nop
 
-    .line 173
+    .line 176
     :cond_3
     monitor-exit v1
 
-    .line 174
+    .line 177
     return v0
 
-    .line 173
+    .line 176
     :catchall_1
     move-exception p0
 
@@ -2062,7 +2260,7 @@
 
     throw p0
 
-    .line 161
+    .line 164
     :cond_4
     :goto_0
     return v2
@@ -2082,15 +2280,13 @@
 
     if-eqz v0, :cond_3
 
-    sget-object v0, Lcom/supertws/dubokutv/DubokuCompat;->sCacheFile:Ljava/io/File;
-
     invoke-virtual {v0}, Ljava/io/File;->exists()Z
 
     move-result v0
 
     if-nez v0, :cond_0
 
-    goto :goto_4
+    goto :goto_3
 
     .line 69
     :cond_0
@@ -2126,24 +2322,23 @@
     nop
 
     .line 79
-    :goto_0
     :try_start_2
     invoke-virtual {v2}, Ljava/io/FileInputStream;->close()V
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    goto :goto_2
+    goto :goto_1
 
     :catchall_0
     move-exception v0
 
-    goto :goto_2
+    goto :goto_1
 
     .line 75
     :catchall_1
     move-exception v0
 
-    goto :goto_1
+    goto :goto_0
 
     :catchall_2
     move-exception v1
@@ -2153,7 +2348,7 @@
     move-object v0, v1
 
     .line 76
-    :goto_1
+    :goto_0
     :try_start_3
     new-instance v1, Ljava/lang/StringBuilder;
 
@@ -2181,11 +2376,14 @@
     if-eqz v2, :cond_1
 
     .line 79
-    goto :goto_0
+    :try_start_4
+    invoke-virtual {v2}, Ljava/io/FileInputStream;->close()V
+    :try_end_4
+    .catchall {:try_start_4 .. :try_end_4} :catchall_0
 
     .line 82
     :cond_1
-    :goto_2
+    :goto_1
     return-void
 
     .line 78
@@ -2195,24 +2393,24 @@
     if-eqz v2, :cond_2
 
     .line 79
-    :try_start_4
+    :try_start_5
     invoke-virtual {v2}, Ljava/io/FileInputStream;->close()V
-    :try_end_4
-    .catchall {:try_start_4 .. :try_end_4} :catchall_4
+    :try_end_5
+    .catchall {:try_start_5 .. :try_end_5} :catchall_4
 
-    goto :goto_3
+    goto :goto_2
 
     :catchall_4
     move-exception v1
 
     .line 81
     :cond_2
-    :goto_3
+    :goto_2
     throw v0
 
     .line 66
     :cond_3
-    :goto_4
+    :goto_3
     sput-boolean v1, Lcom/supertws/dubokutv/DubokuCompat;->sPropsLoaded:Z
 
     .line 67
@@ -2222,7 +2420,7 @@
 .method public static logImageError(Ljava/lang/String;Ljava/lang/Throwable;)V
     .locals 3
 
-    .line 614
+    .line 657
     :try_start_0
     const-string v0, "DubokuImg"
 
@@ -2258,14 +2456,14 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 616
+    .line 659
     goto :goto_0
 
-    .line 615
+    .line 658
     :catchall_0
     move-exception p0
 
-    .line 617
+    .line 660
     :goto_0
     return-void
 .end method
@@ -2273,7 +2471,7 @@
 .method public static logImageHttpCode(Ljava/lang/String;I)V
     .locals 3
 
-    .line 621
+    .line 664
     :try_start_0
     const-string v0, "DubokuImg"
 
@@ -2309,14 +2507,14 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 623
+    .line 666
     goto :goto_0
 
-    .line 622
+    .line 665
     :catchall_0
     move-exception p0
 
-    .line 624
+    .line 667
     :goto_0
     return-void
 .end method
@@ -2324,7 +2522,7 @@
 .method private static logWarn(Ljava/lang/String;)V
     .locals 1
 
-    .line 628
+    .line 671
     :try_start_0
     const-string v0, "DubokuCompat"
 
@@ -2332,14 +2530,14 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 630
+    .line 673
     goto :goto_0
 
-    .line 629
+    .line 672
     :catchall_0
     move-exception p0
 
-    .line 631
+    .line 674
     :goto_0
     return-void
 .end method
@@ -2354,11 +2552,18 @@
 
     .line 153
     :cond_0
+    sget-object v0, Ljava/util/Locale;->US:Ljava/util/Locale;
+
+    invoke-virtual {p0, v0}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
+
+    move-result-object p0
+
+    .line 154
     sget-object v0, Lcom/supertws/dubokutv/DubokuCompat;->sLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 154
+    .line 155
     :try_start_0
     sget-object v1, Lcom/supertws/dubokutv/DubokuCompat;->sCacheProps:Ljava/util/Properties;
 
@@ -2390,16 +2595,16 @@
 
     invoke-virtual {v1, p0, v2}, Ljava/util/Properties;->setProperty(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;
 
-    .line 155
+    .line 156
     invoke-static {}, Lcom/supertws/dubokutv/DubokuCompat;->savePropsLocked()V
 
-    .line 156
+    .line 157
     monitor-exit v0
 
-    .line 157
+    .line 158
     return-void
 
-    .line 156
+    .line 157
     :catchall_0
     move-exception p0
 
@@ -2413,14 +2618,14 @@
 .method private static parseIpv4Bytes(Ljava/lang/String;)[B
     .locals 6
 
-    .line 546
+    .line 589
     const/4 v0, 0x0
 
     if-nez p0, :cond_0
 
     return-object v0
 
-    .line 547
+    .line 590
     :cond_0
     const-string v1, "\\."
 
@@ -2428,7 +2633,7 @@
 
     move-result-object p0
 
-    .line 548
+    .line 591
     array-length v1, p0
 
     const/4 v2, 0x4
@@ -2437,25 +2642,25 @@
 
     return-object v0
 
-    .line 550
+    .line 593
     :cond_1
     :try_start_0
     new-array v1, v2, [B
 
-    .line 551
+    .line 594
     const/4 v3, 0x0
 
     :goto_0
     if-ge v3, v2, :cond_4
 
-    .line 552
+    .line 595
     aget-object v4, p0, v3
 
     invoke-static {v4}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;)I
 
     move-result v4
 
-    .line 553
+    .line 596
     if-ltz v4, :cond_3
 
     const/16 v5, 0xff
@@ -2464,7 +2669,7 @@
 
     goto :goto_1
 
-    .line 554
+    .line 597
     :cond_2
     int-to-byte v4, v4
 
@@ -2472,25 +2677,25 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 551
+    .line 594
     add-int/lit8 v3, v3, 0x1
 
     goto :goto_0
 
-    .line 553
+    .line 596
     :cond_3
     :goto_1
     return-object v0
 
-    .line 556
+    .line 599
     :cond_4
     return-object v1
 
-    .line 557
+    .line 600
     :catchall_0
     move-exception p0
 
-    .line 558
+    .line 601
     return-object v0
 .end method
 
@@ -2643,15 +2848,13 @@
 
     invoke-virtual {v0}, Ljava/util/Properties;->size()I
 
-    move-result v0
+    move-result v2
 
-    const/16 v2, 0x40
+    const/16 v4, 0x40
 
-    if-le v0, v2, :cond_4
+    if-le v2, v4, :cond_4
 
     .line 128
-    sget-object v0, Lcom/supertws/dubokutv/DubokuCompat;->sCacheProps:Ljava/util/Properties;
-
     invoke-virtual {v0}, Ljava/util/Properties;->clear()V
 
     .line 129
@@ -2672,7 +2875,7 @@
 .method private static putCachedAddresses(Ljava/lang/String;[Ljava/net/InetAddress;)V
     .locals 4
 
-    .line 496
+    .line 539
     if-eqz p0, :cond_3
 
     if-eqz p1, :cond_3
@@ -2683,13 +2886,13 @@
 
     goto :goto_1
 
-    .line 497
+    .line 540
     :cond_0
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
 
-    .line 498
+    .line 541
     const/4 v1, 0x0
 
     :goto_0
@@ -2697,14 +2900,14 @@
 
     if-ge v1, v2, :cond_2
 
-    .line 499
+    .line 542
     if-lez v1, :cond_1
 
     const/16 v2, 0x2c
 
     invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(C)Ljava/lang/StringBuilder;
 
-    .line 500
+    .line 543
     :cond_1
     aget-object v2, p1, v1
 
@@ -2714,12 +2917,12 @@
 
     invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    .line 498
+    .line 541
     add-int/lit8 v1, v1, 0x1
 
     goto :goto_0
 
-    .line 502
+    .line 545
     :cond_2
     const/16 p1, 0x7c
 
@@ -2733,12 +2936,12 @@
 
     invoke-virtual {p1, v1, v2}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
 
-    .line 503
+    .line 546
     sget-object p1, Lcom/supertws/dubokutv/DubokuCompat;->sLock:Ljava/lang/Object;
 
     monitor-enter p1
 
-    .line 504
+    .line 547
     :try_start_0
     sget-object v1, Lcom/supertws/dubokutv/DubokuCompat;->sCacheProps:Ljava/util/Properties;
 
@@ -2766,16 +2969,16 @@
 
     invoke-virtual {v1, p0, v0}, Ljava/util/Properties;->setProperty(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;
 
-    .line 505
+    .line 548
     invoke-static {}, Lcom/supertws/dubokutv/DubokuCompat;->savePropsLocked()V
 
-    .line 506
+    .line 549
     monitor-exit p1
 
-    .line 507
+    .line 550
     return-void
 
-    .line 506
+    .line 549
     :catchall_0
     move-exception p0
 
@@ -2785,7 +2988,7 @@
 
     throw p0
 
-    .line 496
+    .line 539
     :cond_3
     :goto_1
     return-void
@@ -2794,10 +2997,10 @@
 .method private static queryHttpDns(Ljava/lang/String;)[Ljava/net/InetAddress;
     .locals 8
 
-    .line 510
+    .line 553
     nop
 
-    .line 512
+    .line 555
     const/4 v0, 0x0
 
     :try_start_0
@@ -2823,7 +3026,7 @@
 
     invoke-direct {v1, v2}, Ljava/net/URL;-><init>(Ljava/lang/String;)V
 
-    .line 513
+    .line 556
     invoke-virtual {v1}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;
 
     move-result-object v1
@@ -2832,21 +3035,21 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_3
 
-    .line 514
+    .line 557
     const/16 v2, 0x5dc
 
     :try_start_1
     invoke-virtual {v1, v2}, Ljava/net/HttpURLConnection;->setConnectTimeout(I)V
 
-    .line 515
+    .line 558
     invoke-virtual {v1, v2}, Ljava/net/HttpURLConnection;->setReadTimeout(I)V
 
-    .line 516
+    .line 559
     const/4 v2, 0x0
 
     invoke-virtual {v1, v2}, Ljava/net/HttpURLConnection;->setUseCaches(Z)V
 
-    .line 517
+    .line 560
     invoke-virtual {v1}, Ljava/net/HttpURLConnection;->getResponseCode()I
 
     move-result v3
@@ -2855,7 +3058,7 @@
 
     if-ne v3, v4, :cond_3
 
-    .line 518
+    .line 561
     new-instance v3, Ljava/io/BufferedReader;
 
     new-instance v4, Ljava/io/InputStreamReader;
@@ -2868,15 +3071,15 @@
 
     invoke-direct {v3, v4}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
 
-    .line 519
+    .line 562
     invoke-virtual {v3}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
 
     move-result-object v4
 
-    .line 520
+    .line 563
     invoke-virtual {v3}, Ljava/io/BufferedReader;->close()V
 
-    .line 521
+    .line 564
     if-eqz v4, :cond_3
 
     invoke-virtual {v4}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -2889,7 +3092,7 @@
 
     if-nez v3, :cond_3
 
-    .line 522
+    .line 565
     invoke-virtual {v4}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v3
@@ -2900,12 +3103,12 @@
 
     move-result-object v3
 
-    .line 523
+    .line 566
     new-instance v4, Ljava/util/ArrayList;
 
     invoke-direct {v4}, Ljava/util/ArrayList;-><init>()V
 
-    .line 524
+    .line 567
     array-length v5, v3
 
     const/4 v6, 0x0
@@ -2915,7 +3118,7 @@
 
     aget-object v7, v3, v6
 
-    .line 525
+    .line 568
     invoke-virtual {v7}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v7
@@ -2924,23 +3127,23 @@
 
     move-result-object v7
 
-    .line 526
+    .line 569
     if-eqz v7, :cond_0
 
-    .line 527
+    .line 570
     invoke-static {p0, v7}, Ljava/net/InetAddress;->getByAddress(Ljava/lang/String;[B)Ljava/net/InetAddress;
 
     move-result-object v7
 
     invoke-interface {v4, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 524
+    .line 567
     :cond_0
     add-int/lit8 v6, v6, 0x1
 
     goto :goto_0
 
-    .line 530
+    .line 573
     :cond_1
     invoke-interface {v4}, Ljava/util/List;->isEmpty()Z
 
@@ -2948,7 +3151,7 @@
 
     if-nez v3, :cond_3
 
-    .line 531
+    .line 574
     new-array v2, v2, [Ljava/net/InetAddress;
 
     invoke-interface {v4, v2}, Ljava/util/List;->toArray([Ljava/lang/Object;)[Ljava/lang/Object;
@@ -2959,10 +3162,10 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_2
 
-    .line 538
+    .line 581
     if-eqz v1, :cond_2
 
-    .line 539
+    .line 582
     :try_start_2
     invoke-virtual {v1}, Ljava/net/HttpURLConnection;->disconnect()V
     :try_end_2
@@ -2973,42 +3176,41 @@
     :catchall_0
     move-exception p0
 
-    .line 531
+    .line 574
     :cond_2
     :goto_1
     return-object v2
 
-    .line 538
+    .line 581
     :cond_3
     if-eqz v1, :cond_4
 
-    .line 539
-    :goto_2
+    .line 582
     :try_start_3
     invoke-virtual {v1}, Ljava/net/HttpURLConnection;->disconnect()V
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_1
 
-    goto :goto_4
+    goto :goto_3
 
     :catchall_1
     move-exception p0
 
-    goto :goto_4
+    goto :goto_3
 
-    .line 535
+    .line 578
     :catchall_2
     move-exception v2
 
-    goto :goto_3
+    goto :goto_2
 
     :catchall_3
     move-exception v2
 
     move-object v1, v0
 
-    .line 536
-    :goto_3
+    .line 579
+    :goto_2
     :try_start_4
     new-instance v3, Ljava/lang/StringBuilder;
 
@@ -3042,44 +3244,41 @@
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_4
 
-    .line 538
+    .line 581
     if-eqz v1, :cond_4
 
-    .line 539
-    goto :goto_2
+    .line 582
+    :try_start_5
+    invoke-virtual {v1}, Ljava/net/HttpURLConnection;->disconnect()V
+    :try_end_5
+    .catchall {:try_start_5 .. :try_end_5} :catchall_1
 
-    .line 542
+    .line 585
     :cond_4
-    :goto_4
+    :goto_3
     return-object v0
 
-    .line 538
+    .line 581
     :catchall_4
     move-exception p0
 
     if-eqz v1, :cond_5
 
-    .line 539
-    :try_start_5
+    .line 582
+    :try_start_6
     invoke-virtual {v1}, Ljava/net/HttpURLConnection;->disconnect()V
-    :try_end_5
-    .catchall {:try_start_5 .. :try_end_5} :catchall_5
+    :try_end_6
+    .catchall {:try_start_6 .. :try_end_6} :catchall_5
 
-    goto :goto_5
+    goto :goto_4
 
     :catchall_5
     move-exception v0
 
-    .line 541
+    .line 584
     :cond_5
-    :goto_5
-    goto :goto_7
-
-    :goto_6
+    :goto_4
     throw p0
-
-    :goto_7
-    goto :goto_6
 .end method
 
 .method public static resolveHost(Ljava/lang/String;)[Ljava/net/InetAddress;
@@ -3090,7 +3289,7 @@
         }
     .end annotation
 
-    .line 416
+    .line 459
     if-eqz p0, :cond_b
 
     invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
@@ -3099,7 +3298,7 @@
 
     if-nez v0, :cond_b
 
-    .line 420
+    .line 463
     const-string v0, ".dbokutv.com"
 
     invoke-virtual {p0, v0}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
@@ -3120,7 +3319,7 @@
 
     if-nez v0, :cond_1
 
-    .line 421
+    .line 464
     const-string v0, ".duboku.tv"
 
     invoke-virtual {p0, v0}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
@@ -3137,7 +3336,7 @@
 
     if-nez v0, :cond_1
 
-    .line 422
+    .line 465
     const-string v0, "wsrv.nl"
 
     invoke-virtual {p0, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -3154,7 +3353,7 @@
 
     if-nez v0, :cond_1
 
-    .line 423
+    .line 466
     const-string v0, ".weserv.nl"
 
     invoke-virtual {p0, v0}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
@@ -3182,7 +3381,7 @@
     :goto_0
     const/4 v0, 0x1
 
-    .line 424
+    .line 467
     :goto_1
     const-string v3, "image.tmdb.org"
 
@@ -3203,7 +3402,7 @@
     :cond_2
     const/4 v1, 0x1
 
-    .line 426
+    .line 469
     :cond_3
     invoke-static {}, Lcom/supertws/dubokutv/DubokuCompat;->isChinaEnvironment()Z
 
@@ -3211,53 +3410,53 @@
 
     if-eqz v2, :cond_7
 
-    .line 428
+    .line 471
     invoke-static {p0}, Lcom/supertws/dubokutv/DubokuCompat;->getCachedAddresses(Ljava/lang/String;)[Ljava/net/InetAddress;
 
     move-result-object v2
 
-    .line 429
+    .line 472
     if-eqz v2, :cond_4
 
     array-length v3, v2
 
     if-lez v3, :cond_4
 
-    .line 430
+    .line 473
     invoke-static {v2}, Lcom/supertws/dubokutv/DubokuCompat;->rotate([Ljava/net/InetAddress;)[Ljava/net/InetAddress;
 
     move-result-object p0
 
     return-object p0
 
-    .line 434
+    .line 477
     :cond_4
     invoke-static {p0}, Lcom/supertws/dubokutv/DubokuCompat;->queryHttpDns(Ljava/lang/String;)[Ljava/net/InetAddress;
 
     move-result-object v2
 
-    .line 435
+    .line 478
     if-eqz v2, :cond_5
 
     array-length v3, v2
 
     if-lez v3, :cond_5
 
-    .line 436
+    .line 479
     invoke-static {p0, v2}, Lcom/supertws/dubokutv/DubokuCompat;->putCachedAddresses(Ljava/lang/String;[Ljava/net/InetAddress;)V
 
-    .line 437
+    .line 480
     invoke-static {v2}, Lcom/supertws/dubokutv/DubokuCompat;->rotate([Ljava/net/InetAddress;)[Ljava/net/InetAddress;
 
     move-result-object p0
 
     return-object p0
 
-    .line 441
+    .line 484
     :cond_5
     if-eqz v0, :cond_6
 
-    .line 442
+    .line 485
     sget-object v0, Lcom/supertws/dubokutv/DubokuCompat;->DEFAULT_CF_IPS:[[B
 
     invoke-static {p0, v0}, Lcom/supertws/dubokutv/DubokuCompat;->getSeedAddresses(Ljava/lang/String;[[B)[Ljava/net/InetAddress;
@@ -3270,11 +3469,11 @@
 
     return-object p0
 
-    .line 444
+    .line 487
     :cond_6
     if-eqz v1, :cond_7
 
-    .line 445
+    .line 488
     sget-object v0, Lcom/supertws/dubokutv/DubokuCompat;->DEFAULT_TMDB_IPS:[[B
 
     invoke-static {p0, v0}, Lcom/supertws/dubokutv/DubokuCompat;->getSeedAddresses(Ljava/lang/String;[[B)[Ljava/net/InetAddress;
@@ -3287,14 +3486,14 @@
 
     return-object p0
 
-    .line 451
+    .line 494
     :cond_7
     :try_start_0
     invoke-static {p0}, Ljava/net/InetAddress;->getAllByName(Ljava/lang/String;)[Ljava/net/InetAddress;
 
     move-result-object v2
 
-    .line 452
+    .line 495
     if-eqz v2, :cond_8
 
     array-length v3, v2
@@ -3303,20 +3502,20 @@
 
     if-lez v3, :cond_8
 
-    .line 453
+    .line 496
     return-object v2
 
-    .line 455
+    .line 498
     :catchall_0
     move-exception v2
 
     :cond_8
     nop
 
-    .line 457
+    .line 500
     if-eqz v0, :cond_9
 
-    .line 458
+    .line 501
     sget-object v0, Lcom/supertws/dubokutv/DubokuCompat;->DEFAULT_CF_IPS:[[B
 
     invoke-static {p0, v0}, Lcom/supertws/dubokutv/DubokuCompat;->getSeedAddresses(Ljava/lang/String;[[B)[Ljava/net/InetAddress;
@@ -3329,11 +3528,11 @@
 
     return-object p0
 
-    .line 460
+    .line 503
     :cond_9
     if-eqz v1, :cond_a
 
-    .line 461
+    .line 504
     sget-object v0, Lcom/supertws/dubokutv/DubokuCompat;->DEFAULT_TMDB_IPS:[[B
 
     invoke-static {p0, v0}, Lcom/supertws/dubokutv/DubokuCompat;->getSeedAddresses(Ljava/lang/String;[[B)[Ljava/net/InetAddress;
@@ -3346,7 +3545,7 @@
 
     return-object p0
 
-    .line 463
+    .line 506
     :cond_a
     new-instance v0, Ljava/net/UnknownHostException;
 
@@ -3354,7 +3553,7 @@
 
     throw v0
 
-    .line 417
+    .line 460
     :cond_b
     new-instance p0, Ljava/net/UnknownHostException;
 
@@ -3368,7 +3567,7 @@
 .method public static rewriteChinaImageUrl(Ljava/lang/String;)Ljava/lang/String;
     .locals 2
 
-    .line 258
+    .line 261
     if-eqz p0, :cond_0
 
     invoke-static {}, Lcom/supertws/dubokutv/DubokuCompat;->isChinaEnvironment()Z
@@ -3377,43 +3576,66 @@
 
     if-eqz v0, :cond_0
 
-    .line 259
+    .line 262
     invoke-static {p0}, Lcom/supertws/dubokutv/DubokuCompat;->extractHost(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v0
 
-    .line 260
+    .line 263
+    if-eqz v0, :cond_0
+
+    .line 264
+    const-string v1, "cleanyourtv-img-proxy.netlify.app"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    .line 265
+    const-string v1, "wsrv.nl"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    const-string v1, ".wsrv.nl"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    .line 266
+    const-string v1, "weserv.nl"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    const-string v1, ".weserv.nl"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    .line 267
     invoke-static {v0}, Lcom/supertws/dubokutv/DubokuCompat;->isProxyHost(Ljava/lang/String;)Z
 
     move-result v0
 
     if-eqz v0, :cond_0
 
-    const-string v0, "cleanyourtv-img-proxy.netlify.app"
-
-    invoke-virtual {p0, v0}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
-
-    move-result v0
-
-    if-nez v0, :cond_0
-
-    const-string v0, "wsrv.nl"
-
-    invoke-virtual {p0, v0}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
-
-    move-result v0
-
-    if-nez v0, :cond_0
-
-    const-string v0, "weserv.nl"
-
-    invoke-virtual {p0, v0}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
-
-    move-result v0
-
-    if-nez v0, :cond_0
-
-    .line 261
+    .line 269
+    :try_start_0
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -3424,17 +3646,34 @@
 
     move-result-object v0
 
-    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v1, "UTF-8"
+
+    .line 270
+    invoke-static {p0, v1}, Ljava/net/URLEncoder;->encode(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object p0
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object p0
-
+    .line 269
     return-object p0
 
-    .line 264
+    .line 271
+    :catchall_0
+    move-exception v0
+
+    .line 272
+    return-object p0
+
+    .line 276
     :cond_0
     return-object p0
 .end method
@@ -3442,7 +3681,7 @@
 .method private static rotate([Ljava/net/InetAddress;)[Ljava/net/InetAddress;
     .locals 5
 
-    .line 571
+    .line 614
     if-eqz p0, :cond_2
 
     array-length v0, p0
@@ -3453,7 +3692,7 @@
 
     goto :goto_1
 
-    .line 572
+    .line 615
     :cond_0
     sget v0, Lcom/supertws/dubokutv/DubokuCompat;->sDnsCounter:I
 
@@ -3469,12 +3708,12 @@
 
     rem-int/2addr v0, v1
 
-    .line 573
+    .line 616
     array-length v1, p0
 
     new-array v1, v1, [Ljava/net/InetAddress;
 
-    .line 574
+    .line 617
     const/4 v2, 0x0
 
     :goto_0
@@ -3482,7 +3721,7 @@
 
     if-ge v2, v3, :cond_1
 
-    .line 575
+    .line 618
     add-int v3, v2, v0
 
     array-length v4, p0
@@ -3493,16 +3732,16 @@
 
     aput-object v3, v1, v2
 
-    .line 574
+    .line 617
     add-int/lit8 v2, v2, 0x1
 
     goto :goto_0
 
-    .line 577
+    .line 620
     :cond_1
     return-object v1
 
-    .line 571
+    .line 614
     :cond_2
     :goto_1
     return-object p0
@@ -3548,24 +3787,23 @@
     nop
 
     .line 94
-    :goto_0
     :try_start_2
     invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    goto :goto_2
+    goto :goto_1
 
     :catchall_0
     move-exception v0
 
-    goto :goto_2
+    goto :goto_1
 
     .line 90
     :catchall_1
     move-exception v0
 
-    goto :goto_1
+    goto :goto_0
 
     :catchall_2
     move-exception v1
@@ -3577,7 +3815,7 @@
     move-object v0, v4
 
     .line 91
-    :goto_1
+    :goto_0
     :try_start_3
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -3605,11 +3843,14 @@
     if-eqz v1, :cond_1
 
     .line 94
-    goto :goto_0
+    :try_start_4
+    invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
+    :try_end_4
+    .catchall {:try_start_4 .. :try_end_4} :catchall_0
 
     .line 97
     :cond_1
-    :goto_2
+    :goto_1
     return-void
 
     .line 93
@@ -3619,42 +3860,36 @@
     if-eqz v1, :cond_2
 
     .line 94
-    :try_start_4
+    :try_start_5
     invoke-virtual {v1}, Ljava/io/FileOutputStream;->close()V
-    :try_end_4
-    .catchall {:try_start_4 .. :try_end_4} :catchall_4
+    :try_end_5
+    .catchall {:try_start_5 .. :try_end_5} :catchall_4
 
-    goto :goto_3
+    goto :goto_2
 
     :catchall_4
     move-exception v1
 
     .line 96
     :cond_2
-    :goto_3
-    goto :goto_5
-
-    :goto_4
+    :goto_2
     throw v0
-
-    :goto_5
-    goto :goto_4
 .end method
 
 .method public static writeAudioTrack(Landroid/media/AudioTrack;Ljava/nio/ByteBuffer;II)I
     .locals 2
 
-    .line 241
+    .line 244
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x17
 
     if-ge v0, v1, :cond_0
 
-    .line 242
+    .line 245
     const/4 p3, 0x0
 
-    .line 244
+    .line 247
     :cond_0
     invoke-virtual {p0, p1, p2, p3}, Landroid/media/AudioTrack;->write(Ljava/nio/ByteBuffer;II)I
 

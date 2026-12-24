@@ -344,6 +344,37 @@ test('a later TV using the same provider identity claims the existing family onc
   e.database.close();
 });
 
+test('repeat linked status polls overwrite ticket_hash while unclaimed and stop issuing after claim', async () => {
+  const e = env(); await create(e, FAMILY);
+  e.GOOGLE_CLIENT_ID = 'google-client'; e.GOOGLE_CLIENT_SECRET = 'google-secret';
+  const session = await (await call(e, `/v1/family-auth/sessions?familyId=${FAMILY}&mode=join`, { method: 'POST' })).json();
+  const start = await call(e, `/v1/family-auth/sessions/${session.sessionId}/oauth/google`, { auth: null });
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  e.FETCH = async input => String(input).includes('oauth2.googleapis.com/token') ? Response.json({ access_token: 'google-token' }) : Response.json({ sub: 'repeat-poll-user', name: 'Carol' });
+  assert.equal((await call(e, `/v1/oauth/google/callback?code=ok&state=${state}`, { auth: null })).status, 200);
+
+  const poll1 = await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json();
+  const poll2 = await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json();
+  assert.equal(poll1.status, 'linked');
+  assert.equal(poll2.status, 'linked');
+  assert.ok(typeof poll1.familyTicket === 'string' && poll1.familyTicket.length === 43);
+  assert.ok(typeof poll2.familyTicket === 'string' && poll2.familyTicket.length === 43);
+  assert.notEqual(poll1.familyTicket, poll2.familyTicket);
+
+  // Latest returned ticket must succeed; superseded earlier ticket must be rejected
+  assert.equal((await call(e, `/v1/family-auth/sessions/${session.sessionId}/claim`, { method: 'POST', auth: poll1.familyTicket })).status, 401);
+  const claimed = await call(e, `/v1/family-auth/sessions/${session.sessionId}/claim`, { method: 'POST', auth: poll2.familyTicket });
+  assert.equal(claimed.status, 200);
+  assert.deepEqual(await claimed.json(), { familyId: FAMILY, familySecret: SECRET });
+
+  // Replay and post-claim status polls cannot mint or reuse tickets
+  assert.equal((await call(e, `/v1/family-auth/sessions/${session.sessionId}/claim`, { method: 'POST', auth: poll2.familyTicket })).status, 401);
+  const poll3 = await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json();
+  assert.equal(poll3.status, 'linked');
+  assert.equal(poll3.familyTicket, undefined);
+  e.database.close();
+});
+
 test('lists only linked provider names for the authenticated family', async () => {
   const e = env(); await create(e, FAMILY);
   const otherFamily = '323e4567-e89b-42d3-a456-426614174010';

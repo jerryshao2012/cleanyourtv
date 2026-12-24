@@ -1361,7 +1361,7 @@
 .method public static configureTls(Ljava/net/HttpURLConnection;)V
     .locals 5
 
-    .line 855
+    .line 848
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->isMiBox3Api22()Z
 
     move-result v0
@@ -1374,7 +1374,7 @@
 
     goto :goto_2
 
-    .line 857
+    .line 850
     :cond_0
     :try_start_0
     const-string v0, "TLSv1.2"
@@ -1383,7 +1383,7 @@
 
     move-result-object v0
 
-    .line 858
+    .line 851
     const-string v1, "cleantv-r2-sync.jerry-shao.workers.dev"
 
     invoke-virtual {p0}, Ljava/net/HttpURLConnection;->getURL()Ljava/net/URL;
@@ -1402,7 +1402,7 @@
 
     if-eqz v1, :cond_1
 
-    .line 859
+    .line 852
     const/4 v1, 0x1
 
     new-array v1, v1, [Ljavax/net/ssl/TrustManager;
@@ -1420,11 +1420,11 @@
     :cond_1
     move-object v1, v2
 
-    .line 860
+    .line 853
     :goto_0
     invoke-virtual {v0, v2, v1, v2}, Ljavax/net/ssl/SSLContext;->init([Ljavax/net/ssl/KeyManager;[Ljavax/net/ssl/TrustManager;Ljava/security/SecureRandom;)V
 
-    .line 861
+    .line 854
     check-cast p0, Ljavax/net/ssl/HttpsURLConnection;
 
     invoke-virtual {v0}, Ljavax/net/ssl/SSLContext;->getSocketFactory()Ljavax/net/ssl/SSLSocketFactory;
@@ -1435,25 +1435,25 @@
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 864
+    .line 857
     goto :goto_1
 
-    .line 862
+    .line 855
     :catch_0
     move-exception p0
 
-    .line 863
+    .line 856
     const-string v0, "R2Sync"
 
     const-string v1, "TLS 1.2 setup unavailable"
 
     invoke-static {v0, v1, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
-    .line 865
+    .line 858
     :goto_1
     return-void
 
-    .line 855
+    .line 848
     :cond_2
     :goto_2
     return-void
@@ -1608,7 +1608,7 @@
         }
     .end annotation
 
-    .line 918
+    .line 911
     const-string v0, "UTF-8"
 
     invoke-static {p0, v0}, Ljava/net/URLEncoder;->encode(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
@@ -2015,7 +2015,7 @@
         }
     .end annotation
 
-    .line 906
+    .line 899
     invoke-virtual {p0}, Ljavax/net/ssl/TrustManagerFactory;->getTrustManagers()[Ljavax/net/ssl/TrustManager;
 
     move-result-object p0
@@ -2029,7 +2029,7 @@
 
     aget-object v2, p0, v1
 
-    .line 907
+    .line 900
     instance-of v3, v2, Ljavax/net/ssl/X509TrustManager;
 
     if-eqz v3, :cond_0
@@ -2038,13 +2038,13 @@
 
     return-object v2
 
-    .line 906
+    .line 899
     :cond_0
     add-int/lit8 v1, v1, 0x1
 
     goto :goto_0
 
-    .line 909
+    .line 902
     :cond_1
     new-instance p0, Ljava/lang/IllegalStateException;
 
@@ -2411,7 +2411,7 @@
 .method private static isMiBox3Api22()Z
     .locals 4
 
-    .line 868
+    .line 861
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x16
@@ -2422,7 +2422,7 @@
 
     sget-object v0, Landroid/os/Build;->MANUFACTURER:Ljava/lang/String;
 
-    .line 869
+    .line 862
     const-string v1, "xiaomi"
 
     invoke-virtual {v1, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
@@ -2441,7 +2441,7 @@
 
     goto :goto_0
 
-    .line 870
+    .line 863
     :cond_0
     new-instance v0, Ljava/lang/StringBuilder;
 
@@ -2485,7 +2485,7 @@
 
     move-result-object v0
 
-    .line 871
+    .line 864
     const-string v1, "mibox3"
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
@@ -2502,7 +2502,7 @@
 
     if-nez v1, :cond_1
 
-    .line 872
+    .line 865
     const-string v1, "mdz-16"
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
@@ -2522,11 +2522,11 @@
     :cond_1
     const/4 v2, 0x1
 
-    .line 871
+    .line 864
     :cond_2
     return v2
 
-    .line 869
+    .line 862
     :cond_3
     :goto_0
     return v2
@@ -2807,10 +2807,10 @@
 .method private static networkErrorName(Ljava/lang/Throwable;)Ljava/lang/String;
     .locals 3
 
-    .line 913
+    .line 906
     move-object v0, p0
 
-    .line 914
+    .line 907
     :goto_0
     invoke-virtual {v0}, Ljava/lang/Throwable;->getCause()Ljava/lang/Throwable;
 
@@ -2830,7 +2830,7 @@
 
     goto :goto_0
 
-    .line 915
+    .line 908
     :cond_0
     new-instance v1, Ljava/lang/StringBuilder;
 
@@ -3153,7 +3153,7 @@
         }
     .end annotation
 
-    .line 844
+    .line 837
     new-instance v0, Ljava/net/URL;
 
     new-instance v1, Ljava/lang/StringBuilder;
@@ -3176,17 +3176,17 @@
 
     invoke-direct {v0, p1}, Ljava/net/URL;-><init>(Ljava/lang/String;)V
 
-    .line 845
+    .line 838
     invoke-virtual {v0}, Ljava/net/URL;->openConnection()Ljava/net/URLConnection;
 
     move-result-object p1
 
     check-cast p1, Ljava/net/HttpURLConnection;
 
-    .line 846
+    .line 839
     invoke-static {p1}, Lcom/supertws/dubokutv/CloudSyncClient;->configureTls(Ljava/net/HttpURLConnection;)V
 
-    .line 847
+    .line 840
     invoke-virtual {p1, p0}, Ljava/net/HttpURLConnection;->setRequestMethod(Ljava/lang/String;)V
 
     const/16 v0, 0xfa0
@@ -3197,14 +3197,14 @@
 
     invoke-virtual {p1, v0}, Ljava/net/HttpURLConnection;->setReadTimeout(I)V
 
-    .line 848
+    .line 841
     const-string v0, "Accept"
 
     const-string v1, "application/json"
 
     invoke-virtual {p1, v0, v1}, Ljava/net/HttpURLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 849
+    .line 842
     if-eqz p2, :cond_0
 
     new-instance v0, Ljava/lang/StringBuilder;
@@ -3229,7 +3229,7 @@
 
     invoke-virtual {p1, v0, p2}, Ljava/net/HttpURLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 850
+    .line 843
     :cond_0
     const-string p2, "POST"
 
@@ -3254,7 +3254,7 @@
 
     invoke-virtual {p1, p0, p2}, Ljava/net/HttpURLConnection;->setRequestProperty(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 851
+    .line 844
     :cond_2
     return-object p1
 .end method
@@ -3609,7 +3609,7 @@
         }
     .end annotation
 
-    .line 920
+    .line 913
     new-instance v0, Ljava/io/ByteArrayOutputStream;
 
     invoke-direct {v0}, Ljava/io/ByteArrayOutputStream;-><init>()V
@@ -3618,7 +3618,7 @@
 
     new-array v1, v1, [B
 
-    .line 921
+    .line 914
     :goto_0
     invoke-virtual {p0, v1}, Ljava/io/InputStream;->read([B)I
 
@@ -3634,7 +3634,7 @@
 
     goto :goto_0
 
-    .line 922
+    .line 915
     :cond_0
     invoke-virtual {p0}, Ljava/io/InputStream;->close()V
 
@@ -4394,11 +4394,11 @@
 
     move-result v1
 
-    const/16 v2, 0x80
+    const/16 v2, 0x100
 
     if-le v1, v2, :cond_0
 
-    goto/16 :goto_3
+    goto :goto_0
 
     .line 828
     :cond_0
@@ -4416,286 +4416,31 @@
     move-result-object p0
 
     .line 829
-    invoke-virtual {p0}, Ljava/lang/String;->hashCode()I
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
 
     move-result v1
 
-    sparse-switch v1, :sswitch_data_0
+    const/4 v2, 0x1
 
-    :cond_1
-    goto/16 :goto_0
+    if-lt v1, v2, :cond_1
 
-    :sswitch_0
-    const-string v1, "invalid_request"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
 
     move-result v1
 
-    if-eqz v1, :cond_1
+    const/16 v2, 0x30
 
-    const/4 v1, 0x0
+    if-gt v1, v2, :cond_1
 
-    goto/16 :goto_1
+    const-string v1, "[a-z0-9_]+"
 
-    :sswitch_1
-    const-string v1, "invalid_join_code"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {p0, v1}, Ljava/lang/String;->matches(Ljava/lang/String;)Z
 
     move-result v1
 
     if-eqz v1, :cond_1
 
-    const/16 v1, 0xa
-
-    goto/16 :goto_1
-
-    :sswitch_2
-    const-string v1, "payload_too_large"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/4 v1, 0x3
-
-    goto/16 :goto_1
-
-    :sswitch_3
-    const-string v1, "invalid_snapshot"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/4 v1, 0x2
-
-    goto/16 :goto_1
-
-    :sswitch_4
-    const-string v1, "family_read_failed"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0x12
-
-    goto/16 :goto_1
-
-    :sswitch_5
-    const-string v1, "not_found"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0x9
-
-    goto/16 :goto_1
-
-    :sswitch_6
-    const-string v1, "source_snapshot_unavailable"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0xd
-
-    goto/16 :goto_1
-
-    :sswitch_7
-    const-string v1, "family_conflict"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/4 v1, 0x6
-
-    goto/16 :goto_1
-
-    :sswitch_8
-    const-string v1, "internal_error"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0x8
-
-    goto/16 :goto_1
-
-    :sswitch_9
-    const-string v1, "merge_copy_required"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0xf
-
-    goto/16 :goto_1
-
-    :sswitch_a
-    const-string v1, "unauthorized"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/4 v1, 0x4
-
-    goto :goto_1
-
-    :sswitch_b
-    const-string v1, "invalid_path"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/4 v1, 0x5
-
-    goto :goto_1
-
-    :sswitch_c
-    const-string v1, "invalid_json"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/4 v1, 0x1
-
-    goto :goto_1
-
-    :sswitch_d
-    const-string v1, "invalid_family_order"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0xb
-
-    goto :goto_1
-
-    :sswitch_e
-    const-string v1, "merge_cleanup_failed"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0x11
-
-    goto :goto_1
-
-    :sswitch_f
-    const-string v1, "merge_copy_failed"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0x10
-
-    goto :goto_1
-
-    :sswitch_10
-    const-string v1, "join_code_unavailable"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0x13
-
-    goto :goto_1
-
-    :sswitch_11
-    const-string v1, "rate_limited"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/4 v1, 0x7
-
-    goto :goto_1
-
-    :sswitch_12
-    const-string v1, "source_changed_recopy_required"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0xe
-
-    goto :goto_1
-
-    :sswitch_13
-    const-string v1, "duplicate_source"
-
-    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_1
-
-    const/16 v1, 0xc
-
-    goto :goto_1
-
-    :goto_0
-    const/4 v1, -0x1
-
-    :goto_1
-    packed-switch v1, :pswitch_data_0
-
-    .line 838
-    goto :goto_2
-
-    .line 837
-    :pswitch_0
+    .line 830
     new-instance v1, Ljava/lang/StringBuilder;
 
     invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
@@ -4724,11 +4469,11 @@
 
     return-object p0
 
-    .line 838
-    :goto_2
+    .line 832
+    :cond_1
     return-object v0
 
-    .line 840
+    .line 833
     :catch_0
     move-exception p0
 
@@ -4736,60 +4481,10 @@
 
     .line 826
     :cond_2
-    :goto_3
+    :goto_0
     const-string p0, "{\"error\":\"unavailable\"}"
 
     return-object p0
-
-    nop
-
-    :sswitch_data_0
-    .sparse-switch
-        -0x7e739a31 -> :sswitch_13
-        -0x6b3f85d9 -> :sswitch_12
-        -0x60e696c5 -> :sswitch_11
-        -0x5fc1588d -> :sswitch_10
-        -0x3e20d40 -> :sswitch_f
-        0x6920d1f -> :sswitch_e
-        0x1901cbfb -> :sswitch_d
-        0x1f685630 -> :sswitch_c
-        0x1f6acd6d -> :sswitch_b
-        0x250258f4 -> :sswitch_a
-        0x2cbaf562 -> :sswitch_9
-        0x2e6e3a06 -> :sswitch_8
-        0x4220924d -> :sswitch_7
-        0x5e14e7f9 -> :sswitch_6
-        0x604afb16 -> :sswitch_5
-        0x6ebe26ab -> :sswitch_4
-        0x70cb5b0c -> :sswitch_3
-        0x7c47531f -> :sswitch_2
-        0x7cc5579a -> :sswitch_1
-        0x7e34a447 -> :sswitch_0
-    .end sparse-switch
-
-    :pswitch_data_0
-    .packed-switch 0x0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-        :pswitch_0
-    .end packed-switch
 .end method
 
 .method private static scheduleDrainLocked(JZ)V
@@ -4947,7 +4642,7 @@
         }
     .end annotation
 
-    .line 876
+    .line 869
     invoke-static {}, Ljavax/net/ssl/TrustManagerFactory;->getDefaultAlgorithm()Ljava/lang/String;
 
     move-result-object v0
@@ -4956,7 +4651,7 @@
 
     move-result-object v0
 
-    .line 877
+    .line 870
     const/4 v1, 0x0
 
     move-object v2, v1
@@ -4965,12 +4660,12 @@
 
     invoke-virtual {v0, v1}, Ljavax/net/ssl/TrustManagerFactory;->init(Ljava/security/KeyStore;)V
 
-    .line 878
+    .line 871
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->findTrustManager(Ljavax/net/ssl/TrustManagerFactory;)Ljavax/net/ssl/X509TrustManager;
 
     move-result-object v0
 
-    .line 880
+    .line 873
     sget-object v2, Lcom/supertws/dubokutv/CloudSyncClient;->appContext:Landroid/content/Context;
 
     invoke-virtual {v2}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
@@ -4991,10 +4686,10 @@
 
     move-result v2
 
-    .line 881
+    .line 874
     if-eqz v2, :cond_0
 
-    .line 882
+    .line 875
     sget-object v3, Lcom/supertws/dubokutv/CloudSyncClient;->appContext:Landroid/content/Context;
 
     invoke-virtual {v3}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
@@ -5005,7 +4700,7 @@
 
     move-result-object v2
 
-    .line 884
+    .line 877
     :try_start_0
     const-string v3, "X.509"
 
@@ -5021,10 +4716,10 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 885
+    .line 878
     invoke-virtual {v2}, Ljava/io/InputStream;->close()V
 
-    .line 887
+    .line 880
     invoke-static {}, Ljava/security/KeyStore;->getDefaultType()Ljava/lang/String;
 
     move-result-object v2
@@ -5033,15 +4728,15 @@
 
     move-result-object v2
 
-    .line 888
+    .line 881
     invoke-virtual {v2, v1, v1}, Ljava/security/KeyStore;->load(Ljava/io/InputStream;[C)V
 
-    .line 889
+    .line 882
     const-string v1, "isrg-root-x1"
 
     invoke-virtual {v2, v1, v3}, Ljava/security/KeyStore;->setCertificateEntry(Ljava/lang/String;Ljava/security/cert/Certificate;)V
 
-    .line 890
+    .line 883
     invoke-static {}, Ljavax/net/ssl/TrustManagerFactory;->getDefaultAlgorithm()Ljava/lang/String;
 
     move-result-object v1
@@ -5050,22 +4745,22 @@
 
     move-result-object v1
 
-    .line 891
+    .line 884
     invoke-virtual {v1, v2}, Ljavax/net/ssl/TrustManagerFactory;->init(Ljava/security/KeyStore;)V
 
-    .line 892
+    .line 885
     invoke-static {v1}, Lcom/supertws/dubokutv/CloudSyncClient;->findTrustManager(Ljavax/net/ssl/TrustManagerFactory;)Ljavax/net/ssl/X509TrustManager;
 
     move-result-object v1
 
-    .line 893
+    .line 886
     new-instance v2, Lcom/supertws/dubokutv/CloudSyncClient$4;
 
     invoke-direct {v2, v0, v1}, Lcom/supertws/dubokutv/CloudSyncClient$4;-><init>(Ljavax/net/ssl/X509TrustManager;Ljavax/net/ssl/X509TrustManager;)V
 
     return-object v2
 
-    .line 885
+    .line 878
     :catchall_0
     move-exception v0
 
@@ -5073,7 +4768,7 @@
 
     throw v0
 
-    .line 881
+    .line 874
     :cond_0
     new-instance v0, Ljava/lang/IllegalStateException;
 

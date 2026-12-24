@@ -142,7 +142,7 @@ flowchart TD
 | `smali_classes3/com/supertws/dubokutv/e.smali` | 拦截 `RecordDatabase` 构造并在 `LanSyncManager.sRoomDb` 暂存实例句柄 |
 | `smali_classes3/com/supertws/dubokutv/DubokuTvApplication.smali` | Application 启动入口调用 `LanSyncManager.onAppCreate(Context)` |
 | `smali_classes3/com/supertws/dubokutv/MainActivity.smali` | Activity 进入前台调用 `LanSyncManager.onActivityResume(Activity)` |
-| `FamilySyncActivity.java` + `smali_classes3/com/supertws/dubokutv/FamilySyncActivity*.smali` | TV 启动器中的家庭同步页：显示/轮换加入码、输入加入码、预览/复制/确认清理旧 familyId |
+| `FamilySyncPanel.java` + `smali_classes6/com/supertws/dubokutv/FamilySyncPanel*.smali` | 个人菜单右侧内嵌家庭设置面板：Google/GitHub 手机扫码关联、云端/局域网同步开关（已取代并移除旧 `FamilySyncActivity`） |
 
 ---
 

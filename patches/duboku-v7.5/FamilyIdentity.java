@@ -20,6 +20,7 @@ public final class FamilyIdentity {
     private static final String FAMILY = "familyId";
     private static final String SECRET = "familySecret";
     private static final String PEERS = "peers";
+    private static final int MAX_PEERS = 64;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Object LOCK = new Object();
     private static Context cachedContext;
@@ -62,7 +63,7 @@ public final class FamilyIdentity {
             TreeSet<String> peers = new TreeSet<>();
             try {
                 JSONArray a = new JSONArray(prefs.getString(PEERS, "[]"));
-                for (int i = 0; i < a.length(); i++) {
+                for (int i = 0; i < a.length() && peers.size() < MAX_PEERS; i++) {
                     String id = a.optString(i, "");
                     if (validId(id) && !id.equals(deviceId())) peers.add(id);
                 }
@@ -83,24 +84,25 @@ public final class FamilyIdentity {
                 return false;
             }
             String current = familyId();
-            identityChanged = family.compareTo(current) <= 0
-                    && (!family.equals(current) || !secret.equals(familySecret()));
+            if (family.compareTo(current) > 0) {
+                Log.i("R2Sync", "Family offer ignored: higher familyId");
+                return false;
+            }
+            identityChanged = !family.equals(current) || !secret.equals(familySecret());
             TreeSet<String> oldRoster = new TreeSet<>(peers());
             TreeSet<String> roster = new TreeSet<>(oldRoster);
+            if (!from.equals(deviceId()) && roster.size() < MAX_PEERS) roster.add(from);
             JSONArray devices = offer.optJSONArray("devices");
-            if (devices != null) for (int i = 0; i < devices.length(); i++) {
+            if (devices != null) for (int i = 0; i < devices.length() && roster.size() < MAX_PEERS; i++) {
                 String id = devices.optString(i, ""); if (validId(id) && !id.equals(deviceId())) roster.add(id);
             }
-            roster.add(from);
             rosterChanged = !roster.equals(oldRoster);
             JSONArray saved = new JSONArray(); for (String id : roster) saved.put(id);
             SharedPreferences.Editor edit = prefs.edit().putString(PEERS, saved.toString());
-            if (family.compareTo(current) <= 0) {
-                if (identityChanged) {
-                    edit.remove("cloudAuthRejected").putLong("familyCreatedAt", System.currentTimeMillis());
-                }
-                edit.putString(FAMILY, family).putString(SECRET, secret);
+            if (identityChanged) {
+                edit.remove("cloudAuthRejected").putLong("familyCreatedAt", System.currentTimeMillis());
             }
+            edit.putString(FAMILY, family).putString(SECRET, secret);
             edit.apply();
             Log.i("R2Sync", "Family offer accepted: identityChanged=" + identityChanged + " rosterChanged=" + rosterChanged);
         }
@@ -111,7 +113,9 @@ public final class FamilyIdentity {
     public void addPeer(String id) {
         synchronized (LOCK) {
             if (!validId(id) || id.equals(deviceId())) return;
-            TreeSet<String> roster = new TreeSet<>(peers()); roster.add(id);
+            TreeSet<String> roster = new TreeSet<>(peers());
+            if (roster.size() >= MAX_PEERS && !roster.contains(id)) return;
+            roster.add(id);
             JSONArray saved = new JSONArray(); for (String peer : roster) saved.put(peer);
             prefs.edit().putString(PEERS, saved.toString()).apply();
         }
@@ -125,7 +129,7 @@ public final class FamilyIdentity {
             String currentSecret = prefs.getString(SECRET, "");
             identityChanged = !family.equals(currentFamily) || !secret.equals(currentSecret);
             TreeSet<String> roster = family.equals(prefs.getString(FAMILY, "")) ? new TreeSet<>(peers()) : new TreeSet<>();
-            if (devices != null) for (int i = 0; i < devices.length(); i++) {
+            if (devices != null) for (int i = 0; i < devices.length() && roster.size() < MAX_PEERS; i++) {
                 String id = devices.optString(i, "");
                 if (validId(id) && !id.equals(deviceId())) roster.add(id);
             }

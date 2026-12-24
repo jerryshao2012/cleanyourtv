@@ -551,7 +551,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 
 - 家庭面板按钮聚焦时使用白底黑字，移除黄色边框；未聚焦按钮保持深色底白字。
 - 从个人菜单选中“家庭”时，右侧家庭设置立即显示，菜单焦点不被面板抢走；首次使用也可从该入口直接打开配置。
-- 移除 `FamilySyncActivity` 的 MAIN/LAUNCHER 与 LEANBACK_LAUNCHER intent-filter，并设为非导出；桌面只保留 `SplashActivity` 主入口。
+- 移除 `FamilySyncActivity` 的 MAIN/LAUNCHER 与 LEANBACK_LAUNCHER intent-filter，桌面只保留 `SplashActivity` 主入口；后续已彻底从 `AndroidManifest.xml`、源码及分发 Smali 中删除该遗留 Activity，统一由 `smali_classes6` 的 `FamilySyncPanel` 承接。
 - Hisense Fire TV（192.168.87.37）覆盖安装、保留家庭数据验证：家庭行显示右侧面板；菜单行白底黑字；按右进入后按钮白底黑字且无黄色边框；启动器查询只返回 `SplashActivity`。 云同步开关可关闭后再恢复为开启。三个分发 APK 与 Hisense 已安装包 SHA-256 均为 `0d7abbbcd73202f1ef5372cbd5a4d32bece9ac6d2baded0efd24657f911d4376`。
 
 ### 云同步关闭时禁用云端设置（2026-11-07）

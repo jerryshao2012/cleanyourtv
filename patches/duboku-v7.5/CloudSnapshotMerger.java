@@ -85,6 +85,12 @@ final class CloudSnapshotMerger {
                         video = resolveHttpUrl(video, oldVideo);
                         ContentValues values = new ContentValues();
                         String remoteId = row.optString("id", "");
+                        if (!remoteId.isEmpty() && !remoteId.equals(id)) {
+                            Cursor clash = db.rawQuery("SELECT name FROM records WHERE id = ? LIMIT 1", new String[]{remoteId});
+                            try {
+                                if (clash.moveToFirst() && !name.equals(clash.getString(0))) remoteId = "";
+                            } finally { clash.close(); }
+                        }
                         values.put("id", !remoteId.isEmpty() ? remoteId : (id != null && !id.isEmpty() ? id : name));
                         values.put("name", name); values.put("episode", episode); values.put("progressInMillis", progress);
                         values.put("durationInMillis", duration > 0 ? duration : oldDuration);
