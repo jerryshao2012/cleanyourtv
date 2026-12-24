@@ -420,3 +420,40 @@ test('shows a recoverable provider error and does not link an account when token
   assert.equal((await (await call(e, `/v1/family-auth/sessions/${session.sessionId}`, { auth: session.pollSecret })).json()).status, 'pending');
   e.database.close();
 });
+
+test('passes AbortSignal timeout to Google and GitHub OAuth fetches and fails safely on timeout', async () => {
+  for (const provider of ['google', 'github']) {
+    const e = env(); await create(e, FAMILY);
+    e.GOOGLE_CLIENT_ID = 'google-client'; e.GOOGLE_CLIENT_SECRET = 'google-secret';
+    e.GITHUB_CLIENT_ID = 'github-client'; e.GITHUB_CLIENT_SECRET = 'github-secret';
+    const session = await (await call(e, `/v1/family-auth/sessions?familyId=${FAMILY}`, { method: 'POST' })).json();
+    const start = await call(e, `/v1/family-auth/sessions/${session.sessionId}/oauth/${provider}`, { auth: null });
+    const state = new URL(start.headers.get('location')).searchParams.get('state');
+    const seenSignals = [];
+    e.FETCH = async (input, init) => {
+      seenSignals.push({ url: String(input), hasSignal: init?.signal instanceof AbortSignal });
+      if (String(input).includes('token')) return Response.json({ access_token: 'tok-123' });
+      return provider === 'google'
+        ? Response.json({ sub: 'sub-timeout-ok', name: 'Alice' })
+        : Response.json({ id: 98765, name: 'Bob', login: 'bob' });
+    };
+    const ok = await call(e, `/v1/oauth/${provider}/callback?code=ok&state=${state}`, { auth: null });
+    assert.equal(ok.status, 200);
+    assert.equal(seenSignals.length, 2);
+    assert.ok(seenSignals.every(s => s.hasSignal), `Expected AbortSignal on both ${provider} OAuth fetches`);
+
+    // Timeout / abort error must return recoverable 400 and leave session pending
+    const session2 = await (await call(e, `/v1/family-auth/sessions?familyId=${FAMILY}`, { method: 'POST' })).json();
+    const start2 = await call(e, `/v1/family-auth/sessions/${session2.sessionId}/oauth/${provider}`, { auth: null });
+    const state2 = new URL(start2.headers.get('location')).searchParams.get('state');
+    e.FETCH = async (_input, init) => {
+      assert.ok(init?.signal instanceof AbortSignal);
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    };
+    const timedOut = await call(e, `/v1/oauth/${provider}/callback?code=slow&state=${state2}`, { auth: null });
+    assert.equal(timedOut.status, 400);
+    assert.match(await timedOut.text(), /could not be completed/);
+    assert.equal((await (await call(e, `/v1/family-auth/sessions/${session2.sessionId}`, { auth: session2.pollSecret })).json()).status, 'pending');
+    e.database.close();
+  }
+});

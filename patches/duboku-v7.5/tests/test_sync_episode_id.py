@@ -9,15 +9,18 @@ class SyncedEpisodeIdTest(unittest.TestCase):
     def test_lan_merge_prefers_id_for_the_remote_episode(self):
         java = (PATCH / "LanSyncManager.java").read_text()
         self.assertIn(
-            "String finalId = (id != null && !id.isEmpty()) ? id : existingId;",
+            "String finalId = !remoteId.isEmpty() ? remoteId",
             java,
         )
+        self.assertIn("SQLiteDatabase.CONFLICT_ABORT", java)
+        self.assertNotIn("SQLiteDatabase.CONFLICT_REPLACE", java)
 
         smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$2.smali").read_text()
         cv_idx = smali.index("Landroid/content/ContentValues;-><init>()V")
         id_block = smali[smali.rindex("val$id", 0, cv_idx):smali.index('"name"', cv_idx)]
         self.assertIn("val$id", id_block)
         self.assertIn("String;->isEmpty()Z", id_block)
+        self.assertIn("SELECT name FROM records WHERE id = ? LIMIT 1", smali)
         self.assertIn("updateWithOnConflict", java)
         self.assertIn("updateWithOnConflict", smali)
 

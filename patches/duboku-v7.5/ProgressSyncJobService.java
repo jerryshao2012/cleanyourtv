@@ -20,11 +20,13 @@ public final class ProgressSyncJobService extends JobService {
 
     static void schedule(Context context) {
         if (context == null) return;
+        long genBefore;
         synchronized (LOCK) {
             if (running) {
                 reschedule = true;
                 return;
             }
+            genBefore = activeGeneration;
         }
         try {
             JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -35,7 +37,19 @@ public final class ProgressSyncJobService extends JobService {
                     .setMinimumLatency(30_000L)
                     .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
                     .build();
+            synchronized (LOCK) {
+                if (running) {
+                    reschedule = true;
+                    return;
+                }
+                genBefore = activeGeneration;
+            }
             if (scheduler.schedule(request) != JobScheduler.RESULT_SUCCESS) Log.w("R2Sync", "Persistent sync job was not scheduled");
+            synchronized (LOCK) {
+                if (running && activeGeneration != genBefore) {
+                    reschedule = true;
+                }
+            }
         } catch (RuntimeException e) {
             Log.w("R2Sync", "Persistent sync job unavailable: " + e.getClass().getSimpleName());
         }
@@ -97,13 +111,19 @@ public final class ProgressSyncJobService extends JobService {
     }
 
     @Override public boolean onStopJob(JobParameters params) {
+        boolean needsReschedule;
         synchronized (LOCK) {
             if (currentRunStopped != null) currentRunStopped[0] = true;
             activeGeneration++;
             running = false;
+            needsReschedule = reschedule;
             reschedule = false;
         }
+        if (!needsReschedule) {
+            Context context = getApplicationContext();
+            needsReschedule = context != null && CloudSyncClient.needsPersistentSync(context);
+        }
         Log.i("R2Sync", "Persistent sync job stopped");
-        return true;
+        return needsReschedule;
     }
 }

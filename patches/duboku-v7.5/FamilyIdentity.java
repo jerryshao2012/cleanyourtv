@@ -84,11 +84,24 @@ public final class FamilyIdentity {
                 return false;
             }
             String current = familyId();
+            String currentSecret = familySecret();
             if (family.compareTo(current) > 0) {
                 Log.i("R2Sync", "Family offer ignored: higher familyId");
                 return false;
             }
-            identityChanged = !family.equals(current) || !secret.equals(familySecret());
+            if (family.equals(current)) {
+                if (!secret.equals(currentSecret)) {
+                    Log.w("R2Sync", "Family offer rejected: secret mismatch");
+                    return false;
+                }
+                identityChanged = false;
+            } else {
+                if (prefs.getBoolean("familyLinked", false)) {
+                    Log.w("R2Sync", "Family offer rejected: already linked");
+                    return false;
+                }
+                identityChanged = true;
+            }
             TreeSet<String> oldRoster = new TreeSet<>(peers());
             TreeSet<String> roster = new TreeSet<>(oldRoster);
             if (!from.equals(deviceId()) && roster.size() < MAX_PEERS) roster.add(from);
@@ -135,6 +148,7 @@ public final class FamilyIdentity {
             }
             JSONArray saved = new JSONArray(); for (String id : roster) saved.put(id);
             prefs.edit().putString(FAMILY, family).putString(SECRET, secret).putString(PEERS, saved.toString())
+                    .putBoolean("familyLinked", true)
                     .putLong("familyCreatedAt", System.currentTimeMillis()).remove("cloudAuthRejected").apply();
         }
         if (identityChanged) CloudSyncClient.cancelPendingCloudSync();
@@ -177,6 +191,7 @@ public final class FamilyIdentity {
             lan = !prefs.contains("lanSyncEnabled");
             if (cloud) prefs.edit().putBoolean("cloudSyncEnabled", true).apply();
             if (lan) prefs.edit().putBoolean("lanSyncEnabled", true).apply();
+            if (!prefs.getBoolean("familyLinked", false)) prefs.edit().putBoolean("familyLinked", true).apply();
         }
         if (cloud) CloudSyncClient.fetchOnHistory(context);
         if (lan) LanSyncManager.onLanSyncSettingChanged(true);

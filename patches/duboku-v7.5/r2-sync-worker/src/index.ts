@@ -5,6 +5,7 @@ const MAX_URL = 2048;
 const JOIN_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_MERGE_FAMILIES = 8;
 const MAX_MERGE_SNAPSHOTS = 500;
+const OAUTH_FETCH_TIMEOUT_MS = 10_000;
 
 interface Env {
   R2_BUCKET: R2Bucket;
@@ -464,7 +465,6 @@ export class RegistrationCoordinator {
         const displayName = cleanDisplayName(body.displayName);
         if (!displayName) return error(400, 'invalid_request');
         this.sql.exec('INSERT INTO family_provider_links (provider,subject,family_id,linked_at,display_name) VALUES (?,?,?,?,?) ON CONFLICT(provider,subject) DO UPDATE SET family_id=excluded.family_id,linked_at=excluded.linked_at,display_name=excluded.display_name', body.provider, body.subject, targetFamilyId, now, displayName);
-        const ticketHash = typeof body.ticketHash === 'string' && /^[0-9a-f]{64}$/.test(body.ticketHash) ? body.ticketHash : null;
         this.sql.exec("UPDATE family_auth_sessions SET status='linked',provider=?,subject=?,family_id=? WHERE session_hash=? AND status='pending'", body.provider, body.subject, targetFamilyId, body.sessionHash);
         return json({ linked: true, familyId: targetFamilyId });
       }
@@ -753,21 +753,21 @@ async function oauthCallback(request: Request, env: Env, provider: string): Prom
   try {
     let subject = '', displayName = '';
     if (provider === 'google') {
-      const tokenResponse = await fetcher('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code' }) });
+      const tokenResponse = await fetcher('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code' }), signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS) });
       if (!tokenResponse.ok) throw new Error('provider');
       const tokenData = await tokenResponse.json() as { access_token?: string };
       if (!tokenData.access_token) throw new Error('provider');
-      const profile = await fetcher('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${tokenData.access_token}` } });
+      const profile = await fetcher('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${tokenData.access_token}` }, signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS) });
       if (!profile.ok) throw new Error('provider');
       const account = await profile.json() as { sub?: string; name?: string; given_name?: string };
       subject = account.sub ?? '';
       displayName = cleanDisplayName(account.name ?? account.given_name ?? '') || 'Google user';
     } else {
-      const tokenResponse = await fetcher('https://github.com/login/oauth/access_token', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri }) });
+      const tokenResponse = await fetcher('https://github.com/login/oauth/access_token', { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri }), signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS) });
       if (!tokenResponse.ok) throw new Error('provider');
       const tokenData = await tokenResponse.json() as { access_token?: string };
       if (!tokenData.access_token) throw new Error('provider');
-      const profile = await fetcher('https://api.github.com/user', { headers: { authorization: `Bearer ${tokenData.access_token}`, accept: 'application/vnd.github+json', 'user-agent': 'CleanTV-FamilySync' } });
+      const profile = await fetcher('https://api.github.com/user', { headers: { authorization: `Bearer ${tokenData.access_token}`, accept: 'application/vnd.github+json', 'user-agent': 'CleanTV-FamilySync' }, signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS) });
       if (!profile.ok) throw new Error('provider');
       const account = await profile.json() as { id?: number; name?: string | null; login?: string };
       subject = Number.isSafeInteger(account.id) ? String(account.id) : '';
