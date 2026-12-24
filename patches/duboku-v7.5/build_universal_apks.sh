@@ -36,7 +36,9 @@ for file in \
     "$PATCH_DIR/smali/j5/f0.smali" \
     "$PATCH_DIR/smali/coil/fetch/k.smali" \
     "$PATCH_DIR/smali_classes4/mc/c.smali" \
-    "$PATCH_DIR/smali_classes3/com/supertws/dubokutv/DubokuCompat.smali"; do
+    "$PATCH_DIR/smali_classes3/com/supertws/dubokutv/DubokuCompat.smali" \
+    "$PATCH_DIR/shim/libdubokushim.arm64.so" \
+    "$PATCH_DIR/shim/libdubokushim.v7a.so"; do
     test -f "$file" || { echo "Missing required compatibility patch: $file" >&2; exit 1; }
 done
 
@@ -81,15 +83,23 @@ cp -R "$PATCH_DIR/smali_classes6/." "$SRC/smali_classes6/"
 # also contains stale classes3 copies, which otherwise win class loading.
 rm -f "$SRC/smali_classes3/com/supertws/dubokutv/CloudSyncClient"*.smali
 test -f "$SRC/smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali"
-mkdir -p "$SRC/res/raw"
-mkdir -p "$SRC/res/xml"
+mkdir -p "$SRC/res/color" "$SRC/res/drawable" "$SRC/res/raw" "$SRC/res/values" "$SRC/res/values-zh-rTW" "$SRC/res/xml"
 if [ -f "$PATCH_DIR/res/xml/network_security_config.xml" ]; then
     cp "$PATCH_DIR/res/xml/network_security_config.xml" "$SRC/res/xml/"
 fi
-cp "$PATCH_DIR/res/raw/isrg_root_x1.pem" "$SRC/res/raw/"
+cp "$PATCH_DIR/res/color/family_sync_button_text.xml" "$SRC/res/color/"
+cp "$PATCH_DIR/res/drawable/family_sync_button_focus.xml" "$SRC/res/drawable/"
 cp "$PATCH_DIR/res/drawable/ic_profile_family.xml" "$SRC/res/drawable/"
+cp "$PATCH_DIR/res/drawable/ic_rewind_30_seconds_forward.xml" "$SRC/res/drawable/"
+cp "$PATCH_DIR/res/raw/isrg_root_x1.pem" "$SRC/res/raw/"
+cp "$PATCH_DIR/res/values/strings.xml" "$SRC/res/values/"
+cp "$PATCH_DIR/res/values-zh-rTW/strings.xml" "$SRC/res/values-zh-rTW/"
 cp "$PATCH_DIR/res/values/family_icon_public.xml" "$SRC/res/values/"
+cp "$PATCH_DIR/res/values/public.xml" "$SRC/res/values/"
 cp "$PATCH_DIR/AndroidManifest.xml" "$PATCH_DIR/apktool.yml" "$SRC/"
+mkdir -p "$SRC/lib/arm64-v8a" "$SRC/lib/armeabi-v7a"
+cp "$PATCH_DIR/shim/libdubokushim.arm64.so" "$SRC/lib/arm64-v8a/libdubokushim.so"
+cp "$PATCH_DIR/shim/libdubokushim.v7a.so" "$SRC/lib/armeabi-v7a/libdubokushim.so"
 
 "$APKTOOL" b "$SRC" -o "$WORK/unsigned.apk"
 "$BT/zipalign" -p -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
@@ -104,13 +114,20 @@ grep -Fq "sdkVersion:'22'" <<<"$RELEASE_BADGING"
 SIGNER="$($BT/apksigner verify --print-certs "$WORK/release.apk")"
 grep -Fq "ab5e76e770923e99d6ee84686fa96ba159013941d674456ef2330a9829cbc7ae" <<<"$SIGNER"
 
-for path in lib/arm64-v8a/libdubokutv.so lib/arm64-v8a/libdubokushim.so \
-            lib/armeabi-v7a/libdubokutv.so lib/armeabi-v7a/libdubokushim.so; do
+for path in lib/arm64-v8a/libdubokutv.so lib/armeabi-v7a/libdubokutv.so; do
     cmp <(unzip -p "$BASE" "$path") <(unzip -p "$WORK/release.apk" "$path") || {
         echo "Compatibility library changed during APK rebuild: $path" >&2
         exit 1
     }
 done
+cmp "$PATCH_DIR/shim/libdubokushim.arm64.so" <(unzip -p "$WORK/release.apk" "lib/arm64-v8a/libdubokushim.so") || {
+    echo "Built APK arm64 shim does not match shim/libdubokushim.arm64.so" >&2
+    exit 1
+}
+cmp "$PATCH_DIR/shim/libdubokushim.v7a.so" <(unzip -p "$WORK/release.apk" "lib/armeabi-v7a/libdubokushim.so") || {
+    echo "Built APK armeabi-v7a shim does not match shim/libdubokushim.v7a.so" >&2
+    exit 1
+}
 
 cp "$WORK/release.apk" "$ROOT/apks/common/Updated独播库TV_v7.5.apk"
 cp "$WORK/release.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"

@@ -87,12 +87,12 @@ flowchart LR
 }
 ```
 
-- 每次应用启动/前台恢复均广播发现，收集 2 秒；身份已保存的 TV 也回复当前身份。
-- canonical family 使用所有已收到 offer 中字典序最小的 `familyId`，因此无需设备时钟比较。若本机 ID 不是 canonical，必须采用携带 canonical ID 的 offer 中的 `familySecret` 和 roster，并广播 canonical offer；禁止出现“身份已保存就永不更改”的分支。
-- 尚无身份的 TV 若收到一个或多个 offer，按同一规则选定 canonical ID。若 2 秒内无响应，则本机生成 ID/secret、调用幂等注册接口，再广播 offer。
+- 每次应用启动/重新开启 LAN 同步时广播 `FAMILY_DISCOVER`（附带随机 UUID `nonce` 并在本机保留 15 秒有限 TTL 集合）；身份已保存的 TV 对请求源 IP 单播回复携带相同 `nonce` 的 `FAMILY_OFFER`。
+- 接收端仅接受携带本机近期发出的未过期发现 `nonce` 的 `FAMILY_OFFER`；无 `nonce`、未知或已过期的非请求 offer 一律拒绝。
+- 对同 `familyId` 的 offer，必须携带与本机完全一致的 `familySecret` 才允许更新 peer roster；同 `familyId` 但密钥不匹配的 offer 一律拒绝（不覆盖密钥也不添加 peer）。
+- 仅在设备尚未显式关联账号或手动加入家庭（`familyLinked=false`）时，允许按字典序最小 `familyId` 做零配置局域网自动收敛；一旦通过手机扫码关联 Google/GitHub 或手动加入家庭，设备将拒绝任何不同（含更小）`familyId` 的未认证局域网 `FAMILY_OFFER`，仅继续接受同 `familyId` + 同 `familySecret` 的已认证 peer 注册。
 - 迁移家庭身份时保留本机 records；先拉取 canonical family 的已知设备快照并合并，再上传本机快照。旧家庭对象可作为孤儿对象留存，不执行 bucket 列表或全桶删除。
-- 同一广播域中的多个 Duboku 家庭会自动合并到最小 familyId；v1 明确假设一个广播域就是一个家庭同步组，不提供多组选择 UI。
-- Worker 只接受格式正确的 UUID、设备 ID 和秘密；UDP 发现只在本地广播网段处理。`familySecret` 经 UDP 明文传输，故该实现假设家庭 LAN 可信；此秘密不是 Cloudflare/R2 API key。
+- Worker 只接受格式正确的 UUID、设备 ID 和秘密；UDP 发现只在本地广播网段处理。`familySecret` 经 UDP 明文传输，故未关联前的零配置自动发现及同 LAN 嗅探仍以“家庭 LAN 可信”为边界；显式关联账号后的设备已通过 `nonce` 绑定、同 ID 密钥校验和 `familyLinked` 锁止防止局域网未认证劫持。此秘密不是 Cloudflare/R2 API key。
 - 新电视首次自动加入需要同一广播域内至少有一台已配对电视在线。之后电视可休眠，其他设备仍通过 R2 同步。
 
 ## 4. Worker API 契约
@@ -249,8 +249,8 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 
 ## 10. 假设和已知风险
 
-- 同一家庭内所有 Duboku TV 位于同一 UDP 广播域；同一广播域内多个独立家庭会按字典序最小 familyId 合并为一个家庭。v1 不提供手动选择或 QR 配对。
-- 通过 UDP 传递 familySecret 意味着同一 LAN 上可监听流量的设备可能加入家庭；这是无用户交互配对的安全取舍。绝不通过 UDP 传递 Cloudflare API token/R2 key。
+- 未关联账号前，同一 UDP 广播域内的新设备可在主动 `FAMILY_DISCOVER` 后的 15 秒窗口内按字典序最小 `familyId` 自动收敛；设备通过手机扫码（Google/GitHub）或加入码显式关联家庭后，不再接受不同 `familyId` 的局域网 `FAMILY_OFFER`，且同 `familyId` offer 必须匹配 `familySecret`。
+- 通过 UDP 传递 `familySecret` 意味着同一 LAN 上能够被动嗅探局域网流量（或在新设备主动发送 `FAMILY_DISCOVER` 时竞争应答）的主机仍可能获取该秘密；因此安全边界仍以家庭局域网可信为前提，绝不通过 UDP 传递 Cloudflare API token/R2 key。
 
 ## 11. 电视加入码与多家庭合并
 

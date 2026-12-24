@@ -71,7 +71,9 @@ public final class DubokuCompat {
             fis = new FileInputStream(sCacheFile);
             sCacheProps.load(fis);
             sPropsLoaded = true;
-            pruneStaleLocked();
+            if (pruneStaleLocked()) {
+                savePropsLocked();
+            }
         } catch (Throwable t) {
             logWarn("loadProps failed: " + t);
         } finally {
@@ -96,9 +98,10 @@ public final class DubokuCompat {
         }
     }
 
-    private static void pruneStaleLocked() {
+    private static boolean pruneStaleLocked() {
         long now = System.currentTimeMillis();
-        long maxAge = 14L * 24L * 3600L * 1000L; // 14 days
+        long dnsMaxAge = 14L * 24L * 3600L * 1000L; // 14 days
+        long proxyMaxAge = 7L * 24L * 3600L * 1000L; // 7 days
         boolean changed = false;
         Enumeration<?> e = sCacheProps.propertyNames();
         List<String> toRemove = new ArrayList<String>();
@@ -110,7 +113,16 @@ public final class DubokuCompat {
                 if (pipe >= 0) {
                     try {
                         long ts = Long.parseLong(val.substring(pipe + 1).trim());
-                        if (now - ts > maxAge) {
+                        if (now - ts > dnsMaxAge) {
+                            toRemove.add(key);
+                        }
+                    } catch (Throwable ignored) {
+                        toRemove.add(key);
+                    }
+                } else if (key.startsWith("proxy.")) {
+                    try {
+                        long ts = Long.parseLong(val.trim());
+                        if (now - ts > proxyMaxAge) {
                             toRemove.add(key);
                         }
                     } catch (Throwable ignored) {
@@ -123,14 +135,33 @@ public final class DubokuCompat {
             sCacheProps.remove(k);
             changed = true;
         }
-        // Cap total properties to 64 items to avoid unbounded growth
-        if (sCacheProps.size() > 64) {
-            sCacheProps.clear();
+        // Cap total properties to 64 items by evicting oldest entries to avoid unbounded growth
+        while (sCacheProps.size() > 64) {
+            String oldestKey = null;
+            long oldestTs = Long.MAX_VALUE;
+            Enumeration<?> all = sCacheProps.propertyNames();
+            while (all.hasMoreElements()) {
+                String key = (String) all.nextElement();
+                String val = sCacheProps.getProperty(key);
+                long ts = 0L;
+                if (val != null) {
+                    int pipe = val.indexOf('|');
+                    try {
+                        ts = Long.parseLong((pipe >= 0 ? val.substring(pipe + 1) : val).trim());
+                    } catch (Throwable ignored) {
+                        ts = 0L;
+                    }
+                }
+                if (oldestKey == null || ts < oldestTs) {
+                    oldestKey = key;
+                    oldestTs = ts;
+                }
+            }
+            if (oldestKey == null) break;
+            sCacheProps.remove(oldestKey);
             changed = true;
         }
-        if (changed) {
-            savePropsLocked();
-        }
+        return changed;
     }
 
     public static void evictHost(String hostname) {
@@ -149,10 +180,24 @@ public final class DubokuCompat {
     }
 
     public static void markProxyHost(String hostname) {
-        if (hostname == null) return;
+        if (hostname == null || hostname.isEmpty()) return;
         String lower = hostname.toLowerCase(java.util.Locale.US);
+        if (lower.equals("iyf.tv") || lower.endsWith(".iyf.tv")
+                || lower.equals("tmdb.org") || lower.endsWith(".tmdb.org")) return;
+        long now = System.currentTimeMillis();
+        String key = "proxy." + lower;
         synchronized (sLock) {
-            sCacheProps.setProperty("proxy." + lower, String.valueOf(System.currentTimeMillis()));
+            String existing = sCacheProps.getProperty(key);
+            if (existing != null) {
+                try {
+                    long ts = Long.parseLong(existing.trim());
+                    if (now - ts >= 0L && now - ts < 24L * 3600L * 1000L) {
+                        return;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            sCacheProps.setProperty(key, String.valueOf(now));
+            pruneStaleLocked();
             savePropsLocked();
         }
     }
@@ -545,6 +590,7 @@ public final class DubokuCompat {
         sb.append('|').append(System.currentTimeMillis());
         synchronized (sLock) {
             sCacheProps.setProperty("dns." + hostname, sb.toString());
+            pruneStaleLocked();
             savePropsLocked();
         }
     }
@@ -558,9 +604,16 @@ public final class DubokuCompat {
             conn.setReadTimeout(1500);
             conn.setUseCaches(false);
             if (conn.getResponseCode() == 200) {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                String line = reader.readLine();
-                reader.close();
+                BufferedReader reader = null;
+                String line;
+                try {
+                    reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                    line = reader.readLine();
+                } finally {
+                    if (reader != null) {
+                        try { reader.close(); } catch (Throwable ignored) {}
+                    }
+                }
                 if (line != null && !line.trim().isEmpty()) {
                     String[] parts = line.trim().split(";");
                     List<InetAddress> list = new ArrayList<InetAddress>();

@@ -70,8 +70,14 @@ public class LanSyncManager {
     private static final long SYNC_RESPONSE_DEBOUNCE_MS = 2000L;
     private static final long ACK_TIMEOUT_MS = 3000L;
     private static final long CLOCK_PROBE_INTERVAL_MS = 1_800_000L;
+    private static final long DISCOVERY_NONCE_TTL_MS = 15_000L;
+    private static final int MAX_DISCOVERY_NONCES = 32;
+    private static final long INCOMING_DEDUPE_TTL_MS = 300_000L;
+    private static final int MAX_INCOMING_DEDUPE = 256;
     static final ScheduledExecutorService sSyncQueue = Executors.newSingleThreadScheduledExecutor();
     static final ConcurrentHashMap<String, String> sIncomingProgress = new ConcurrentHashMap<>();
+    static final ConcurrentHashMap<String, Long> sIncomingProgressAt = new ConcurrentHashMap<>();
+    static final ConcurrentHashMap<String, Long> sDiscoveryNonces = new ConcurrentHashMap<>();
 
     static abstract class IncomingTask implements Runnable {
         final String claimKey;
@@ -83,7 +89,8 @@ public class LanSyncManager {
             if (!e.isShutdown()) {
                 Runnable dropped = e.getQueue().poll();
                 if (dropped instanceof IncomingTask) {
-                    sIncomingProgress.remove(((IncomingTask) dropped).claimKey, "pending");
+                    String droppedKey = ((IncomingTask) dropped).claimKey;
+                    if (sIncomingProgress.remove(droppedKey, "pending")) sIncomingProgressAt.remove(droppedKey);
                 }
                 if (dropped != null) {
                     e.execute(r);
@@ -91,7 +98,8 @@ public class LanSyncManager {
                 }
             }
             if (r instanceof IncomingTask) {
-                sIncomingProgress.remove(((IncomingTask) r).claimKey, "pending");
+                String rejectedKey = ((IncomingTask) r).claimKey;
+                if (sIncomingProgress.remove(rejectedKey, "pending")) sIncomingProgressAt.remove(rejectedKey);
             }
         }
     }
@@ -284,22 +292,81 @@ public class LanSyncManager {
         return fromDevice + ":" + messageId;
     }
 
+    static String registerDiscoveryNonce() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (sDiscoveryNonces.size() >= MAX_DISCOVERY_NONCES) {
+            for (java.util.Map.Entry<String, Long> entry : sDiscoveryNonces.entrySet()) {
+                Long sentAt = entry.getValue();
+                if (sentAt == null || now - sentAt.longValue() > DISCOVERY_NONCE_TTL_MS || now < sentAt.longValue()) {
+                    sDiscoveryNonces.remove(entry.getKey(), sentAt);
+                }
+            }
+            while (sDiscoveryNonces.size() >= MAX_DISCOVERY_NONCES) {
+                String oldestKey = null;
+                Long oldestVal = null;
+                for (java.util.Map.Entry<String, Long> entry : sDiscoveryNonces.entrySet()) {
+                    Long sentAt = entry.getValue();
+                    if (oldestKey == null || (sentAt != null && (oldestVal == null || sentAt.longValue() < oldestVal.longValue()))) {
+                        oldestKey = entry.getKey();
+                        oldestVal = sentAt;
+                    }
+                }
+                if (oldestKey == null || !sDiscoveryNonces.remove(oldestKey, oldestVal)) break;
+            }
+        }
+        String nonce = UUID.randomUUID().toString();
+        sDiscoveryNonces.put(nonce, now);
+        return nonce;
+    }
+
     private static boolean claimIncomingProgress(String fromDevice, String messageId, String senderIp) {
         if (messageId == null || messageId.isEmpty()) return true;
         String key = incomingProgressKey(fromDevice, messageId);
-        // shortcut: evicted retries can repeat idempotent writes; use a TTL cache if traffic grows.
-        if (sIncomingProgress.size() > 256) sIncomingProgress.clear();
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (sIncomingProgress.size() >= MAX_INCOMING_DEDUPE) {
+            for (java.util.Map.Entry<String, String> entry : sIncomingProgress.entrySet()) {
+                if ("pending".equals(entry.getValue())) continue;
+                String k = entry.getKey();
+                Long ts = sIncomingProgressAt.get(k);
+                if (ts == null || now - ts.longValue() >= INCOMING_DEDUPE_TTL_MS || now < ts.longValue()) {
+                    if (sIncomingProgress.remove(k, entry.getValue())) sIncomingProgressAt.remove(k);
+                }
+            }
+            while (sIncomingProgress.size() >= MAX_INCOMING_DEDUPE) {
+                String oldestKey = null;
+                String oldestVal = null;
+                long oldestTs = Long.MAX_VALUE;
+                for (java.util.Map.Entry<String, String> entry : sIncomingProgress.entrySet()) {
+                    if ("pending".equals(entry.getValue())) continue;
+                    Long ts = sIncomingProgressAt.get(entry.getKey());
+                    long t = ts != null ? ts.longValue() : 0L;
+                    if (oldestKey == null || t < oldestTs) {
+                        oldestKey = entry.getKey();
+                        oldestVal = entry.getValue();
+                        oldestTs = t;
+                    }
+                }
+                if (oldestKey == null) break;
+                if (sIncomingProgress.remove(oldestKey, oldestVal)) sIncomingProgressAt.remove(oldestKey);
+                else break;
+            }
+        }
         String previous = sIncomingProgress.putIfAbsent(key, "pending");
         if (previous == null) {
+            sIncomingProgressAt.put(key, now);
             return true;
         }
+        sIncomingProgressAt.put(key, now);
         if (!"pending".equals(previous)) sendProgressAck(fromDevice, messageId, senderIp, previous);
         return false;
     }
 
     static void completeIncomingProgress(String fromDevice, String messageId, String status) {
         if (messageId != null && !messageId.isEmpty()) {
-            sIncomingProgress.replace(incomingProgressKey(fromDevice, messageId), "pending", status);
+            String key = incomingProgressKey(fromDevice, messageId);
+            if (sIncomingProgress.replace(key, "pending", status)) {
+                sIncomingProgressAt.put(key, android.os.SystemClock.elapsedRealtime());
+            }
         }
     }
 
@@ -324,7 +391,7 @@ public class LanSyncManager {
             sendUdpPacket(identity.offer(UUID.randomUUID().toString()).toString(), null);
             JSONObject discover = new JSONObject().put("action", "FAMILY_DISCOVER")
                     .put("from", sCurrentDeviceId)
-                    .put("nonce", UUID.randomUUID().toString());
+                    .put("nonce", registerDiscoveryNonce());
             sendUdpPacket(discover.toString(), null);
         } catch (Exception e) {
             Log.w(TAG, "Family announce deferred: " + e.getClass().getSimpleName());
@@ -365,6 +432,14 @@ public class LanSyncManager {
                 return;
             }
             if ("FAMILY_OFFER".equals(action)) {
+                String offerNonce = json.optString("nonce", "");
+                Long sentAt = FamilyIdentity.validId(offerNonce) ? sDiscoveryNonces.get(offerNonce) : null;
+                long nowMs = android.os.SystemClock.elapsedRealtime();
+                if (sentAt == null || nowMs - sentAt.longValue() > DISCOVERY_NONCE_TTL_MS || nowMs < sentAt.longValue()) {
+                    if (sentAt != null) sDiscoveryNonces.remove(offerNonce, sentAt);
+                    Log.w(TAG, "Rejected unsolicited or expired FAMILY_OFFER");
+                    return;
+                }
                 if (identity.adopt(json)) {
                     CloudSyncClient.fetchKnownPeers(mContext);
                     requestSyncFromLan();
@@ -415,6 +490,7 @@ public class LanSyncManager {
                         && ("applied".equals(status) || "already_current".equals(status))) {
                     ScheduledFuture<?> timeout = sPendingProgress.remove(messageId);
                     if (timeout != null) {
+                        timeout.cancel(false);
                         Log.i(TAG, "Progress ACK received");
                         long[] revision = sPendingProgressRevision.remove(messageId);
                         if (revision != null) {
@@ -552,8 +628,40 @@ public class LanSyncManager {
                                     finalDetail = CloudSnapshotMerger.resolveHttpUrl(detailPageUrl, existingDetail);
                                     finalVideo = CloudSnapshotMerger.resolveHttpUrl(videoPageUrl, existingVideo);
 
-                                    String finalId = (id != null && !id.isEmpty()) ? id : existingId;
-                                    if (finalId == null || finalId.isEmpty()) finalId = name;
+                                    String remoteId = id != null ? id.trim() : "";
+                                    if (remoteId.length() > 512) remoteId = "";
+                                    for (int ci = 0; ci < remoteId.length(); ci++) {
+                                        char ch = remoteId.charAt(ci);
+                                        if (ch < 32 || ch == 127) { remoteId = ""; break; }
+                                    }
+                                    boolean deleteSameShowDup = false;
+                                    if (!remoteId.isEmpty() && !remoteId.equals(existingId)) {
+                                        Cursor clash = db.rawQuery("SELECT name FROM records WHERE id = ? LIMIT 1", new String[]{remoteId});
+                                        if (clash != null) {
+                                            try {
+                                                if (clash.moveToFirst()) {
+                                                    if (!name.equals(clash.getString(0))) remoteId = "";
+                                                    else if (existingId != null) deleteSameShowDup = true;
+                                                }
+                                            } finally {
+                                                clash.close();
+                                            }
+                                        }
+                                    }
+                                    String finalId = !remoteId.isEmpty() ? remoteId
+                                            : (existingId != null && !existingId.isEmpty() ? existingId : name);
+                                    if (existingId == null && finalId.equals(name)) {
+                                        Cursor nameClash = db.rawQuery("SELECT name FROM records WHERE id = ? LIMIT 1", new String[]{finalId});
+                                        if (nameClash != null) {
+                                            try {
+                                                if (nameClash.moveToFirst() && !name.equals(nameClash.getString(0))) {
+                                                    finalId = name + ":" + UUID.randomUUID().toString();
+                                                }
+                                            } finally {
+                                                nameClash.close();
+                                            }
+                                        }
+                                    }
 
                                     ContentValues cv = new ContentValues();
                                     cv.put("id", finalId);
@@ -569,10 +677,19 @@ public class LanSyncManager {
                                     cv.put("detailPageUrl", finalDetail);
                                     cv.put("posterUrl", finalPoster);
                                     if (!isLanSyncEnabled()) return;
-                                    int updated = existingId == null ? 0 : db.updateWithOnConflict(
-                                            "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_REPLACE);
-                                    if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
-                                        throw new IllegalStateException("Record write failed");
+                                    db.beginTransaction();
+                                    try {
+                                        if (deleteSameShowDup) {
+                                            db.execSQL("DELETE FROM records WHERE id = ? AND name = ?", new Object[]{finalId, name});
+                                        }
+                                        int updated = existingId == null ? 0 : db.updateWithOnConflict(
+                                                "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_ABORT);
+                                        if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_ABORT) < 0) {
+                                            throw new IllegalStateException("Record write failed");
+                                        }
+                                        db.setTransactionSuccessful();
+                                    } finally {
+                                        db.endTransaction();
                                     }
 
                                     // Close write connection first to ensure changes are flushed and locks released
@@ -621,7 +738,9 @@ public class LanSyncManager {
                     } catch (Exception e) {
                         Log.w(TAG, "Error writing sync record: " + e.getMessage());
                     } finally {
-                        if (claimKey != null) sIncomingProgress.remove(claimKey, "pending");
+                        if (claimKey != null && sIncomingProgress.remove(claimKey, "pending")) {
+                            sIncomingProgressAt.remove(claimKey);
+                        }
                     }
                 }
             });
@@ -636,11 +755,12 @@ public class LanSyncManager {
             @Override
             public void run() {
                 SQLiteDatabase db = null;
+                Cursor c = null;
                 try {
                     if (!isLanSyncEnabled()) return;
                     db = mContext.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
                     if (db == null) return;
-                    Cursor c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
+                    c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
                     if (c != null) {
                         while (c.moveToNext()) {
                             if (!isLanSyncEnabled()) break;
@@ -662,11 +782,13 @@ public class LanSyncManager {
                             sendUdpPacket(json.toString(), targetIp);
                             Thread.sleep(30);
                         }
-                        c.close();
                     }
                 } catch (Exception e) {
                     Log.w(TAG, "Error in respondAllRecords: " + e.getMessage());
                 } finally {
+                    if (c != null) {
+                        try { c.close(); } catch (Exception ignored) {}
+                    }
                     if (db != null) {
                         try { db.close(); } catch (Exception ignored) {}
                     }
@@ -807,14 +929,14 @@ public class LanSyncManager {
         Context context = getAppContext();
         CloudSyncClient.markCloudDirty(context);
         if (!isLanSyncEnabled()) {
-            if (SyncDecision.requiresCloudUpload(critical, false, false)) CloudSyncClient.onCommittedSave(critical);
+            if (!critical && SyncDecision.requiresCloudUpload(false, false, false)) CloudSyncClient.onCommittedSave(false);
             return;
         }
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    if (!isLanSyncEnabled()) { CloudSyncClient.onCommittedSave(critical); return; }
+                    if (!isLanSyncEnabled()) { if (!critical) CloudSyncClient.onCommittedSave(false); return; }
                     pa.c rec = (pa.c) recordObj;
                     String dramaName = rec.b;
                     String episodeName = rec.c;
@@ -1139,23 +1261,24 @@ public class LanSyncManager {
                 return currentRecord;
             }
 
-            SQLiteDatabase db = ctx.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
-            if (db == null) return currentRecord;
-
+            SQLiteDatabase db = null;
             Cursor c = null;
-            if (dramaName != null && !dramaName.isEmpty() && detailPageUrl != null && !detailPageUrl.isEmpty()) {
-                c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR detailPageUrl = ? ORDER BY modifiedAt DESC LIMIT 1",
-                        new String[]{dramaName, detailPageUrl});
-            } else if (dramaName != null && !dramaName.isEmpty()) {
-                c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? ORDER BY modifiedAt DESC LIMIT 1",
-                        new String[]{dramaName});
-            } else {
-                c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE detailPageUrl = ? ORDER BY modifiedAt DESC LIMIT 1",
-                        new String[]{detailPageUrl});
-            }
+            try {
+                db = ctx.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+                if (db == null) return currentRecord;
 
-            if (c != null) {
-                if (c.moveToFirst()) {
+                if (dramaName != null && !dramaName.isEmpty() && detailPageUrl != null && !detailPageUrl.isEmpty()) {
+                    c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR detailPageUrl = ? ORDER BY modifiedAt DESC LIMIT 1",
+                            new String[]{dramaName, detailPageUrl});
+                } else if (dramaName != null && !dramaName.isEmpty()) {
+                    c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? ORDER BY modifiedAt DESC LIMIT 1",
+                            new String[]{dramaName});
+                } else {
+                    c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE detailPageUrl = ? ORDER BY modifiedAt DESC LIMIT 1",
+                            new String[]{detailPageUrl});
+                }
+
+                if (c != null && c.moveToFirst()) {
                     String id = c.getString(0);
                     String name = c.getString(1);
                     String episode = c.getString(2);
@@ -1166,8 +1289,6 @@ public class LanSyncManager {
                     String videoUrl = c.getString(7);
                     String detailUrl = c.getString(8);
                     String posterUrl = c.getString(9);
-                    c.close();
-                    db.close();
 
                     Log.i(TAG, "resolveLatestRecord for " + name + ": resolved episode=" + episode + ", progress=" + (progress/1000) + "s");
                     return new pa.c(
@@ -1183,9 +1304,10 @@ public class LanSyncManager {
                         posterUrl != null ? posterUrl : ""
                     );
                 }
-                c.close();
+            } finally {
+                if (c != null) try { c.close(); } catch (Throwable ignored) {}
+                if (db != null) try { db.close(); } catch (Throwable ignored) {}
             }
-            db.close();
         } catch (Throwable t) {
             Log.w(TAG, "resolveLatestRecord error: " + t.getMessage());
         }
@@ -1220,7 +1342,7 @@ public class LanSyncManager {
             @Override public void run() {
                 if (currentLanEnabled(manager.mContext)) try {
                     JSONObject discover = new JSONObject().put("action", "FAMILY_DISCOVER").put("from", sCurrentDeviceId)
-                            .put("nonce", java.util.UUID.randomUUID().toString());
+                            .put("nonce", registerDiscoveryNonce());
                     sendUdpPacket(discover.toString(), null);
                 } catch (Exception e) { Log.w(TAG, "Family discovery deferred: " + e.getClass().getSimpleName()); }
                 try { Thread.sleep(2000L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
@@ -1415,7 +1537,6 @@ public class LanSyncManager {
     }
 
     public static void offerCloudHandoff(String name, String episode, long position, String url, long modified) {
-        onRemoteProgress(name, modified);
         sHandoff.offer(name, episode, position, url, modified);
         applyLiveHandoffIfActive();
     }

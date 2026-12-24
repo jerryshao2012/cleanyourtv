@@ -251,10 +251,10 @@ MainActivity 生命周期完整走通（含 resumed），进程持续存活、�
 
 死亡点稳定在 `main.remoteConfig.ok` 之后、无任何 Java 异常——判定为 Compose 首帧渲染期的 native 崩溃（Skia/文本），Java 崩溃处理器原理上抓不到。对策：shim 升级为**信号捕获器**（Rust 版被 LTO 编译成空壳，改用纯 C：`shim/shim2.c` + clang/lld 构建，`stub_libc.*.so` 空存根产生 NEEDED libc.so）：
 
-- `dbg_ensure()`（经 `__register_atfork`/两转换函数首调触发，幂等）：对 SIGILL/SIGABRT/SIGBUS/SIGFPE/SIGSEGV 逐一 `sigaction`（bionic 布局不明，flags@16/flags@8 两种布局先后尝试），每次启动向 `/sdcard/duboku_crash.txt` 追加 `NINIT 11111`（五位=各信号安装成败，供验证）；
-- 崩溃 handler：手工格式化（无 libc 变参依赖）写入 `NCRASH sig=.. addr=.. pc=.. lr=.. sp=.. fault=..` + ucontext 前 192 字节 hexdump，然后 `_exit(99)`——**PC 即崩溃指令地址，可对照 libdubokutv.so 符号表定位到函数**；
+- `dbg_ensure()`（经 constructor / `__register_atfork` / 两转换函数首调触发，幂等）：按 AOSP API 22 bionic 精确 `struct sigaction` 布局（arm64: `sa_flags@0/handler@8/sa_mask@16/restorer@24`；arm32: `handler@0/sa_mask@4/sa_flags@8/restorer@12`，带 `_Static_assert` 校验）对 SIGILL/SIGABRT/SIGBUS/SIGFPE/SIGSEGV 逐一 `sigaction`，每次启动向 `/sdcard/duboku_crash.txt` 追加 `NINIT 11111`（五位=各信号安装成败，供验证）；
+- 崩溃 handler：手工格式化（无 libc 变参依赖）写入 `NCRASH sig=.. addr=.. pc=.. lr=.. sp=.. fault=..` + ucontext hexdump，然后 `raw_exit_group(99)`——**PC 即崩溃指令地址，可对照 libdubokutv.so 符号表定位到函数**；`read_comm()` 按十进制 TID 读 `/proc/self/task/<tid>/comm`（`tid<=0` 回退 `/proc/self/comm`）；
 - Java 侧 `Dbg.install()` 启动时读取该文件全文以 `PREVCRASH:` 信标上报（上报后删除），形成"崩溃→下次启动上报"闭环；
-- arm64 的 ucontext 偏移：fault@48、regs[30]=lr@288、sp@296、pc@304；siginfo.si_addr@16。
+- arm64 LP64 的 `ucontext_t` 偏移（AOSP android-5.1.1_r38，含 `uc_mcontext` 16 字节对齐填充）：fault@176、regs[30]=lr@424、sp@432、pc@440；siginfo.si_addr@16；arm32：r0@32、sp@84、lr@88、pc@92、fault@100（均带 `_Static_assert` 编译期校验）。
 
 ### 定时自毁看门狗（probe12 修复）
 

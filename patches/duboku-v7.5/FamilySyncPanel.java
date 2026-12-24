@@ -26,7 +26,8 @@ import java.util.concurrent.RejectedExecutionException;
 /** Family controls embedded in the Profile screen's right pane. */
 public final class FamilySyncPanel extends ScrollView {
     private final Activity host;
-    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    private ExecutorService work;
+    private boolean detached;
     private final Handler authHandler = new Handler(Looper.getMainLooper());
     private LinearLayout page;
     private TextView status, welcomeMessage, currentFamily, cloudSyncValue, lanSyncValue;
@@ -40,6 +41,7 @@ public final class FamilySyncPanel extends ScrollView {
     private boolean accountLinked;
     private final Object authLock = new Object();
     private long authGeneration;
+    private long providerRefreshGeneration;
     private String activeAuthSessionId = "";
     private String authSessionId = "", authPollSecret = "";
     private volatile int screen;
@@ -126,8 +128,10 @@ public final class FamilySyncPanel extends ScrollView {
     }
 
     @Override protected boolean onRequestFocusInDescendants(int direction, Rect previouslyFocusedRect) {
-        if (screen == 0 && authLinkButton != null)
-            return (accountLinked ? cloudSyncToggle : authLinkButton).requestFocus(direction, previouslyFocusedRect);
+        if (screen == 0) {
+            android.view.View target = (accountLinked && cloudSyncToggle != null) ? cloudSyncToggle : authLinkButton;
+            if (target != null) return target.requestFocus(direction, previouslyFocusedRect);
+        }
         return super.onRequestFocusInDescendants(direction, previouslyFocusedRect);
     }
 
@@ -206,9 +210,17 @@ public final class FamilySyncPanel extends ScrollView {
     }
 
     private void submitWork(Runnable task) {
-        if (task == null || work.isShutdown()) return;
+        if (task == null) return;
+        ExecutorService executor;
+        synchronized (authLock) {
+            if (detached) return;
+            if (work == null || work.isShutdown()) {
+                work = Executors.newSingleThreadExecutor();
+            }
+            executor = work;
+        }
         try {
-            work.execute(task);
+            executor.execute(task);
         } catch (RejectedExecutionException ignored) { }
     }
 
@@ -334,6 +346,7 @@ public final class FamilySyncPanel extends ScrollView {
                                 host.runOnUiThread(() -> {
                                     synchronized (authLock) {
                                         if (screen != 6 || authGeneration != generation || !id.equals(authSessionId)) return;
+                                        providerRefreshGeneration++;
                                     }
                                     accountLinked = true;
                                     linkedDisplayName = displayName;
@@ -408,6 +421,10 @@ public final class FamilySyncPanel extends ScrollView {
     private void refreshLinkedProviders() {
         String family = FamilyIdentity.get(host).familyId();
         String secret = FamilyIdentity.get(host).familySecret();
+        final long refreshGeneration;
+        synchronized (authLock) {
+            refreshGeneration = ++providerRefreshGeneration;
+        }
         if (!family.equals(linkedProvidersFamilyId)) {
             linkedProvidersFamilyId = family;
             linkedProviders = "";
@@ -416,6 +433,9 @@ public final class FamilySyncPanel extends ScrollView {
             updateAuthLinkButton();
         }
         submitWork(() -> {
+            synchronized (authLock) {
+                if (detached || refreshGeneration != providerRefreshGeneration) return;
+            }
             try {
                 JSONObject response = FamilyAuthClient.accounts(family, secret);
                 JSONArray accounts = response.optJSONArray("accounts"), providers = response.optJSONArray("providers");
@@ -437,7 +457,10 @@ public final class FamilySyncPanel extends ScrollView {
                 String linked = google && github ? "Google 和 GitHub" : google ? "Google" : github ? "GitHub" : "";
                 String welcomeName = displayName;
                 host.runOnUiThread(() -> {
-                    if (screen == 0 && family.equals(FamilyIdentity.get(host).familyId())) {
+                    synchronized (authLock) {
+                        if (detached || screen != 0 || refreshGeneration != providerRefreshGeneration) return;
+                    }
+                    if (family.equals(FamilyIdentity.get(host).familyId())) {
                         accountLinked = !linked.isEmpty();
                         if (accountLinked) FamilyIdentity.get(host).enableSyncDefaultsIfUnset(host.getApplicationContext());
                         linkedProviders = linked;
@@ -463,9 +486,26 @@ public final class FamilySyncPanel extends ScrollView {
 
     private void busy(String message) { setStatus(message); }
 
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        boolean shouldRefresh;
+        synchronized (authLock) {
+            detached = false;
+            shouldRefresh = screen == 0;
+        }
+        if (shouldRefresh) refreshLinkedProviders();
+    }
+
     @Override protected void onDetachedFromWindow() {
         stopAuthPolling(true);
-        work.shutdownNow();
+        ExecutorService oldWork;
+        synchronized (authLock) {
+            detached = true;
+            providerRefreshGeneration++;
+            oldWork = work;
+            work = null;
+        }
+        if (oldWork != null) oldWork.shutdownNow();
         super.onDetachedFromWindow();
     }
 

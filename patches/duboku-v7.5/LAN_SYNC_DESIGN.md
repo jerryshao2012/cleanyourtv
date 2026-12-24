@@ -85,7 +85,7 @@ flowchart TD
 
 ### 3.3 数据库层双重触发 (Room SQLite Integration)
 - 独播库应用使用 Room 架构，其表名为 `records`。
-- `LanSyncManager` 通过原生 `openOrCreateDatabase("record_database", ...)` 写入数据，并使用 `CONFLICT_REPLACE`。
+- `LanSyncManager` 通过原生 `openOrCreateDatabase("record_database", ...)` 在显式事务内写入数据，先校验远端单集 `id` 长度/格式及跨剧主键冲突，再以 `CONFLICT_ABORT` 原位更新或插入（同剧同主键重复先清理同剧旧行，绝不误删其他剧目）。
 - **解决 Room 缓存与 TriggerBasedInvalidationTracker 隔离**：
   - Room 2.7 的 `TriggerBasedInvalidationTracker`（`j0`）使用基于 SQLite `TEMP` 表（`room_table_modification_log`）和 `TEMP` 触发器机制追踪表变更。因为 SQLite `TEMP` 触发器严格隔离在 Room 自身的数据库连接内部，外部原生连接写入数据无法被 `TEMP` 触发器感知。
   - 通过持有 `RecordDatabase` 实例，在底层写入完成后立即关闭写连接释放锁，随后：
