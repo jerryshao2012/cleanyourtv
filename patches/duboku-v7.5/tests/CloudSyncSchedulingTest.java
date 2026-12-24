@@ -7,6 +7,16 @@ public final class CloudSyncSchedulingTest {
         assert CloudSyncClient.shouldPreemptDrain(true, false);
         assert !CloudSyncClient.shouldPreemptDrain(true, true);
         assert !CloudSyncClient.shouldPreemptDrain(false, false);
+        assert CloudSyncClient.isPermanentUploadRejection(400);
+        assert CloudSyncClient.isPermanentUploadRejection(413);
+        assert CloudSyncClient.isPermanentUploadRejection(422);
+        assert !CloudSyncClient.isPermanentUploadRejection(401);
+        assert !CloudSyncClient.isPermanentUploadRejection(403);
+        assert !CloudSyncClient.isPermanentUploadRejection(404);
+        assert !CloudSyncClient.isPermanentUploadRejection(408);
+        assert !CloudSyncClient.isPermanentUploadRejection(429);
+        assert !CloudSyncClient.isPermanentUploadRejection(500);
+        assert !CloudSyncClient.isPermanentUploadRejection(0);
         System.out.println("Cloud sync scheduling tests passed");
     }
 }

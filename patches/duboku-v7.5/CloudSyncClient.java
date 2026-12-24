@@ -20,7 +20,9 @@ import java.security.KeyStore;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Set;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -49,7 +51,9 @@ public final class CloudSyncClient {
     private static final CloudSyncGate READ_GATE = new CloudSyncGate();
     private static boolean readScheduled;
     private static ScheduledFuture<?> scheduledRead;
+    private static ScheduledFuture<?> scheduledPeerRetry;
     private static int readRetryCount;
+    private static int peerRetryCount;
     private static long lastReadFinishedAt;
     private static volatile Context appContext;
     private static volatile ProgressSnapshot latest;
@@ -82,8 +86,10 @@ public final class CloudSyncClient {
             registeredFamilyKey = null;
             if (scheduledDrain != null) scheduledDrain.cancel(false);
             if (scheduledRead != null) scheduledRead.cancel(false);
+            if (scheduledPeerRetry != null) scheduledPeerRetry.cancel(false);
             scheduledDrain = null;
             scheduledRead = null;
+            scheduledPeerRetry = null;
             readScheduled = false;
             latest = null;
             retrySnapshot = null;
@@ -93,6 +99,10 @@ public final class CloudSyncClient {
             scheduledRetryBackoff = false;
             retryCount = 0;
             readRetryCount = 0;
+            peerRetryCount = 0;
+            capturePending = false;
+            captureImmediate = false;
+            captureVersion = 0L;
             READ_GATE.requestRead();
             READ_GATE.completeRead(READ_GATE.beginRead(), true);
         }
@@ -153,7 +163,9 @@ public final class CloudSyncClient {
         dirtyPrefs().edit().putBoolean("cloudDirty", true).apply();
         ProgressSyncJobService.schedule(context);
         final Context captureContext = context.getApplicationContext();
+        final long scheduledGeneration;
         synchronized (LOCK) {
+            scheduledGeneration = cloudGeneration;
             captureVersion++;
             captureImmediate |= immediate || SystemClock.elapsedRealtime() < pauseUrgentUntilMs;
             if (capturePending) return;
@@ -165,12 +177,14 @@ public final class CloudSyncClient {
                     long version;
                     boolean urgent;
                     synchronized (LOCK) {
+                        if (scheduledGeneration != cloudGeneration) return;
                         version = captureVersion;
                         urgent = captureImmediate;
                         captureImmediate = false;
                     }
-                    captureCommittedSnapshot(captureContext, urgent);
+                    captureCommittedSnapshot(captureContext, urgent, scheduledGeneration);
                     synchronized (LOCK) {
+                        if (scheduledGeneration != cloudGeneration) return;
                         if (captureVersion == version) {
                             capturePending = false;
                             return;
@@ -181,10 +195,14 @@ public final class CloudSyncClient {
         });
     }
 
-    private static void captureCommittedSnapshot(Context context, boolean immediate) {
+    private static void captureCommittedSnapshot(Context context, boolean immediate, long expectedGeneration) {
+        if (expectedGeneration != cloudGeneration || !cloudSyncEnabled()) return;
         SQLiteDatabase db = null; Cursor cursor = null;
         try {
             FamilyIdentity identity = FamilyIdentity.get(context); identity.ensure();
+            String familyId = identity.familyId();
+            String deviceId = identity.deviceId();
+            if (expectedGeneration != cloudGeneration || !cloudSyncEnabled()) return;
             db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
             cursor = db.rawQuery("SELECT id,name,episode,progressInMillis,durationInMillis,createdAt,modifiedAt,videoPageUrl,detailPageUrl,posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
             org.json.JSONArray records = new org.json.JSONArray();
@@ -197,14 +215,16 @@ public final class CloudSyncClient {
                 row.put("progressInMillis", cursor.getLong(3)); row.put("durationInMillis", cursor.getLong(4));
                 row.put("createdAt", cursor.getLong(5)); row.put("modifiedAt", cursor.getLong(6));
                 row.put("clockVersion", SyncVersionStore.toJson(SyncVersionStore.get(context, name,
-                        cursor.getString(8), cursor.getLong(6), identity.deviceId())));
+                        cursor.getString(8), cursor.getLong(6), deviceId)));
                 row.put("videoPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(7)));
                 row.put("detailPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(8)));
                 row.put("posterUrl", ProgressSnapshot.normalizeUrl(cursor.getString(9)));
                 records.put(row);
             }
+            if (expectedGeneration != cloudGeneration || !cloudSyncEnabled()) return;
             boolean pauseUrgent = SystemClock.elapsedRealtime() < pauseUrgentUntilMs;
-            enqueueUpload(context, new ProgressSnapshot(identity.familyId(), identity.deviceId(), FamilyClock.now(context), records), immediate || pauseUrgent);
+            enqueueUploadForGeneration(context, new ProgressSnapshot(familyId, deviceId, FamilyClock.now(context), records),
+                    immediate || pauseUrgent, expectedGeneration);
         } catch (Exception e) { Log.w(TAG, "Committed snapshot unavailable: " + e.getClass().getSimpleName()); }
         finally { if (cursor != null) cursor.close(); if (db != null) db.close(); }
     }
@@ -219,10 +239,21 @@ public final class CloudSyncClient {
 
     /** Coalesces progress updates while preserving serial PUTs. Event saves bypass the window. */
     public static void enqueueUpload(Context context, ProgressSnapshot snapshot, boolean immediate) {
+        enqueueUploadForGeneration(context, snapshot, immediate, -1L);
+    }
+
+    private static void enqueueUploadForGeneration(Context context, ProgressSnapshot snapshot, boolean immediate, long expectedGeneration) {
         initialize(context);
-        if (context != null && !FamilyIdentity.get(context).isCloudSyncEnabled()) return;
-        if (snapshot == null) return;
+        Context effectiveContext = appContext;
+        if (effectiveContext != null) {
+            FamilyIdentity identity = FamilyIdentity.get(effectiveContext);
+            if (!identity.isCloudSyncEnabled()) return;
+            if (snapshot == null || !identity.familyId().equals(snapshot.familyId)) return;
+        } else if (snapshot == null) {
+            return;
+        }
         synchronized (LOCK) {
+            if (expectedGeneration >= 0L && expectedGeneration != cloudGeneration) return;
             final long generation = cloudGeneration;
             latest = snapshot;
             latestImmediate |= immediate;
@@ -260,6 +291,12 @@ public final class CloudSyncClient {
                                 sentVersion = captureVersion;
                             }
                             if (current == null) break;
+                            FamilyIdentity identity = FamilyIdentity.get(appContext);
+                            String currentFamilyId = identity.familyId();
+                            if (!currentFamilyId.equals(current.familyId)) {
+                                Log.i(TAG, "Discarding stale-family queued cloud snapshot");
+                                continue;
+                            }
                             long wait = 30_000L - (SystemClock.elapsedRealtime() - lastUploadAt);
                             if (!urgent && wait > 0) {
                                 boolean urgentArrived;
@@ -279,11 +316,21 @@ public final class CloudSyncClient {
                                     break;
                                 }
                                 urgent = true;
+                                currentFamilyId = identity.familyId();
+                                if (!currentFamilyId.equals(current.familyId)) {
+                                    Log.i(TAG, "Discarding stale-family queued cloud snapshot");
+                                    continue;
+                                }
                             }
                             if (generation != cloudGeneration || !cloudSyncEnabled()) break;
-                            String secret = FamilyIdentity.get(appContext).familySecret();
+                            String secret = identity.familySecret();
+                            if (generation != cloudGeneration || !cloudSyncEnabled()
+                                    || !currentFamilyId.equals(identity.familyId())) {
+                                break;
+                            }
                             boolean registered = registerFamily(current.familyId, secret);
-                            if (generation != cloudGeneration || !cloudSyncEnabled()) break;
+                            if (generation != cloudGeneration || !cloudSyncEnabled()
+                                    || !currentFamilyId.equals(identity.familyId())) break;
                             if (!registered) {
                                 dirtyPrefs().edit().putBoolean("cloudDirty", true).apply();
                                 if (!dirtyPrefs().getBoolean("cloudAuthRejected", false)) {
@@ -301,7 +348,8 @@ public final class CloudSyncClient {
                                 }
                                 break;
                             }
-                            if (put(current, secret)) {
+                            int status = putStatus(current, secret);
+                            if (status == 204) {
                                 if (generation != cloudGeneration || !cloudSyncEnabled()) break;
                                 Log.i(TAG, "Cloud upload succeeded");
                                 retryCount = 0;
@@ -309,6 +357,17 @@ public final class CloudSyncClient {
                                 synchronized (LOCK) {
                                     if (myDrainGeneration == drainGeneration
                                             && sentVersion == captureVersion && !capturePending && latest == null && retrySnapshot == null && READ_GATE.mayUpload()) {
+                                        dirtyPrefs().edit().putBoolean("cloudDirty", false).apply();
+                                    }
+                                }
+                            } else if (isPermanentUploadRejection(status)) {
+                                if (generation != cloudGeneration || !cloudSyncEnabled()) break;
+                                Log.w(TAG, "Cloud upload permanently rejected HTTP " + status + "; dropping snapshot");
+                                retryCount = 0;
+                                synchronized (LOCK) {
+                                    if (myDrainGeneration != drainGeneration) break;
+                                    retrySnapshot = null;
+                                    if (sentVersion == captureVersion && !capturePending && latest == null && READ_GATE.mayUpload()) {
                                         dirtyPrefs().edit().putBoolean("cloudDirty", false).apply();
                                     }
                                 }
@@ -392,6 +451,83 @@ public final class CloudSyncClient {
     public static void fetchOnResume(Context context) { fetchKnownPeers(context, "resume"); }
     public static void fetchOnHistory(Context context) { fetchKnownPeers(context, "history"); }
 
+    static boolean isPermanentUploadRejection(int statusCode) {
+        return statusCode >= 400 && statusCode < 500
+                && statusCode != 401 && statusCode != 403 && statusCode != 404
+                && statusCode != 408 && statusCode != 429;
+    }
+
+    private static final class PeerRetryRunnable implements Runnable {
+        private final Set<String> peersToRetry;
+        private final long requestGeneration;
+
+        PeerRetryRunnable(Set<String> peersToRetry, long requestGeneration) {
+            this.peersToRetry = peersToRetry;
+            this.requestGeneration = requestGeneration;
+        }
+
+        @Override public void run() {
+            Set<String> stillFailed = new LinkedHashSet<>();
+            boolean aborted = false;
+            try {
+                if (requestGeneration != cloudGeneration || !cloudSyncEnabled()) { aborted = true; return; }
+                synchronized (LOCK) { scheduledPeerRetry = null; }
+                FamilyIdentity identity = FamilyIdentity.get(appContext);
+                identity.ensure();
+                String familyId = identity.familyId();
+                String secret = identity.familySecret();
+                if (requestGeneration != cloudGeneration || !cloudSyncEnabled()
+                        || !familyId.equals(identity.familyId())) { aborted = true; return; }
+                boolean registered = registerFamily(familyId, secret);
+                Set<String> currentPeers = identity.peers();
+                if (!registered) {
+                    for (String peer : peersToRetry) if (currentPeers.contains(peer)) stillFailed.add(peer);
+                } else {
+                    for (String peer : peersToRetry) {
+                        if (requestGeneration != cloudGeneration || !cloudSyncEnabled()) { aborted = true; return; }
+                        if (!currentPeers.contains(peer)) continue;
+                        try {
+                            JSONObject response = get(familyId, peer, secret);
+                            if (requestGeneration == cloudGeneration && cloudSyncEnabled()
+                                    && familyId.equals(response.optString("familyId"))
+                                    && peer.equals(response.optString("deviceId"))
+                                    && ProgressSnapshot.valid(response)) {
+                                LanSyncManager.mergeCloudSnapshot(response, peer);
+                            } else {
+                                stillFailed.add(peer);
+                            }
+                        } catch (Exception e) {
+                            stillFailed.add(peer);
+                            Log.w(TAG, "Deferred peer retry failed: " + e.getClass().getSimpleName());
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                stillFailed.addAll(peersToRetry);
+                Log.w(TAG, "Peer retry deferred: " + e.getClass().getSimpleName());
+            } finally {
+                synchronized (LOCK) {
+                    if (requestGeneration != cloudGeneration || aborted || !cloudSyncEnabled()) {
+                        // Stale generation or sync disabled.
+                    } else if (stillFailed.isEmpty()) {
+                        scheduledPeerRetry = null;
+                        peerRetryCount = 0;
+                    } else {
+                        scheduleFailedPeerRetryLocked(stillFailed, requestGeneration);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void scheduleFailedPeerRetryLocked(Set<String> failedPeers, long requestGeneration) {
+        if (scheduledPeerRetry != null) scheduledPeerRetry.cancel(false);
+        long[] delays = {60_000L, 120_000L, 300_000L, 900_000L};
+        long retryDelay = delays[Math.min(peerRetryCount++, delays.length - 1)];
+        scheduledPeerRetry = QUEUE.schedule(new PeerRetryRunnable(new LinkedHashSet<>(failedPeers), requestGeneration),
+                retryDelay, TimeUnit.MILLISECONDS);
+    }
+
     private static void fetchKnownPeers(Context context, String reason) {
         initialize(context);
         if (context != null && !FamilyIdentity.get(context).isCloudSyncEnabled()) return;
@@ -409,33 +545,37 @@ public final class CloudSyncClient {
                 @Override public void run() {
                     final long gateGeneration = READ_GATE.beginRead();
                     boolean aborted = false;
-                    boolean success = false;
+                    boolean readPassCompleted = false;
+                    Set<String> failedPeers = new LinkedHashSet<>();
                     try {
                         if (requestGeneration != cloudGeneration || !cloudSyncEnabled()) { aborted = true; return; }
                         synchronized (LOCK) { scheduledRead = null; }
                         final FamilyIdentity identity = FamilyIdentity.get(appContext); identity.ensure();
+                        String familyId = identity.familyId();
                         String secret = identity.familySecret();
-                        boolean registered = registerFamily(identity.familyId(), secret);
+                        if (requestGeneration != cloudGeneration || !cloudSyncEnabled()
+                                || !familyId.equals(identity.familyId())) { aborted = true; return; }
+                        boolean registered = registerFamily(familyId, secret);
                         boolean changed = false;
-                        int count = 0, failed = 0;
-                        java.util.Set<String> peers = identity.peers();
+                        int count = 0;
+                        Set<String> peers = identity.peers();
                         if (registered) for (String peer : peers) {
                             if (requestGeneration != cloudGeneration || !cloudSyncEnabled()) { aborted = true; return; }
                             count++;
                             try {
-                                JSONObject response = get(identity.familyId(), peer, secret);
+                                JSONObject response = get(familyId, peer, secret);
                                 if (requestGeneration == cloudGeneration && cloudSyncEnabled()
-                                        && identity.familyId().equals(response.optString("familyId"))
+                                        && familyId.equals(response.optString("familyId"))
                                         && peer.equals(response.optString("deviceId"))
                                         && ProgressSnapshot.valid(response)) {
                                     changed |= LanSyncManager.mergeCloudSnapshot(response, peer);
-                                } else { failed++; }
+                                } else { failedPeers.add(peer); }
                             }
-                            catch (Exception e) { failed++; Log.w(TAG, "Peer read failed: " + e.getClass().getSimpleName()); }
+                            catch (Exception e) { failedPeers.add(peer); Log.w(TAG, "Peer read failed: " + e.getClass().getSimpleName()); }
                         }
                         if (requestGeneration != cloudGeneration || !cloudSyncEnabled()) { aborted = true; return; }
-                        success = registered && failed == 0;
-                        Log.i(TAG, "Cloud read result peers=" + peers.size() + " attempted=" + count + " failed=" + failed + " merged=" + changed + " success=" + success);
+                        readPassCompleted = registered;
+                        Log.i(TAG, "Cloud read result peers=" + peers.size() + " attempted=" + count + " failed=" + failedPeers.size() + " merged=" + changed + " success=" + (registered && failedPeers.isEmpty()));
                     } catch (RuntimeException e) {
                         Log.w(TAG, "Cloud read deferred: " + e.getClass().getSimpleName());
                     } finally {
@@ -447,12 +587,19 @@ public final class CloudSyncClient {
                                 readScheduled = false;
                                 scheduledRead = null;
                             } else {
-                                READ_GATE.completeRead(gateGeneration, success);
+                                READ_GATE.completeRead(gateGeneration, readPassCompleted);
                                 lastReadFinishedAt = SystemClock.elapsedRealtime();
-                                if (success && READ_GATE.mayUpload()) {
+                                if (readPassCompleted && READ_GATE.mayUpload()) {
                                     readScheduled = false;
                                     scheduledRead = null;
                                     readRetryCount = 0;
+                                    if (failedPeers.isEmpty()) {
+                                        if (scheduledPeerRetry != null) scheduledPeerRetry.cancel(false);
+                                        scheduledPeerRetry = null;
+                                        peerRetryCount = 0;
+                                    } else {
+                                        scheduleFailedPeerRetryLocked(failedPeers, requestGeneration);
+                                    }
                                     latest = null;
                                     retrySnapshot = null;
                                     drainGeneration++;
@@ -465,7 +612,7 @@ public final class CloudSyncClient {
                                     readScheduled = false;
                                     scheduledRead = null;
                                     long[] delays = {60_000L, 120_000L, 300_000L, 900_000L};
-                                    long retryDelay = success || !READ_GATE.isCurrent(gateGeneration) ? 0L : delays[Math.min(readRetryCount++, delays.length - 1)];
+                                    long retryDelay = readPassCompleted || !READ_GATE.isCurrent(gateGeneration) ? 0L : delays[Math.min(readRetryCount++, delays.length - 1)];
                                     scheduledRead = QUEUE.schedule(this, retryDelay, TimeUnit.MILLISECONDS);
                                     readScheduled = true;
                                 }
@@ -589,19 +736,25 @@ public final class CloudSyncClient {
 
     public static boolean put(ProgressSnapshot snapshot, String secret) {
         if (!cloudSyncEnabled()) return false;
+        return putStatus(snapshot, secret) == 204;
+    }
+
+    private static int putStatus(ProgressSnapshot snapshot, String secret) {
+        if (!cloudSyncEnabled()) return 0;
         try {
             JSONObject body = snapshot.toJson();
             if (!fitPayload(body)) {
                 Log.w(TAG, "Snapshot upload HTTP 413 body={\"error\":\"payload_too_large\"}");
-                return false;
+                return 413;
             }
             String payload = body.toString();
             RequestResult result = requestDetailed("PUT", "/v2/sync/" + enc(snapshot.familyId) + "/" + enc(snapshot.deviceId), secret, payload);
-            if (result.code == 204) return true;
+            if (result.code == 204) return 204;
             if (result.code == 401 || result.code == 404) registeredFamilyKey = null;
             Log.w(TAG, "Snapshot upload HTTP " + result.code + " body=" + safeWorkerErrorBody(result.errorBody));
+            return result.code;
         } catch (Exception e) { Log.w(TAG, "Snapshot upload deferred: " + e.getClass().getSimpleName()); }
-        return false;
+        return 0;
     }
 
     /** Remove only links, in least-useful-first order, if needed to fit the Worker body cap. */

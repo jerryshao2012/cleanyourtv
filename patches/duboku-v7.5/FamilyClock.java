@@ -6,6 +6,10 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
+
 /** App-local UTC estimate shared over LAN; it never changes the TV system clock. */
 final class FamilyClock {
     private static final String PREFS = "r2_sync_clock";
@@ -15,6 +19,8 @@ final class FamilyClock {
     private static final long UNCALIBRATED_MS = 86_400_000L;
     private static long sLastElapsed = -1L;
     private static long sLastWall = -1L;
+    static String sBootIdPath = "/proc/sys/kernel/random/boot_id";
+    static String sBootId;
 
     private FamilyClock() { }
 
@@ -39,15 +45,20 @@ final class FamilyClock {
         else if (difference < -maxSlew) applied -= maxSlew;
         else applied = target;
         int boot = bootCount(context);
+        String bootId = bootId();
         long floor = SyncClockMath.sessionMonotonicFloor(wall, applied,
                 prefs.getLong("lastEffective", 0L), prefs.getLong("floorElapsed", -1L), elapsed,
-                prefs.getInt("floorBootCount", -1), boot);
+                prefs.getInt("floorBootCount", -1), boot,
+                prefs.getString("floorBootId", ""), bootId,
+                prefs.getLong("floorBootEpoch", -1L));
         long effective = SyncClockMath.correctedTime(wall, applied, floor, floor > 0L ? elapsedDelta : 0L);
         sLastElapsed = elapsed;
         sLastWall = wall;
         prefs.edit().putLong("targetOffset", target).putLong("appliedOffset", applied)
                 .putLong("lastEffective", effective).putLong("floorElapsed", elapsed)
                 .putInt("floorBootCount", boot)
+                .putString("floorBootId", bootId)
+                .putLong("floorBootEpoch", wall - elapsed)
                 .apply();
         return effective;
     }
@@ -59,6 +70,23 @@ final class FamilyClock {
         } catch (Throwable ignored) {
             return -1;
         }
+    }
+
+    private static String bootId() {
+        if (sBootId != null) return sBootId;
+        String value = "";
+        FileInputStream in = null;
+        try {
+            in = new FileInputStream(new File(sBootIdPath));
+            byte[] buf = new byte[64];
+            int n = in.read(buf);
+            if (n > 0) value = new String(buf, 0, n, StandardCharsets.UTF_8).trim();
+        } catch (Throwable ignored) {
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignored) { }
+        }
+        sBootId = value;
+        return value;
     }
 
     static synchronized void observeServerTime(Context context, long serverMillis, long sentWall, long receivedWall) {
@@ -114,7 +142,8 @@ final class FamilyClock {
         if (trusted && "cloud".equals(source)
                 && Math.abs(offset - prefs.getLong("appliedOffset", 0L)) > MAX_OFFSET_MS) {
             editor.putLong("appliedOffset", offset);
-            editor.remove("lastEffective").remove("floorElapsed").remove("floorBootCount");
+            editor.remove("lastEffective").remove("floorElapsed").remove("floorBootCount")
+                    .remove("floorBootId").remove("floorBootEpoch");
         }
         editor.apply();
     }

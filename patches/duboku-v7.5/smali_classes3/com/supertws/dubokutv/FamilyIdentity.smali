@@ -129,7 +129,7 @@
 .method public static validId(Ljava/lang/String;)Z
     .locals 2
 
-    .line 144
+    .line 153
     const/4 v0, 0x0
 
     if-eqz p0, :cond_0
@@ -155,13 +155,13 @@
 
     goto :goto_0
 
-    .line 145
+    .line 154
     :catch_0
     move-exception p0
 
     return v0
 
-    .line 144
+    .line 153
     :cond_0
     :goto_0
     return v0
@@ -170,7 +170,7 @@
 .method public static validSecret(Ljava/lang/String;)Z
     .locals 2
 
-    .line 149
+    .line 158
     const/4 v0, 0x0
 
     if-eqz p0, :cond_0
@@ -194,13 +194,13 @@
 
     goto :goto_0
 
-    .line 150
+    .line 159
     :catch_0
     move-exception p0
 
     return v0
 
-    .line 149
+    .line 158
     :cond_0
     :goto_0
     return v0
@@ -211,12 +211,12 @@
 .method public addPeer(Ljava/lang/String;)V
     .locals 3
 
-    .line 108
+    .line 112
     sget-object v0, Lcom/supertws/dubokutv/FamilyIdentity;->LOCK:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 109
+    .line 113
     :try_start_0
     invoke-static {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
@@ -236,7 +236,7 @@
 
     goto :goto_1
 
-    .line 110
+    .line 114
     :cond_0
     new-instance v1, Ljava/util/TreeSet;
 
@@ -248,7 +248,7 @@
 
     invoke-virtual {v1, p1}, Ljava/util/TreeSet;->add(Ljava/lang/Object;)Z
 
-    .line 111
+    .line 115
     new-instance p1, Lorg/json/JSONArray;
 
     invoke-direct {p1}, Lorg/json/JSONArray;-><init>()V
@@ -274,7 +274,7 @@
 
     goto :goto_0
 
-    .line 112
+    .line 116
     :cond_1
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
 
@@ -294,20 +294,20 @@
 
     invoke-interface {p1}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 113
+    .line 117
     monitor-exit v0
 
-    .line 114
+    .line 118
     return-void
 
-    .line 109
+    .line 113
     :cond_2
     :goto_1
     monitor-exit v0
 
     return-void
 
-    .line 113
+    .line 117
     :catchall_0
     move-exception p1
 
@@ -321,12 +321,12 @@
 .method public adopt(Lorg/json/JSONObject;)Z
     .locals 13
 
-    .line 75
+    .line 77
     sget-object v0, Lcom/supertws/dubokutv/FamilyIdentity;->LOCK:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 76
+    .line 78
     :try_start_0
     const-string v1, "familyId"
 
@@ -336,7 +336,7 @@
 
     move-result-object v1
 
-    .line 77
+    .line 79
     const-string v2, "familySecret"
 
     const-string v3, ""
@@ -345,7 +345,7 @@
 
     move-result-object v2
 
-    .line 78
+    .line 80
     const-string v3, "from"
 
     const-string v4, ""
@@ -354,20 +354,20 @@
 
     move-result-object v3
 
-    .line 79
+    .line 81
     invoke-static {v1}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v4
 
     const/4 v5, 0x0
 
-    if-eqz v4, :cond_b
+    if-eqz v4, :cond_c
 
     invoke-static {v3}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v4
 
-    if-eqz v4, :cond_b
+    if-eqz v4, :cond_c
 
     invoke-static {v2}, Lcom/supertws/dubokutv/FamilyIdentity;->validSecret(Ljava/lang/String;)Z
 
@@ -377,13 +377,13 @@
 
     goto/16 :goto_4
 
-    .line 83
+    .line 85
     :cond_0
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
 
     move-result-object v4
 
-    .line 84
+    .line 86
     invoke-virtual {v1, v4}, Ljava/lang/String;->compareTo(Ljava/lang/String;)I
 
     move-result v6
@@ -392,7 +392,7 @@
 
     if-gtz v6, :cond_2
 
-    .line 85
+    .line 87
     invoke-virtual {v1, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v6
@@ -417,7 +417,7 @@
     :cond_2
     const/4 v6, 0x0
 
-    .line 86
+    .line 88
     :goto_0
     new-instance v8, Ljava/util/TreeSet;
 
@@ -427,19 +427,19 @@
 
     invoke-direct {v8, v9}, Ljava/util/TreeSet;-><init>(Ljava/util/Collection;)V
 
-    .line 87
+    .line 89
     new-instance v9, Ljava/util/TreeSet;
 
     invoke-direct {v9, v8}, Ljava/util/TreeSet;-><init>(Ljava/util/SortedSet;)V
 
-    .line 88
+    .line 90
     const-string v10, "devices"
 
     invoke-virtual {p1, v10}, Lorg/json/JSONObject;->optJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
 
     move-result-object p1
 
-    .line 89
+    .line 91
     if-eqz p1, :cond_4
 
     const/4 v10, 0x0
@@ -451,7 +451,7 @@
 
     if-ge v10, v11, :cond_4
 
-    .line 90
+    .line 92
     const-string v11, ""
 
     invoke-virtual {p1, v10, v11}, Lorg/json/JSONArray;->optString(ILjava/lang/String;)Ljava/lang/String;
@@ -476,186 +476,193 @@
 
     invoke-virtual {v9, v11}, Ljava/util/TreeSet;->add(Ljava/lang/Object;)Z
 
-    .line 89
+    .line 91
     :cond_3
     add-int/lit8 v10, v10, 0x1
 
     goto :goto_1
 
-    .line 92
+    .line 94
     :cond_4
     invoke-virtual {v9, v3}, Ljava/util/TreeSet;->add(Ljava/lang/Object;)Z
 
-    .line 93
-    new-instance p1, Lorg/json/JSONArray;
-
-    invoke-direct {p1}, Lorg/json/JSONArray;-><init>()V
-
-    invoke-virtual {v9}, Ljava/util/TreeSet;->iterator()Ljava/util/Iterator;
-
-    move-result-object v3
-
-    :goto_2
-    invoke-interface {v3}, Ljava/util/Iterator;->hasNext()Z
-
-    move-result v10
-
-    if-eqz v10, :cond_5
-
-    invoke-interface {v3}, Ljava/util/Iterator;->next()Ljava/lang/Object;
-
-    move-result-object v10
-
-    check-cast v10, Ljava/lang/String;
-
-    invoke-virtual {p1, v10}, Lorg/json/JSONArray;->put(Ljava/lang/Object;)Lorg/json/JSONArray;
-
-    goto :goto_2
-
-    .line 94
-    :cond_5
-    iget-object v3, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
-
-    invoke-interface {v3}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v3
-
-    const-string v10, "peers"
-
-    invoke-virtual {p1}, Lorg/json/JSONArray;->toString()Ljava/lang/String;
-
-    move-result-object p1
-
-    invoke-interface {v3, v10, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object p1
-
     .line 95
-    invoke-virtual {v1, v4}, Ljava/lang/String;->compareTo(Ljava/lang/String;)I
-
-    move-result v3
-
-    if-gtz v3, :cond_7
-
-    .line 96
-    if-eqz v6, :cond_6
-
-    .line 97
-    const-string v3, "cloudAuthRejected"
-
-    invoke-interface {p1, v3}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v3
-
-    const-string v4, "familyCreatedAt"
-
-    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
-
-    move-result-wide v10
-
-    invoke-interface {v3, v4, v10, v11}, Landroid/content/SharedPreferences$Editor;->putLong(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;
-
-    .line 99
-    :cond_6
-    const-string v3, "familyId"
-
-    invoke-interface {p1, v3, v1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v1
-
-    const-string v3, "familySecret"
-
-    invoke-interface {v1, v3, v2}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
-
-    .line 101
-    :cond_7
-    invoke-interface {p1}, Landroid/content/SharedPreferences$Editor;->apply()V
-
-    .line 102
-    const-string p1, "R2Sync"
-
-    new-instance v1, Ljava/lang/StringBuilder;
-
-    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v2, "Family offer accepted: identityChanged="
-
-    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v1
-
-    invoke-virtual {v1, v6}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
-
-    move-result-object v1
-
-    const-string v2, " rosterChanged="
-
-    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object v1
-
-    invoke-virtual {v9, v8}, Ljava/util/TreeSet;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-nez v2, :cond_8
-
-    const/4 v2, 0x1
-
-    goto :goto_3
-
-    :cond_8
-    const/4 v2, 0x0
-
-    :goto_3
-    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
-
-    move-result-object v1
-
-    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v1
-
-    invoke-static {p1, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
-
-    .line 103
-    if-nez v6, :cond_9
-
     invoke-virtual {v9, v8}, Ljava/util/TreeSet;->equals(Ljava/lang/Object;)Z
 
     move-result p1
 
-    if-nez p1, :cond_a
+    if-nez p1, :cond_5
 
+    const/4 p1, 0x1
+
+    goto :goto_2
+
+    :cond_5
+    const/4 p1, 0x0
+
+    .line 96
+    :goto_2
+    new-instance v3, Lorg/json/JSONArray;
+
+    invoke-direct {v3}, Lorg/json/JSONArray;-><init>()V
+
+    invoke-virtual {v9}, Ljava/util/TreeSet;->iterator()Ljava/util/Iterator;
+
+    move-result-object v8
+
+    :goto_3
+    invoke-interface {v8}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v9
+
+    if-eqz v9, :cond_6
+
+    invoke-interface {v8}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v9
+
+    check-cast v9, Ljava/lang/String;
+
+    invoke-virtual {v3, v9}, Lorg/json/JSONArray;->put(Ljava/lang/Object;)Lorg/json/JSONArray;
+
+    goto :goto_3
+
+    .line 97
+    :cond_6
+    iget-object v8, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
+
+    invoke-interface {v8}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+
+    move-result-object v8
+
+    const-string v9, "peers"
+
+    invoke-virtual {v3}, Lorg/json/JSONArray;->toString()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-interface {v8, v9, v3}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+
+    move-result-object v3
+
+    .line 98
+    invoke-virtual {v1, v4}, Ljava/lang/String;->compareTo(Ljava/lang/String;)I
+
+    move-result v4
+
+    if-gtz v4, :cond_8
+
+    .line 99
+    if-eqz v6, :cond_7
+
+    .line 100
+    const-string v4, "cloudAuthRejected"
+
+    invoke-interface {v3, v4}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+
+    move-result-object v4
+
+    const-string v8, "familyCreatedAt"
+
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v9
+
+    invoke-interface {v4, v8, v9, v10}, Landroid/content/SharedPreferences$Editor;->putLong(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;
+
+    .line 102
+    :cond_7
+    const-string v4, "familyId"
+
+    invoke-interface {v3, v4, v1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+
+    move-result-object v1
+
+    const-string v4, "familySecret"
+
+    invoke-interface {v1, v4, v2}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+
+    .line 104
+    :cond_8
+    invoke-interface {v3}, Landroid/content/SharedPreferences$Editor;->apply()V
+
+    .line 105
+    const-string v1, "R2Sync"
+
+    new-instance v2, Ljava/lang/StringBuilder;
+
+    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v3, "Family offer accepted: identityChanged="
+
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v2
+
+    invoke-virtual {v2, v6}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
+
+    move-result-object v2
+
+    const-string v3, " rosterChanged="
+
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v2
+
+    invoke-virtual {v2, p1}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
+
+    move-result-object v2
+
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    .line 106
+    monitor-exit v0
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 107
+    if-eqz v6, :cond_9
+
+    invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->cancelPendingCloudSync()V
+
+    .line 108
     :cond_9
-    const/4 v5, 0x1
+    if-nez v6, :cond_a
+
+    if-eqz p1, :cond_b
 
     :cond_a
-    monitor-exit v0
+    const/4 v5, 0x1
 
+    :cond_b
     return v5
 
-    .line 80
-    :cond_b
+    .line 82
+    :cond_c
     :goto_4
+    :try_start_1
     const-string p1, "R2Sync"
 
     const-string v1, "Family offer rejected: invalid fields"
 
     invoke-static {p1, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 81
+    .line 83
     monitor-exit v0
 
     return v5
 
-    .line 104
+    .line 106
     :catchall_0
     move-exception p1
 
     monitor-exit v0
-    :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
     throw p1
 .end method
@@ -663,14 +670,14 @@
 .method public adoptSignedInFamily(Ljava/lang/String;Ljava/lang/String;)V
     .locals 1
 
-    .line 131
+    .line 140
     new-instance v0, Lorg/json/JSONArray;
 
     invoke-direct {v0}, Lorg/json/JSONArray;-><init>()V
 
     invoke-virtual {p0, p1, p2, v0}, Lcom/supertws/dubokutv/FamilyIdentity;->join(Ljava/lang/String;Ljava/lang/String;Lorg/json/JSONArray;)V
 
-    .line 132
+    .line 141
     return-void
 .end method
 
@@ -712,12 +719,12 @@
 .method public enableSyncDefaultsIfUnset(Landroid/content/Context;)V
     .locals 6
 
-    .line 162
+    .line 171
     sget-object v0, Lcom/supertws/dubokutv/FamilyIdentity;->LOCK:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 163
+    .line 172
     :try_start_0
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
 
@@ -738,7 +745,7 @@
     :cond_0
     const/4 v1, 0x0
 
-    .line 164
+    .line 173
     :goto_0
     iget-object v3, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
 
@@ -748,7 +755,7 @@
 
     move-result v3
 
-    .line 165
+    .line 174
     xor-int/2addr v3, v2
 
     if-eqz v1, :cond_1
@@ -767,7 +774,7 @@
 
     invoke-interface {v4}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 166
+    .line 175
     :cond_1
     if-eqz v3, :cond_2
 
@@ -785,28 +792,28 @@
 
     invoke-interface {v4}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 167
+    .line 176
     :cond_2
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 168
+    .line 177
     if-eqz v1, :cond_3
 
     invoke-static {p1}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchOnHistory(Landroid/content/Context;)V
 
-    .line 169
+    .line 178
     :cond_3
     if-eqz v3, :cond_4
 
     invoke-static {v2}, Lcom/supertws/dubokutv/LanSyncManager;->onLanSyncSettingChanged(Z)V
 
-    .line 170
+    .line 179
     :cond_4
     return-void
 
-    .line 167
+    .line 176
     :catchall_0
     move-exception p1
 
@@ -1030,7 +1037,7 @@
 .method public isCloudSyncEnabled()Z
     .locals 3
 
-    .line 154
+    .line 163
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
 
     const-string v1, "cloudSyncEnabled"
@@ -1047,7 +1054,7 @@
 .method public isLanSyncEnabled()Z
     .locals 3
 
-    .line 157
+    .line 166
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
 
     const-string v1, "lanSyncEnabled"
@@ -1062,27 +1069,27 @@
 .end method
 
 .method public join(Ljava/lang/String;Ljava/lang/String;Lorg/json/JSONArray;)V
-    .locals 5
+    .locals 6
 
-    .line 117
+    .line 121
     invoke-static {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_4
+    if-eqz v0, :cond_7
 
     invoke-static {p2}, Lcom/supertws/dubokutv/FamilyIdentity;->validSecret(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_4
+    if-eqz v0, :cond_7
 
-    .line 118
+    .line 123
     sget-object v0, Lcom/supertws/dubokutv/FamilyIdentity;->LOCK:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 119
+    .line 124
     :try_start_0
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
 
@@ -1094,116 +1101,163 @@
 
     move-result-object v1
 
+    .line 125
+    iget-object v2, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
+
+    const-string v3, "familySecret"
+
+    const-string v4, ""
+
+    invoke-interface {v2, v3, v4}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+
+    .line 126
     invoke-virtual {p1, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_0
+    const/4 v3, 0x0
 
-    new-instance v1, Ljava/util/TreeSet;
+    if-eqz v1, :cond_1
 
-    invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->peers()Ljava/util/Set;
+    invoke-virtual {p2, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result-object v2
+    move-result v1
 
-    invoke-direct {v1, v2}, Ljava/util/TreeSet;-><init>(Ljava/util/Collection;)V
+    if-nez v1, :cond_0
 
     goto :goto_0
 
     :cond_0
-    new-instance v1, Ljava/util/TreeSet;
-
-    invoke-direct {v1}, Ljava/util/TreeSet;-><init>()V
-
-    .line 120
-    :goto_0
-    if-eqz p3, :cond_2
-
-    const/4 v2, 0x0
-
-    :goto_1
-    invoke-virtual {p3}, Lorg/json/JSONArray;->length()I
-
-    move-result v3
-
-    if-ge v2, v3, :cond_2
-
-    .line 121
-    const-string v3, ""
-
-    invoke-virtual {p3, v2, v3}, Lorg/json/JSONArray;->optString(ILjava/lang/String;)Ljava/lang/String;
-
-    move-result-object v3
-
-    .line 122
-    invoke-static {v3}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
-
-    move-result v4
-
-    if-eqz v4, :cond_1
-
-    invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
-
-    move-result-object v4
-
-    invoke-virtual {v3, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v4
-
-    if-nez v4, :cond_1
-
-    invoke-virtual {v1, v3}, Ljava/util/TreeSet;->add(Ljava/lang/Object;)Z
-
-    .line 120
-    :cond_1
-    add-int/lit8 v2, v2, 0x1
+    const/4 v1, 0x0
 
     goto :goto_1
 
-    .line 124
+    :cond_1
+    :goto_0
+    const/4 v1, 0x1
+
+    .line 127
+    :goto_1
+    iget-object v2, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
+
+    const-string v4, "familyId"
+
+    const-string v5, ""
+
+    invoke-interface {v2, v4, v5}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-virtual {p1, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_2
+
+    new-instance v2, Ljava/util/TreeSet;
+
+    invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->peers()Ljava/util/Set;
+
+    move-result-object v4
+
+    invoke-direct {v2, v4}, Ljava/util/TreeSet;-><init>(Ljava/util/Collection;)V
+
+    goto :goto_2
+
     :cond_2
+    new-instance v2, Ljava/util/TreeSet;
+
+    invoke-direct {v2}, Ljava/util/TreeSet;-><init>()V
+
+    .line 128
+    :goto_2
+    if-eqz p3, :cond_4
+
+    :goto_3
+    invoke-virtual {p3}, Lorg/json/JSONArray;->length()I
+
+    move-result v4
+
+    if-ge v3, v4, :cond_4
+
+    .line 129
+    const-string v4, ""
+
+    invoke-virtual {p3, v3, v4}, Lorg/json/JSONArray;->optString(ILjava/lang/String;)Ljava/lang/String;
+
+    move-result-object v4
+
+    .line 130
+    invoke-static {v4}, Lcom/supertws/dubokutv/FamilyIdentity;->validId(Ljava/lang/String;)Z
+
+    move-result v5
+
+    if-eqz v5, :cond_3
+
+    invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
+
+    move-result-object v5
+
+    invoke-virtual {v4, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v5
+
+    if-nez v5, :cond_3
+
+    invoke-virtual {v2, v4}, Ljava/util/TreeSet;->add(Ljava/lang/Object;)Z
+
+    .line 128
+    :cond_3
+    add-int/lit8 v3, v3, 0x1
+
+    goto :goto_3
+
+    .line 132
+    :cond_4
     new-instance p3, Lorg/json/JSONArray;
 
     invoke-direct {p3}, Lorg/json/JSONArray;-><init>()V
 
-    invoke-virtual {v1}, Ljava/util/TreeSet;->iterator()Ljava/util/Iterator;
-
-    move-result-object v1
-
-    :goto_2
-    invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
-
-    move-result v2
-
-    if-eqz v2, :cond_3
-
-    invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+    invoke-virtual {v2}, Ljava/util/TreeSet;->iterator()Ljava/util/Iterator;
 
     move-result-object v2
 
-    check-cast v2, Ljava/lang/String;
+    :goto_4
+    invoke-interface {v2}, Ljava/util/Iterator;->hasNext()Z
 
-    invoke-virtual {p3, v2}, Lorg/json/JSONArray;->put(Ljava/lang/Object;)Lorg/json/JSONArray;
+    move-result v3
 
-    goto :goto_2
+    if-eqz v3, :cond_5
 
-    .line 125
-    :cond_3
-    iget-object v1, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
+    invoke-interface {v2}, Ljava/util/Iterator;->next()Ljava/lang/Object;
 
-    invoke-interface {v1}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+    move-result-object v3
 
-    move-result-object v1
+    check-cast v3, Ljava/lang/String;
 
-    const-string v2, "familyId"
+    invoke-virtual {p3, v3}, Lorg/json/JSONArray;->put(Ljava/lang/Object;)Lorg/json/JSONArray;
 
-    invoke-interface {v1, v2, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+    goto :goto_4
+
+    .line 133
+    :cond_5
+    iget-object v2, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
+
+    invoke-interface {v2}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+
+    move-result-object v2
+
+    const-string v3, "familyId"
+
+    invoke-interface {v2, v3, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
 
     move-result-object p1
 
-    const-string v1, "familySecret"
+    const-string v2, "familySecret"
 
-    invoke-interface {p1, v1, p2}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+    invoke-interface {p1, v2, p2}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
 
     move-result-object p1
 
@@ -1219,12 +1273,12 @@
 
     const-string p2, "familyCreatedAt"
 
-    .line 126
+    .line 134
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
-    move-result-wide v1
+    move-result-wide v2
 
-    invoke-interface {p1, p2, v1, v2}, Landroid/content/SharedPreferences$Editor;->putLong(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;
+    invoke-interface {p1, p2, v2, v3}, Landroid/content/SharedPreferences$Editor;->putLong(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;
 
     move-result-object p1
 
@@ -1236,24 +1290,33 @@
 
     invoke-interface {p1}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 127
-    monitor-exit v0
-
-    .line 128
-    return-void
-
-    .line 127
-    :catchall_0
-    move-exception p1
-
+    .line 135
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
+    .line 136
+    if-eqz v1, :cond_6
+
+    invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->cancelPendingCloudSync()V
+
+    .line 137
+    :cond_6
+    return-void
+
+    .line 135
+    :catchall_0
+    move-exception p1
+
+    :try_start_1
+    monitor-exit v0
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
+
     throw p1
 
-    .line 117
-    :cond_4
+    .line 121
+    :cond_7
     new-instance p1, Ljava/lang/IllegalArgumentException;
 
     const-string p2, "Invalid family credentials"
@@ -1271,18 +1334,18 @@
         }
     .end annotation
 
-    .line 135
+    .line 144
     sget-object v0, Lcom/supertws/dubokutv/FamilyIdentity;->LOCK:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 136
+    .line 145
     :try_start_0
     new-instance v1, Lorg/json/JSONArray;
 
     invoke-direct {v1}, Lorg/json/JSONArray;-><init>()V
 
-    .line 137
+    .line 146
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilyIdentity;->deviceId()Ljava/lang/String;
 
     move-result-object v2
@@ -1314,7 +1377,7 @@
 
     goto :goto_0
 
-    .line 138
+    .line 147
     :cond_0
     new-instance v2, Lorg/json/JSONObject;
 
@@ -1340,7 +1403,7 @@
 
     const-string v3, "nonce"
 
-    .line 139
+    .line 148
     invoke-virtual {v2, v3, p1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
     move-result-object p1
@@ -1373,10 +1436,10 @@
 
     monitor-exit v0
 
-    .line 138
+    .line 147
     return-object p1
 
-    .line 140
+    .line 149
     :catchall_0
     move-exception p1
 
@@ -1499,12 +1562,12 @@
 .method public setCloudSyncEnabled(Z)V
     .locals 3
 
-    .line 173
+    .line 182
     sget-object v0, Lcom/supertws/dubokutv/FamilyIdentity;->LOCK:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 174
+    .line 183
     :try_start_0
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
 
@@ -1520,21 +1583,21 @@
 
     invoke-interface {v1}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 175
+    .line 184
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 176
+    .line 185
     if-nez p1, :cond_0
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->cancelPendingCloudSync()V
 
-    .line 177
+    .line 186
     :cond_0
     return-void
 
-    .line 175
+    .line 184
     :catchall_0
     move-exception p1
 
@@ -1549,12 +1612,12 @@
 .method public setLanSyncEnabled(Z)V
     .locals 3
 
-    .line 180
+    .line 189
     sget-object v0, Lcom/supertws/dubokutv/FamilyIdentity;->LOCK:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 181
+    .line 190
     :try_start_0
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilyIdentity;->prefs:Landroid/content/SharedPreferences;
 
@@ -1570,18 +1633,18 @@
 
     invoke-interface {v1}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 182
+    .line 191
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 183
+    .line 192
     invoke-static {p1}, Lcom/supertws/dubokutv/LanSyncManager;->onLanSyncSettingChanged(Z)V
 
-    .line 184
+    .line 193
     return-void
 
-    .line 182
+    .line 191
     :catchall_0
     move-exception p1
 
