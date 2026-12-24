@@ -1,6 +1,7 @@
 package com.supertws.dubokutv;
 
 import android.util.Base64;
+import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -12,6 +13,7 @@ import java.net.URLEncoder;
 /** Short-lived phone-assisted account linking for the TV family panel. */
 public final class FamilyAuthClient {
     private static final String BASE = CloudSyncClient.BASE_URL;
+    private static final int MAX_RESPONSE_BYTES = 65536;
     private FamilyAuthClient() { }
 
     public static JSONObject create(String familyId, String familySecret) throws Exception {
@@ -89,14 +91,32 @@ public final class FamilyAuthClient {
             }
             int code = connection.getResponseCode();
             InputStream input = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            if (input == null) throw new IllegalStateException("request_failed");
+            if (input == null) throw new IllegalStateException(code < 200 || code >= 300 ? ("http_" + code) : "request_failed");
             ByteArrayOutputStream output = new ByteArrayOutputStream();
-            byte[] buffer = new byte[1024];
-            int count;
-            while ((count = input.read(buffer)) >= 0) output.write(buffer, 0, count);
-            input.close();
+            try {
+                byte[] buffer = new byte[1024];
+                int count;
+                while ((count = input.read(buffer)) >= 0) {
+                    if (output.size() + count > MAX_RESPONSE_BYTES) throw new IllegalStateException("response_too_large");
+                    output.write(buffer, 0, count);
+                }
+            } finally { input.close(); }
             String response = output.toString("UTF-8");
-            if (code < 200 || code >= 300) throw new IllegalStateException(new JSONObject(response).optString("error", "request_failed"));
+            if (code < 200 || code >= 300) {
+                String errorCode = null;
+                try {
+                    errorCode = new JSONObject(response).optString("error", "");
+                } catch (JSONException ignored) { }
+                if (errorCode != null && !errorCode.isEmpty()) {
+                    throw new IllegalStateException(errorCode);
+                }
+                String summary = response.replaceAll("<[^>]*>", " ")
+                        .replaceAll("[^\\x20-\\x7E]", "")
+                        .replaceAll("\\s+", " ")
+                        .trim();
+                if (summary.length() > 64) summary = summary.substring(0, 64);
+                throw new IllegalStateException(summary.isEmpty() ? ("http_" + code) : ("http_" + code + ": " + summary));
+            }
             return new JSONObject(response);
         } finally { if (connection != null) connection.disconnect(); }
     }

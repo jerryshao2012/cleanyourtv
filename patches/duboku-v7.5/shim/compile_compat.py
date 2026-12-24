@@ -42,7 +42,7 @@ def build():
 
         dex_dir = os.path.join(td, "dex")
         os.makedirs(dex_dir)
-        subprocess.run(["d8", "--lib", ANDROID_JAR, "--classpath", td + "/stubs.jar", "--output", dex_dir, os.path.join(compat_bin, "com/supertws/dubokutv/DubokuCompat.class")], check=True)
+        subprocess.run(["d8", "--min-api", "22", "--lib", ANDROID_JAR, "--classpath", td + "/stubs.jar", "--output", dex_dir, os.path.join(compat_bin, "com/supertws/dubokutv/DubokuCompat.class")], check=True)
 
         apk_path = os.path.join(td, "dummy.apk")
         with zipfile.ZipFile(apk_path, "w") as z:

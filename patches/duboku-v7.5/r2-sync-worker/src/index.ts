@@ -40,7 +40,7 @@ function decodeSecret(value: unknown): Uint8Array | null {
 }
 
 async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
 }
 function base64url(bytes: Uint8Array): string { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function normalizeJoinCode(value: unknown): string | null {
@@ -60,7 +60,7 @@ function newJoinCode(): string {
 async function encryptionKey(env: Env): Promise<CryptoKey> {
   const raw = decodeSecret(env.JOIN_CODE_KEY);
   if (!raw) throw new Error('join code key unavailable');
-  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return crypto.subtle.importKey('raw', raw as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 async function encryptJoinPayload(value: unknown, env: Env): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -282,12 +282,13 @@ export class RegistrationCoordinator {
     this.sql.exec('CREATE TABLE IF NOT EXISTS join_attempts (kind TEXT NOT NULL, subject_hash TEXT NOT NULL, occurred_at INTEGER NOT NULL)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS join_attempts_subject_time ON join_attempts (kind, subject_hash, occurred_at)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS merge_manifests (target_family_id TEXT PRIMARY KEY, source_families TEXT NOT NULL, source_fingerprint TEXT NOT NULL)');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_sessions (session_hash TEXT PRIMARY KEY, poll_hash TEXT NOT NULL, family_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, status TEXT NOT NULL, provider TEXT, subject TEXT, join_mode INTEGER NOT NULL DEFAULT 0, ticket_hash TEXT)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_sessions (session_hash TEXT PRIMARY KEY, poll_hash TEXT NOT NULL, family_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, status TEXT NOT NULL, provider TEXT, subject TEXT, join_mode INTEGER NOT NULL DEFAULT 0, ticket_hash TEXT, claimed INTEGER NOT NULL DEFAULT 0)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_states (state_hash TEXT PRIMARY KEY, session_hash TEXT NOT NULL, provider TEXT NOT NULL, expires_at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_provider_links (provider TEXT NOT NULL, subject TEXT NOT NULL, family_id TEXT NOT NULL, linked_at INTEGER NOT NULL, display_name TEXT, PRIMARY KEY (provider, subject))');
     if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().some(column => column.name === 'subject')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN subject TEXT');
     if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().some(column => column.name === 'join_mode')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN join_mode INTEGER NOT NULL DEFAULT 0');
     if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().some(column => column.name === 'ticket_hash')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN ticket_hash TEXT');
+    if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_auth_sessions)').toArray().some(column => column.name === 'claimed')) this.sql.exec('ALTER TABLE family_auth_sessions ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0');
     if (!this.sql.exec<{ name: string }>('PRAGMA table_info(family_provider_links)').toArray().some(column => column.name === 'display_name')) this.sql.exec('ALTER TABLE family_provider_links ADD COLUMN display_name TEXT');
   }
 
@@ -298,11 +299,12 @@ export class RegistrationCoordinator {
     if (path.startsWith('/auth/')) return this.auth(path, body);
     if (path === '/register') {
       if (typeof body.familyId !== 'string' || !validId(body.familyId) || typeof body.secretHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.secretHash) || typeof body.secretCipher !== 'string' || typeof body.ipHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.ipHash)) return error(400, 'invalid_request');
+      const secretHash = body.secretHash;
       return this.storage.transactionSync(() => {
       const rows = this.sql.exec<{ secret_hash: string }>('SELECT secret_hash FROM families WHERE family_id = ?', body.familyId).toArray();
       if (this.sql.exec('SELECT family_id FROM revoked_families WHERE family_id = ?', body.familyId).toArray().length) return error(410, 'family_revoked');
       if (rows.length) {
-        if (!equalHash(fromHex(rows[0].secret_hash), fromHex(body.secretHash))) return error(409, 'family_conflict');
+        if (!equalHash(fromHex(rows[0].secret_hash), fromHex(secretHash))) return error(409, 'family_conflict');
         this.sql.exec('INSERT INTO family_credentials (family_id, secret_cipher) VALUES (?, ?) ON CONFLICT(family_id) DO UPDATE SET secret_cipher=excluded.secret_cipher', body.familyId, body.secretCipher);
         return json({ familyId: body.familyId, registered: true }, 200);
       }
@@ -420,7 +422,7 @@ export class RegistrationCoordinator {
         return json({ accounts, providers: [...new Set(accounts.map(account => account.provider))] });
       }
       if (typeof body.sessionHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.sessionHash)) return error(400, 'invalid_request');
-      const session = this.sql.exec<{ poll_hash: string; family_id: string; expires_at: number; status: string; provider: string | null; subject: string | null; join_mode: number; ticket_hash: string | null }>('SELECT poll_hash,family_id,expires_at,status,provider,subject,join_mode,ticket_hash FROM family_auth_sessions WHERE session_hash=?', body.sessionHash).toArray()[0];
+      const session = this.sql.exec<{ poll_hash: string; family_id: string; expires_at: number; status: string; provider: string | null; subject: string | null; join_mode: number; ticket_hash: string | null; claimed: number }>('SELECT poll_hash,family_id,expires_at,status,provider,subject,join_mode,ticket_hash,claimed FROM family_auth_sessions WHERE session_hash=?', body.sessionHash).toArray()[0];
       if (path === '/auth/page-session') return session ? json({ status: session.expires_at <= (now as number) ? 'expired' : session.status }) : error(404, 'not_found');
       if (path === '/auth/status' || path === '/auth/cancel') {
         if (!session || typeof body.pollHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.pollHash) || !equalHash(fromHex(session.poll_hash), fromHex(body.pollHash))) return error(401, 'unauthorized');
@@ -432,18 +434,17 @@ export class RegistrationCoordinator {
         return json({ status, ...(status === 'linked' && session.provider ? { provider: session.provider, displayName: account?.display_name ?? '', familyId: session.family_id } : {}) });
       }
       if (path === '/auth/claim-family') {
-        if (!session || session.status !== 'linked' || session.expires_at <= (now as number) || typeof body.ticketHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.ticketHash) || !session.ticket_hash || !equalHash(fromHex(session.ticket_hash), fromHex(body.ticketHash))) return error(401, 'unauthorized');
+        if (!session || session.status !== 'linked' || session.claimed !== 0 || session.expires_at <= (now as number) || typeof body.ticketHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.ticketHash) || !session.ticket_hash || !equalHash(fromHex(session.ticket_hash), fromHex(body.ticketHash))) return error(401, 'unauthorized');
         const account = session.provider && session.subject ? this.sql.exec<{ family_id: string }>('SELECT family_id FROM family_provider_links WHERE provider=? AND subject=?', session.provider, session.subject).toArray()[0] : undefined;
         const familyId = account?.family_id ?? session.family_id;
         const family = this.sql.exec<{ family_id: string }>('SELECT family_id FROM families WHERE family_id=?', familyId).toArray()[0];
         if (!family) return error(404, 'family_unavailable');
-        this.sql.exec('UPDATE family_auth_sessions SET ticket_hash=NULL WHERE session_hash=?', body.sessionHash);
+        this.sql.exec('UPDATE family_auth_sessions SET ticket_hash=NULL, claimed=1 WHERE session_hash=?', body.sessionHash);
         return json({ familyId });
       }
       if (path === '/auth/issue-ticket') {
         if (!session || typeof body.pollHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.pollHash) || !equalHash(fromHex(session.poll_hash), fromHex(body.pollHash)) || session.status !== 'linked' || session.expires_at <= (now as number) || typeof body.ticketHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.ticketHash)) return error(401, 'unauthorized');
-        const previous = this.sql.exec<{ ticket_hash: string | null }>('SELECT ticket_hash FROM family_auth_sessions WHERE session_hash=?', body.sessionHash).toArray()[0];
-        if (previous.ticket_hash) return json({ issued: true });
+        if (session.claimed !== 0) return json({ issued: false });
         this.sql.exec('UPDATE family_auth_sessions SET ticket_hash=? WHERE session_hash=?', body.ticketHash, body.sessionHash);
         return json({ issued: true });
       }
@@ -690,7 +691,8 @@ async function authSession(request: Request, env: Env, sessionId: string, action
     const ticket = newToken();
     const stored = await coordinator(env, 'auth/issue-ticket', { sessionHash: await hashText(sessionId), pollHash: await hashText(pollSecret), ticketHash: await hashText(ticket), now: Date.now() });
     if (!stored.ok) return stored;
-    data.familyTicket = ticket;
+    const issued = await stored.json() as { issued?: boolean };
+    if (issued.issued) data.familyTicket = ticket;
   }
   return json(data);
 }
