@@ -54,6 +54,7 @@ FAMILY_PANEL_CLASSES="$SRC/smali_classes5/com/supertws/dubokutv"
 mkdir -p "$FAMILY_PANEL_CLASSES"
 find "$FAMILY_PANEL_CLASSES" -maxdepth 1 -type f \
     \( -name 'FamilySyncPanel.smali' -o -name 'FamilySyncPanel$*.smali' \) -delete
+find "$SRC" -type f -path '*/com/supertws/dubokutv/Dbg$*.smali' -delete
 rm -f "$SRC/smali_classes3/com/supertws/dubokutv/LanSyncManager"*.smali \
       "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSyncJobService"*.smali \
       "$SRC/smali_classes3/com/supertws/dubokutv/FamilySyncActivity"*.smali \
@@ -113,6 +114,17 @@ grep -Fq "package: name='com.supertws.dubokutv' versionCode='33'" <<<"$RELEASE_B
 grep -Fq "sdkVersion:'22'" <<<"$RELEASE_BADGING"
 SIGNER="$($BT/apksigner verify --print-certs "$WORK/release.apk")"
 grep -Fq "ab5e76e770923e99d6ee84686fa96ba159013941d674456ef2330a9829cbc7ae" <<<"$SIGNER"
+
+python3 - "$WORK/release.apk" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as zf:
+    for name in sorted(n for n in zf.namelist() if n.endswith(".dex")):
+        data = zf.read(name)
+        if b"Dbg$" in data:
+            raise SystemExit(f"Forbidden Dbg$ class descriptor found in {name}")
+        if b"192.168.87.39" in data:
+            raise SystemExit(f"Forbidden debug beacon string 192.168.87.39 found in {name}")
+PY
 
 for path in lib/arm64-v8a/libdubokutv.so lib/armeabi-v7a/libdubokutv.so; do
     cmp <(unzip -p "$BASE" "$path") <(unzip -p "$WORK/release.apk" "$path") || {

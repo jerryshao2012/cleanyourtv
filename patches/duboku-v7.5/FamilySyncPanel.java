@@ -30,7 +30,7 @@ public final class FamilySyncPanel extends ScrollView {
     private boolean detached;
     private final Handler authHandler = new Handler(Looper.getMainLooper());
     private LinearLayout page;
-    private TextView status, welcomeMessage, currentFamily, cloudSyncValue, lanSyncValue;
+    private TextView status, welcomeMessage, currentFamily, cloudSyncValue, lanSyncValue, authCodeView;
     private Button authLinkButton;
     private WebView authQr;
     private LinearLayout cloudSyncToggle, lanSyncToggle;
@@ -123,6 +123,7 @@ public final class FamilySyncPanel extends ScrollView {
         cloudSyncValue = null;
         lanSyncValue = null;
         authLinkButton = null;
+        authCodeView = null;
         page.removeAllViews();
         scrollTo(0, 0);
     }
@@ -246,6 +247,7 @@ public final class FamilySyncPanel extends ScrollView {
                 if (!isAuthGenerationActive(generation)) return;
                 JSONObject session = FamilyAuthClient.create(family, secret);
                 String id = session.getString("sessionId"), poll = session.getString("pollSecret");
+                String userCode = session.optString("userCode", "").trim();
                 String qrImage = FamilyAuthClient.qrImageDataUri(id);
                 host.runOnUiThread(() -> {
                     boolean stillActive;
@@ -262,9 +264,14 @@ public final class FamilySyncPanel extends ScrollView {
                         cancelAuthSessionAsync(id, poll);
                         return;
                     }
+                    if (authCodeView != null) {
+                        authCodeView.setText(userCode.isEmpty() ? "" : "确认码：" + userCode);
+                    }
                     String pageHtml = "<!doctype html><html><meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;background:#fff;text-align:center;font:16px sans-serif'><img alt='Scan with your phone to link Google or GitHub' style='display:block;width:180px;height:180px;margin:auto' src='" + qrImage + "'></body></html>";
                     authQr.loadDataWithBaseURL(CloudSyncClient.BASE_URL + "/", pageHtml, "text/html", "UTF-8", null);
-                    busy("请用手机扫描二维码并完成登录；此码五分钟后失效。");
+                    busy(userCode.isEmpty()
+                            ? "请用手机扫描二维码并完成登录；此码五分钟后失效。"
+                            : "请用手机扫描二维码，核对确认码 " + userCode + " 后确认登录；此码五分钟后失效。");
                     pollAuth();
                 });
             } catch (Exception e) {
@@ -280,6 +287,8 @@ public final class FamilySyncPanel extends ScrollView {
         resetPage();
         page.addView(text("手机扫码关联账号", 24, true));
         page.addView(text("扫描二维码后在手机上选择 Google 或 GitHub。已有账号会自动加入该账号的家庭；首次登录将建立家庭。", 16, false));
+        authCodeView = text("", 22, true);
+        page.addView(authCodeView);
         authQr = new WebView(host);
         WebSettings settings = authQr.getSettings();
         settings.setJavaScriptEnabled(false);
@@ -349,8 +358,8 @@ public final class FamilySyncPanel extends ScrollView {
                                         providerRefreshGeneration++;
                                     }
                                     accountLinked = true;
-                                    linkedDisplayName = displayName;
                                     rememberLinkedProvider(provider);
+                                    linkedDisplayName = displayName;
                                     updateWelcomeMessage();
                                     updateCloudSyncToggle();
                                     busy((displayName.isEmpty() ? "" : "欢迎，" + displayName + "！") + "已连接家庭同步。按返回回到家庭设置。");
@@ -411,11 +420,16 @@ public final class FamilySyncPanel extends ScrollView {
     }
 
     private void rememberLinkedProvider(String provider) {
+        String currentFamilyId = FamilyIdentity.get(host).familyId();
+        if (!currentFamilyId.equals(linkedProvidersFamilyId)) {
+            linkedProviders = "";
+            linkedDisplayName = "";
+            linkedProvidersFamilyId = currentFamilyId;
+        }
         if (!"google".equals(provider) && !"github".equals(provider)) return;
         boolean google = linkedProviders.contains("Google") || "google".equals(provider);
         boolean github = linkedProviders.contains("GitHub") || "github".equals(provider);
         linkedProviders = google && github ? "Google 和 GitHub" : google ? "Google" : "GitHub";
-        linkedProvidersFamilyId = FamilyIdentity.get(host).familyId();
     }
 
     private void refreshLinkedProviders() {

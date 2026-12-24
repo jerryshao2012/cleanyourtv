@@ -420,16 +420,19 @@ class DubokuAuditFixesTest(unittest.TestCase):
                         if (!lowFamily.equals(id.familyId())) throw new AssertionError("Losing offer mutated familyId");
                         if (CloudSyncClient.cancels != 0) throw new AssertionError("Losing offer cancelled cloud sync");
 
-                        // Winning/same-family offer with 100 peers must cap roster at 64
+                        // Winning/same-family authenticated offer with 100 peers must cap roster at 64
                         JSONArray manyDevices = new JSONArray();
                         for (int i = 1; i <= 100; i++) {
                             manyDevices.put(String.format(Locale.US, "00000000-0000-0000-0000-%012d", i));
                         }
+                        String offerNonce = "00000000-0000-0000-0000-000000000777";
+                        String offerFrom = "00000000-0000-0000-0000-000000000999";
                         JSONObject bigOffer = new JSONObject()
                                 .put("familyId", lowFamily)
-                                .put("familySecret", secretA)
-                                .put("from", "00000000-0000-0000-0000-000000000999")
-                                .put("devices", manyDevices);
+                                .put("nonce", offerNonce)
+                                .put("from", offerFrom)
+                                .put("proof", FamilyIdentity.discoveryProof(secretA, "OFFER", lowFamily, offerFrom, offerNonce))
+                                .put("peers", manyDevices);
                         if (!id.adopt(bigOffer)) throw new AssertionError("Same-family offer should succeed");
                         if (id.peers().size() > 64) throw new AssertionError("Peer roster exceeded cap: " + id.peers().size());
                         if (!id.peers().contains("00000000-0000-0000-0000-000000000999")) throw new AssertionError("Sender from missing from roster");
@@ -568,6 +571,7 @@ class DubokuAuditFixesTest(unittest.TestCase):
     def test_item8_family_auth_client_size_cap_and_non_json_error_handling(self):
         stubs = dict(JSON_STUBS)
         stubs.update({
+            "android/os/Build.java": "package android.os; public final class Build { public static String MODEL = \"TestTV\"; }",
             "com/supertws/dubokutv/CloudSyncClient.java": """
                 package com.supertws.dubokutv;
                 import java.net.HttpURLConnection;

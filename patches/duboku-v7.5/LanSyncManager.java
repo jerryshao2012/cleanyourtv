@@ -319,9 +319,9 @@ public class LanSyncManager {
         return nonce;
     }
 
-    private static boolean claimIncomingProgress(String fromDevice, String messageId, String senderIp) {
-        if (messageId == null || messageId.isEmpty()) return true;
-        String key = incomingProgressKey(fromDevice, messageId);
+    private static boolean claimIncomingProgress(String fromDevice, String dedupeKey, String wireMessageId, String senderIp) {
+        if (dedupeKey == null || dedupeKey.isEmpty()) return true;
+        String key = incomingProgressKey(fromDevice, dedupeKey);
         long now = android.os.SystemClock.elapsedRealtime();
         if (sIncomingProgress.size() >= MAX_INCOMING_DEDUPE) {
             for (java.util.Map.Entry<String, String> entry : sIncomingProgress.entrySet()) {
@@ -357,13 +357,15 @@ public class LanSyncManager {
             return true;
         }
         sIncomingProgressAt.put(key, now);
-        if (!"pending".equals(previous)) sendProgressAck(fromDevice, messageId, senderIp, previous);
+        if (!"pending".equals(previous) && wireMessageId != null) {
+            sendProgressAck(fromDevice, wireMessageId, senderIp, previous);
+        }
         return false;
     }
 
-    static void completeIncomingProgress(String fromDevice, String messageId, String status) {
-        if (messageId != null && !messageId.isEmpty()) {
-            String key = incomingProgressKey(fromDevice, messageId);
+    static void completeIncomingProgress(String fromDevice, String dedupeKey, String status) {
+        if (dedupeKey != null && !dedupeKey.isEmpty()) {
+            String key = incomingProgressKey(fromDevice, dedupeKey);
             if (sIncomingProgress.replace(key, "pending", status)) {
                 sIncomingProgressAt.put(key, android.os.SystemClock.elapsedRealtime());
             }
@@ -388,11 +390,7 @@ public class LanSyncManager {
             FamilyIdentity identity = FamilyIdentity.get(context);
             identity.ensure();
             sCurrentDeviceId = identity.deviceId();
-            sendUdpPacket(identity.offer(UUID.randomUUID().toString()).toString(), null);
-            JSONObject discover = new JSONObject().put("action", "FAMILY_DISCOVER")
-                    .put("from", sCurrentDeviceId)
-                    .put("nonce", registerDiscoveryNonce());
-            sendUdpPacket(discover.toString(), null);
+            sendUdpPacket(identity.discover(registerDiscoveryNonce()).toString(), null);
         } catch (Exception e) {
             Log.w(TAG, "Family announce deferred: " + e.getClass().getSimpleName());
         }
@@ -427,7 +425,36 @@ public class LanSyncManager {
             String action = json.optString("action", "");
             FamilyIdentity identity = FamilyIdentity.get(mContext);
             if ("FAMILY_DISCOVER".equals(action)) {
-                try { sendUdpPacket(identity.offer(json.optString("nonce", "")).toString(), senderIp); }
+                String nonce = json.optString("nonce", "");
+                if (!FamilyIdentity.validId(fromDevice) || !FamilyIdentity.validId(nonce)) {
+                    Log.w(TAG, "Rejected invalid FAMILY_DISCOVER");
+                    return;
+                }
+                String reqFamily = json.optString("familyId", "");
+                String reqProof = json.optString("proof", "");
+                boolean authenticated = identity.familyId().equals(reqFamily)
+                        && FamilyIdentity.verifyDiscoveryProof(identity.familySecret(), "DISCOVER", reqFamily, fromDevice, nonce, reqProof);
+                if (identity.isFamilyLinked()) {
+                    if (!authenticated) {
+                        Log.w(TAG, "Rejected unauthenticated FAMILY_DISCOVER for linked family");
+                        return;
+                    }
+                    boolean added = !identity.peers().contains(fromDevice);
+                    identity.addPeer(fromDevice);
+                    if (added) CloudSyncClient.fetchKnownPeers(mContext);
+                    try { sendUdpPacket(identity.authenticatedOffer(nonce).toString(), senderIp); }
+                    catch (Exception e) { Log.w(TAG, "Could not send authenticated family offer"); }
+                    return;
+                }
+                if (authenticated) {
+                    boolean added = !identity.peers().contains(fromDevice);
+                    identity.addPeer(fromDevice);
+                    if (added) CloudSyncClient.fetchKnownPeers(mContext);
+                    try { sendUdpPacket(identity.authenticatedOffer(nonce).toString(), senderIp); }
+                    catch (Exception e) { Log.w(TAG, "Could not send authenticated family offer"); }
+                    return;
+                }
+                try { sendUdpPacket(identity.offer(nonce).toString(), senderIp); }
                 catch (Exception e) { Log.w(TAG, "Could not send family offer"); }
                 return;
             }
@@ -440,7 +467,12 @@ public class LanSyncManager {
                     Log.w(TAG, "Rejected unsolicited or expired FAMILY_OFFER");
                     return;
                 }
+                String beforeFamily = identity.familyId();
                 if (identity.adopt(json)) {
+                    if (!beforeFamily.equals(identity.familyId())) {
+                        try { sendUdpPacket(identity.discover(registerDiscoveryNonce(), true).toString(), senderIp); }
+                        catch (Exception e) { Log.w(TAG, "Could not confirm adopted family"); }
+                    }
                     CloudSyncClient.fetchKnownPeers(mContext);
                     requestSyncFromLan();
                 }
@@ -540,7 +572,8 @@ public class LanSyncManager {
             final long durationInMillis = json.optLong("durationInMillis", -1L);
             final long remoteModifiedAt = json.optLong("modifiedAt", -1L);
             final String packetId = json.optString("messageId", "");
-            final String messageId = FamilyIdentity.validId(packetId) ? packetId
+            final String wireMessageId = FamilyIdentity.validId(packetId) ? packetId : null;
+            final String dedupeKey = wireMessageId != null ? wireMessageId
                     : "snapshot:" + id + ":" + episode + ":" + progressInMillis;
             final JSONObject versionJson = json.optJSONObject("clockVersion");
             final String videoPageUrl = json.optString("videoPageUrl");
@@ -554,9 +587,9 @@ public class LanSyncManager {
             }
             final String queryDetailUrl = CloudSnapshotMerger.isHttpUrl(detailPageUrl) ? detailPageUrl.trim() : "";
 
-            if (!claimIncomingProgress(fromDevice, messageId, senderIp)) return;
+            if (!claimIncomingProgress(fromDevice, dedupeKey, wireMessageId, senderIp)) return;
 
-            final String claimKey = incomingProgressKey(fromDevice, messageId);
+            final String claimKey = incomingProgressKey(fromDevice, dedupeKey);
             sIncomingExecutor.execute(new IncomingTask(claimKey) {
                 @Override
                 public void run() {
@@ -722,14 +755,14 @@ public class LanSyncManager {
                         }
 
                         if ("already_current".equals(ackStatus)) {
-                            completeIncomingProgress(fromDevice, messageId, "already_current");
-                            sendProgressAck(fromDevice, messageId, senderIp, "already_current");
+                            completeIncomingProgress(fromDevice, dedupeKey, "already_current");
+                            if (wireMessageId != null) sendProgressAck(fromDevice, wireMessageId, senderIp, "already_current");
                         } else if ("applied".equals(ackStatus)) {
                             onRemoteProgress(name, effectiveModifiedAt);
                             sHandoff.offer(name, episode, progressInMillis, finalVideo, remoteModifiedAt);
                             SyncVersionStore.rememberRemote(mContext, name, finalDetail, committedRemoteVersion, localDeviceId);
-                            completeIncomingProgress(fromDevice, messageId, "applied");
-                            sendProgressAck(fromDevice, messageId, senderIp, "applied");
+                            completeIncomingProgress(fromDevice, dedupeKey, "applied");
+                            if (wireMessageId != null) sendProgressAck(fromDevice, wireMessageId, senderIp, "applied");
                             if (shouldBumpUi) {
                                 bumpSyncVersion();
                             }
@@ -1341,15 +1374,13 @@ public class LanSyncManager {
         new Thread(new Runnable() {
             @Override public void run() {
                 if (currentLanEnabled(manager.mContext)) try {
-                    JSONObject discover = new JSONObject().put("action", "FAMILY_DISCOVER").put("from", sCurrentDeviceId)
-                            .put("nonce", registerDiscoveryNonce());
-                    sendUdpPacket(discover.toString(), null);
+                    sendUdpPacket(FamilyIdentity.get(manager.mContext).discover(registerDiscoveryNonce()).toString(), null);
                 } catch (Exception e) { Log.w(TAG, "Family discovery deferred: " + e.getClass().getSimpleName()); }
                 try { Thread.sleep(2000L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
                 FamilyIdentity current = FamilyIdentity.get(manager.mContext);
                 CloudSyncClient.registerFamily(current.familyId(), current.familySecret());
                 if (current.isLanSyncEnabled()) {
-                    try { sendUdpPacket(current.offer(java.util.UUID.randomUUID().toString()).toString(), null); }
+                    try { sendUdpPacket(current.discover(registerDiscoveryNonce()).toString(), null); }
                     catch (Exception ignored) { }
                 }
             }

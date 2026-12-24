@@ -58,21 +58,20 @@ class SyncReliabilityFixesTest(unittest.TestCase):
         self.assertIn("FamilyIdentity;->setLanSyncEnabled(Z)V", poll_smali)
         self.assertNotIn("LanSyncManager;->requestSyncFromLan()V", poll_smali)
 
-        # LanSyncManager.onLanSyncSettingChanged(true) announces FAMILY_OFFER + FAMILY_DISCOVER before REQUEST_SYNC
+        # LanSyncManager.onLanSyncSettingChanged(true) sends FAMILY_DISCOVER (never dead proactive offer) before REQUEST_SYNC
         toggle_java = method_body(LAN_JAVA, "public static void onLanSyncSettingChanged(boolean enabled)")
         self.assertIn("new AnnounceRunnable(manager.mContext)", toggle_java)
         announce_java = method_body(LAN_JAVA, "static void announceFamilyAndSyncNow(Context context)")
-        self.assertLess(announce_java.index("identity.offer("), announce_java.index('"FAMILY_DISCOVER"'))
-        self.assertLess(announce_java.index('"FAMILY_DISCOVER"'), announce_java.index("requestSyncFromLan();"))
+        self.assertNotIn("identity.offer(", announce_java)
+        self.assertLess(announce_java.index("identity.discover(registerDiscoveryNonce())"), announce_java.index("requestSyncFromLan();"))
 
         self.assertTrue(ANNOUNCE_SMALI_PATH.is_file())
         self.assertIn("LanSyncManager;->announceFamilyAndSyncNow(Landroid/content/Context;)V", ANNOUNCE_SMALI_PATH.read_text())
         toggle_smali = smali_method(LAN_SMALI, ".method public static onLanSyncSettingChanged(Z)V")
         self.assertIn("Lcom/supertws/dubokutv/LanSyncManager$AnnounceRunnable;", toggle_smali)
         announce_smali = smali_method(LAN_SMALI, ".method static announceFamilyAndSyncNow(Landroid/content/Context;)V")
-        self.assertLess(announce_smali.index("FamilyIdentity;->offer(Ljava/lang/String;)Lorg/json/JSONObject;"),
-                        announce_smali.index('"FAMILY_DISCOVER"'))
-        self.assertLess(announce_smali.index('"FAMILY_DISCOVER"'),
+        self.assertNotIn("FamilyIdentity;->offer(Ljava/lang/String;)Lorg/json/JSONObject;", announce_smali)
+        self.assertLess(announce_smali.index("FamilyIdentity;->discover(Ljava/lang/String;)Lorg/json/JSONObject;"),
                         announce_smali.index("LanSyncManager;->requestSyncFromLan()V"))
 
         # Adopting a FAMILY_OFFER that adds peers also triggers LAN sync immediately
