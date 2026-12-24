@@ -823,20 +823,13 @@ public final class CloudSyncClient {
     }
 
     private static String safeWorkerErrorBody(String raw) {
-        if (raw == null || raw.length() > 128) return "{\"error\":\"unavailable\"}";
+        if (raw == null || raw.length() > 256) return "{\"error\":\"unavailable\"}";
         try {
             String code = new JSONObject(raw).optString("error", "");
-            switch (code) {
-                case "invalid_request": case "invalid_json": case "invalid_snapshot":
-                case "payload_too_large": case "unauthorized": case "invalid_path":
-                case "family_conflict": case "rate_limited": case "internal_error":
-                case "not_found": case "invalid_join_code":
-                case "invalid_family_order": case "duplicate_source": case "source_snapshot_unavailable":
-                case "source_changed_recopy_required": case "merge_copy_required":
-                case "merge_copy_failed": case "merge_cleanup_failed": case "family_read_failed":
-                case "join_code_unavailable": return "{\"error\":\"" + code + "\"}";
-                default: return "{\"error\":\"unknown\"}";
+            if (code.length() >= 1 && code.length() <= 48 && code.matches("[a-z0-9_]+")) {
+                return "{\"error\":\"" + code + "\"}";
             }
+            return "{\"error\":\"unknown\"}";
         } catch (Exception ignored) { return "{\"error\":\"unknown\"}"; }
     }
 

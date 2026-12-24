@@ -741,30 +741,49 @@ public class LanSyncManager {
 
             if (directIp != null && !directIp.isEmpty()) {
                 InetAddress addr = InetAddress.getByName(directIp);
-                socket.send(new DatagramPacket(data, data.length, addr, 9876));
-                socket.send(new DatagramPacket(data, data.length, addr, 9877));
-                sent = true;
+                for (int port : new int[]{9876, 9877}) {
+                    try {
+                        socket.send(new DatagramPacket(data, data.length, addr, port));
+                        sent = true;
+                    } catch (Exception e) {
+                        Log.w(TAG, "sendUdpPacket unicast error: " + e.getMessage());
+                    }
+                }
             } else {
-                // Global broadcast
-                InetAddress globalBrd = InetAddress.getByName("255.255.255.255");
-                socket.send(new DatagramPacket(data, data.length, globalBrd, 9876));
-                socket.send(new DatagramPacket(data, data.length, globalBrd, 9877));
-                sent = true;
+                // Global broadcast (isolated so failure still falls back to per-interface broadcasts)
+                try {
+                    InetAddress globalBrd = InetAddress.getByName("255.255.255.255");
+                    for (int port : new int[]{9876, 9877}) {
+                        try {
+                            socket.send(new DatagramPacket(data, data.length, globalBrd, port));
+                            sent = true;
+                        } catch (Exception e) {
+                            Log.w(TAG, "sendUdpPacket global broadcast error: " + e.getMessage());
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "sendUdpPacket global address error: " + e.getMessage());
+                }
 
                 // Interface-specific broadcast addresses
                 try {
                     Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
                     while (interfaces != null && interfaces.hasMoreElements()) {
-                        NetworkInterface iface = interfaces.nextElement();
-                        if (iface.isLoopback() || !iface.isUp()) continue;
-                        for (java.net.InterfaceAddress addr : iface.getInterfaceAddresses()) {
-                            InetAddress broadcast = addr.getBroadcast();
-                            if (broadcast != null) {
-                                socket.send(new DatagramPacket(data, data.length, broadcast, 9876));
-                                socket.send(new DatagramPacket(data, data.length, broadcast, 9877));
-                                sent = true;
+                        try {
+                            NetworkInterface iface = interfaces.nextElement();
+                            if (iface.isLoopback() || !iface.isUp()) continue;
+                            for (java.net.InterfaceAddress addr : iface.getInterfaceAddresses()) {
+                                InetAddress broadcast = addr.getBroadcast();
+                                if (broadcast != null) {
+                                    for (int port : new int[]{9876, 9877}) {
+                                        try {
+                                            socket.send(new DatagramPacket(data, data.length, broadcast, port));
+                                            sent = true;
+                                        } catch (Exception ignored) {}
+                                    }
+                                }
                             }
-                        }
+                        } catch (Throwable ignored) {}
                     }
                 } catch (Throwable ignored) {}
             }

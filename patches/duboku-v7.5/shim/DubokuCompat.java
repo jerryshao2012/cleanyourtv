@@ -150,17 +150,20 @@ public final class DubokuCompat {
 
     public static void markProxyHost(String hostname) {
         if (hostname == null) return;
+        String lower = hostname.toLowerCase(java.util.Locale.US);
         synchronized (sLock) {
-            sCacheProps.setProperty("proxy." + hostname, String.valueOf(System.currentTimeMillis()));
+            sCacheProps.setProperty("proxy." + lower, String.valueOf(System.currentTimeMillis()));
             savePropsLocked();
         }
     }
 
     public static boolean isProxyHost(String hostname) {
         if (hostname == null) return false;
-        if (hostname.contains("iyf.tv") || hostname.contains("tmdb.org")) return true;
+        String lower = hostname.toLowerCase(java.util.Locale.US);
+        if (lower.equals("iyf.tv") || lower.endsWith(".iyf.tv")
+                || lower.equals("tmdb.org") || lower.endsWith(".tmdb.org")) return true;
         synchronized (sLock) {
-            String val = sCacheProps.getProperty("proxy." + hostname);
+            String val = sCacheProps.getProperty("proxy." + lower);
             if (val != null) {
                 try {
                     long ts = Long.parseLong(val.trim());
@@ -257,8 +260,17 @@ public final class DubokuCompat {
     public static String rewriteChinaImageUrl(String url) {
         if (url != null && isChinaEnvironment()) {
             String host = extractHost(url);
-            if (isProxyHost(host) && !url.contains("cleanyourtv-img-proxy.netlify.app") && !url.contains("wsrv.nl") && !url.contains("weserv.nl")) {
-                return "https://cleanyourtv-img-proxy.netlify.app/img?url=" + url;
+            if (host != null
+                    && !host.equals("cleanyourtv-img-proxy.netlify.app")
+                    && !host.equals("wsrv.nl") && !host.endsWith(".wsrv.nl")
+                    && !host.equals("weserv.nl") && !host.endsWith(".weserv.nl")
+                    && isProxyHost(host)) {
+                try {
+                    return "https://cleanyourtv-img-proxy.netlify.app/img?url="
+                            + java.net.URLEncoder.encode(url, "UTF-8");
+                } catch (Throwable ignored) {
+                    return url;
+                }
             }
         }
         return url;
@@ -270,13 +282,22 @@ public final class DubokuCompat {
             int start = url.indexOf("://");
             if (start < 0) return null;
             start += 3;
-            int end = url.indexOf('/', start);
+            int end = url.length();
+            for (int i = start; i < end; i++) {
+                char c = url.charAt(i);
+                if (c == '/' || c == '?' || c == '#') {
+                    end = i;
+                    break;
+                }
+            }
+            int at = url.lastIndexOf('@', end - 1);
+            if (at >= start) start = at + 1;
             int colon = url.indexOf(':', start);
-            if (colon >= 0 && (end < 0 || colon < end)) {
+            if (colon >= 0 && colon < end) {
                 end = colon;
             }
-            if (end < 0) end = url.length();
-            return url.substring(start, end);
+            if (end <= start) return null;
+            return url.substring(start, end).toLowerCase(java.util.Locale.US);
         } catch (Throwable ignored) {
             return null;
         }
@@ -343,16 +364,38 @@ public final class DubokuCompat {
         // Retry via proxy fallbacks on any direct failure
         if (url != null) {
             String rawUrl = url;
-            int idx = url.indexOf("?url=");
-            if (idx > 0) {
-                rawUrl = url.substring(idx + 5);
+            String reqHost = extractHost(url);
+            if (reqHost != null && (reqHost.equals("cleanyourtv-img-proxy.netlify.app")
+                    || reqHost.equals("wsrv.nl") || reqHost.endsWith(".wsrv.nl")
+                    || reqHost.equals("weserv.nl") || reqHost.endsWith(".weserv.nl"))) {
+                int qIdx = url.indexOf('?');
+                if (qIdx >= 0) {
+                    String query = url.substring(qIdx + 1);
+                    for (String pair : query.split("&")) {
+                        if (pair.startsWith("url=")) {
+                            try {
+                                String decoded = java.net.URLDecoder.decode(pair.substring(4), "UTF-8");
+                                if (!decoded.isEmpty()) {
+                                    rawUrl = decoded;
+                                }
+                            } catch (Throwable ignored) {}
+                            break;
+                        }
+                    }
+                }
+            }
+            String encodedRaw;
+            try {
+                encodedRaw = java.net.URLEncoder.encode(rawUrl, "UTF-8");
+            } catch (Throwable ignored) {
+                encodedRaw = rawUrl;
             }
             String[] proxies = isChinaEnvironment()
-                ? new String[] { "https://cleanyourtv-img-proxy.netlify.app/img?url=" + rawUrl }
+                ? new String[] { "https://cleanyourtv-img-proxy.netlify.app/img?url=" + encodedRaw }
                 : new String[] {
-                    "https://cleanyourtv-img-proxy.netlify.app/img?url=" + rawUrl,
-                    "https://wsrv.nl/?url=" + rawUrl,
-                    "https://images.weserv.nl/?url=" + rawUrl
+                    "https://cleanyourtv-img-proxy.netlify.app/img?url=" + encodedRaw,
+                    "https://wsrv.nl/?url=" + encodedRaw,
+                    "https://images.weserv.nl/?url=" + encodedRaw
                 };
             for (String p : proxies) {
                 String target = applySchemeCompat(p);

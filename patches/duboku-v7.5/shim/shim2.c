@@ -4,7 +4,7 @@
  */
 typedef unsigned int u32;
 void dbg_ensure(void);
-static void raw_exit_group(int code);
+static void raw_exit_group(int code) __attribute__((noreturn));
 typedef unsigned long size_t_;
 typedef unsigned long long u64;
 
@@ -142,12 +142,62 @@ static int hx(unsigned long long v, char *out) {
 #define UC_LR    288
 #define UC_SP    296
 #define UC_PC    304
-#else
-/* arm32: mcontext 在 uc_stack(20B) 后；regs[13](52B) 后是 arm_pc(4B)@72+... 粗略 */
-#define UC_FAULT 24
-#define UC_LR    76
-#define UC_SP    80
-#define UC_PC    72
+#elif defined(__arm__)
+#  if defined(__has_include)
+#    if __has_include(<ucontext.h>)
+#      include <ucontext.h>
+#      define SHIM_HAS_ARM_UCONTEXT 1
+#    elif __has_include(<sys/ucontext.h>)
+#      include <sys/ucontext.h>
+#      define SHIM_HAS_ARM_UCONTEXT 1
+#    endif
+#  endif
+#  if !defined(SHIM_HAS_ARM_UCONTEXT)
+/* Freestanding bionic ARM32 (armeabi-v7a) layout matching AOSP <sys/ucontext.h>
+ * and <asm/sigcontext.h> when compiling without NDK sysroot headers. */
+typedef struct {
+    void *ss_sp;
+    int ss_flags;
+    unsigned long ss_size;
+} shim_stack_t;
+
+struct sigcontext {
+    unsigned long trap_no;
+    unsigned long error_code;
+    unsigned long oldmask;
+    unsigned long arm_r0;
+    unsigned long arm_r1;
+    unsigned long arm_r2;
+    unsigned long arm_r3;
+    unsigned long arm_r4;
+    unsigned long arm_r5;
+    unsigned long arm_r6;
+    unsigned long arm_r7;
+    unsigned long arm_r8;
+    unsigned long arm_r9;
+    unsigned long arm_r10;
+    unsigned long arm_fp;
+    unsigned long arm_ip;
+    unsigned long arm_sp;
+    unsigned long arm_lr;
+    unsigned long arm_pc;
+    unsigned long arm_cpsr;
+    unsigned long fault_address;
+};
+
+typedef struct ucontext {
+    unsigned long uc_flags;
+    struct ucontext *uc_link;
+    shim_stack_t uc_stack;
+    struct sigcontext uc_mcontext;
+} ucontext_t;
+#  endif
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext) == 20, "arm32 uc_mcontext offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.arm_r0) == 32, "arm32 arm_r0 offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.arm_sp) == 84, "arm32 arm_sp offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.arm_lr) == 88, "arm32 arm_lr offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.arm_pc) == 92, "arm32 arm_pc offset");
+_Static_assert(__builtin_offsetof(ucontext_t, uc_mcontext.fault_address) == 100, "arm32 fault_address offset");
 #endif
 
 static void handler(int sig, void *si, void *ucv) {
@@ -159,19 +209,42 @@ static void handler(int sig, void *si, void *ucv) {
     for (unsigned long _i = 0; _i < _l; _i++) line[n++] = _x[_i]; } while (0)
     P("NCRASH sig=0x");
     n += hx(sig, line + n);
+#if defined(__arm__)
+    const ucontext_t *arm_uc = (const ucontext_t *)ucv;
     P(" addr=");
-    n += hx(*(unsigned long long *)(sip + 16), line + n);
+    n += hx(sip ? *(const unsigned long *)(sip + 12) : 0UL, line + n);
     P(" pc=");
-    n += hx(*(unsigned long long *)(uc + UC_PC), line + n);
+    n += hx(arm_uc ? arm_uc->uc_mcontext.arm_pc : 0UL, line + n);
     P(" lr=");
-    n += hx(*(unsigned long long *)(uc + UC_LR), line + n);
+    n += hx(arm_uc ? arm_uc->uc_mcontext.arm_lr : 0UL, line + n);
     P(" sp=");
-    n += hx(*(unsigned long long *)(uc + UC_SP), line + n);
+    n += hx(arm_uc ? arm_uc->uc_mcontext.arm_sp : 0UL, line + n);
+    P(" r0=");
+    n += hx(arm_uc ? arm_uc->uc_mcontext.arm_r0 : 0UL, line + n);
     P(" fault=");
-    n += hx(*(unsigned long long *)(uc + UC_FAULT), line + n);
+    n += hx(arm_uc ? arm_uc->uc_mcontext.fault_address : 0UL, line + n);
     P("\nuc=");
-    for (int i = 0; i < 24; i++)
-        n += hx(*(unsigned long long *)(uc + i * 8), line + n);
+    if (uc) {
+        for (int i = 0; i < 26; i++)
+            n += hx(*(const unsigned long *)(uc + i * 4), line + n);
+    }
+#elif defined(__aarch64__)
+    P(" addr=");
+    n += hx(sip ? *(const unsigned long long *)(sip + 16) : 0ULL, line + n);
+    P(" pc=");
+    n += hx(uc ? *(const unsigned long long *)(uc + UC_PC) : 0ULL, line + n);
+    P(" lr=");
+    n += hx(uc ? *(const unsigned long long *)(uc + UC_LR) : 0ULL, line + n);
+    P(" sp=");
+    n += hx(uc ? *(const unsigned long long *)(uc + UC_SP) : 0ULL, line + n);
+    P(" fault=");
+    n += hx(uc ? *(const unsigned long long *)(uc + UC_FAULT) : 0ULL, line + n);
+    P("\nuc=");
+    if (uc) {
+        for (int i = 0; i < 24; i++)
+            n += hx(*(const unsigned long long *)(uc + i * 8), line + n);
+    }
+#endif
     line[n++] = '\n';
     append(line, n);
     raw_exit_group(99);

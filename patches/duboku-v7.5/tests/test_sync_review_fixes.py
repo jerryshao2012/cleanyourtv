@@ -458,9 +458,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         putLatch = new CountDownLatch(1);
                         ctx.getSharedPreferences("r2_sync_identity", 0).edit().putBoolean("cloudDirty", true).apply();
                         CloudSyncClient.fetchOnHistory(ctx);
-                        waitUntil(() -> gate.mayUpload(), "READ_GATE opens despite one persistently failing peer");
+                        waitUntil(() -> gate.mayUpload() && peerRetryF.get(null) != null, "READ_GATE opens and peer retry schedules despite one persistently failing peer");
                         if (LanSyncManager.mergedCount < 1) throw new AssertionError("Good peer snapshot was not merged");
-                        if (peerRetryF.get(null) == null) throw new AssertionError("Failed peer retry was not scheduled separately");
                         if (!putLatch.await(3, TimeUnit.SECONDS)) throw new AssertionError("Dirty upload remained blocked after single-peer read failure");
 
                         // Verify that family registration failure STILL keeps READ_GATE closed!
@@ -1037,6 +1036,30 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
 
                     public static void main(String[] args) {
                         try {
+                        // Deterministic in-JVM DatagramSocket impl so tests never depend on host UDP broadcast routing
+                        final java.util.List<String> sentDatagrams = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+                        java.net.DatagramSocket.setDatagramSocketImplFactory(() -> new java.net.DatagramSocketImpl() {
+                            @Override protected void create() {}
+                            @Override protected void bind(int lport, java.net.InetAddress laddr) {}
+                            @Override protected void send(java.net.DatagramPacket p) throws java.io.IOException {
+                                sentDatagrams.add(p.getAddress().getHostAddress() + ":" + p.getPort());
+                            }
+                            @Override protected int peek(java.net.InetAddress i) { return 0; }
+                            @Override protected int peekData(java.net.DatagramPacket p) { return 0; }
+                            @Override protected void receive(java.net.DatagramPacket p) {}
+                            @Override @SuppressWarnings("deprecation") protected void setTTL(byte ttl) {}
+                            @Override @SuppressWarnings("deprecation") protected byte getTTL() { return 0; }
+                            @Override protected void setTimeToLive(int ttl) {}
+                            @Override protected int getTimeToLive() { return 0; }
+                            @Override protected void join(java.net.InetAddress inetaddr) {}
+                            @Override protected void leave(java.net.InetAddress inetaddr) {}
+                            @Override protected void joinGroup(java.net.SocketAddress mcastaddr, java.net.NetworkInterface netIf) {}
+                            @Override protected void leaveGroup(java.net.SocketAddress mcastaddr, java.net.NetworkInterface netIf) {}
+                            @Override protected void close() {}
+                            @Override public void setOption(int optID, Object value) {}
+                            @Override public Object getOption(int optID) { return null; }
+                        });
+
                         Context ctx = new Context();
                         ctx.db = new SQLiteDatabase();
                         FamilyIdentity id = FamilyIdentity.get(ctx);
