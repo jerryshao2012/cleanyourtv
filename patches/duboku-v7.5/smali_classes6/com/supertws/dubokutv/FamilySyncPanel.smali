@@ -8,6 +8,8 @@
 
 .field private activeAuthSessionId:Ljava/lang/String;
 
+.field private authCodeView:Landroid/widget/TextView;
+
 .field private authGeneration:J
 
 .field private final authHandler:Landroid/os/Handler;
@@ -224,12 +226,12 @@
 .method private actionRow(Ljava/lang/String;Ljava/lang/Runnable;)Landroid/widget/Button;
     .locals 3
 
-    .line 149
+    .line 150
     invoke-direct {p0, p1}, Lcom/supertws/dubokutv/FamilySyncPanel;->button(Ljava/lang/String;)Landroid/widget/Button;
 
     move-result-object p1
 
-    .line 150
+    .line 151
     new-instance v0, Landroid/widget/LinearLayout$LayoutParams;
 
     const/4 v1, -0x1
@@ -238,31 +240,31 @@
 
     invoke-direct {v0, v1, v2}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
 
-    .line 151
+    .line 152
     const/16 v1, 0xc
 
     iput v1, v0, Landroid/widget/LinearLayout$LayoutParams;->bottomMargin:I
 
-    .line 152
+    .line 153
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     invoke-virtual {v1, p1, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
-    .line 153
+    .line 154
     new-instance v0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda14;
 
     invoke-direct {v0, p2}, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda14;-><init>(Ljava/lang/Runnable;)V
 
     invoke-virtual {p1, v0}, Landroid/widget/Button;->setOnClickListener(Landroid/view/View$OnClickListener;)V
 
-    .line 154
+    .line 155
     return-object p1
 .end method
 
 .method private addStatus()V
     .locals 3
 
-    .line 139
+    .line 140
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->statusMessage:Ljava/lang/String;
 
     const/16 v1, 0x10
@@ -275,19 +277,19 @@
 
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->status:Landroid/widget/TextView;
 
-    .line 140
+    .line 141
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     invoke-virtual {v1, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 141
+    .line 142
     return-void
 .end method
 
 .method private busy(Ljava/lang/String;)V
     .locals 0
 
-    .line 487
+    .line 501
     invoke-direct {p0, p1}, Lcom/supertws/dubokutv/FamilySyncPanel;->setStatus(Ljava/lang/String;)V
 
     return-void
@@ -383,7 +385,7 @@
 .method private cancelAuthSessionAsync(Ljava/lang/String;Ljava/lang/String;)V
     .locals 2
 
-    .line 228
+    .line 229
     if-eqz p1, :cond_1
 
     invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
@@ -394,7 +396,7 @@
 
     goto :goto_0
 
-    .line 229
+    .line 230
     :cond_0
     new-instance v0, Ljava/lang/Thread;
 
@@ -406,18 +408,18 @@
 
     invoke-direct {v0, v1, p1}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
 
-    .line 232
+    .line 233
     const/4 p1, 0x1
 
     invoke-virtual {v0, p1}, Ljava/lang/Thread;->setDaemon(Z)V
 
-    .line 233
+    .line 234
     invoke-virtual {v0}, Ljava/lang/Thread;->start()V
 
-    .line 234
+    .line 235
     return-void
 
-    .line 228
+    .line 229
     :cond_1
     :goto_0
     return-void
@@ -426,12 +428,12 @@
 .method private isAuthGenerationActive(J)Z
     .locals 4
 
-    .line 199
+    .line 200
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 200
+    .line 201
     :try_start_0
     iget v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
@@ -457,7 +459,7 @@
 
     return p1
 
-    .line 201
+    .line 202
     :catchall_0
     move-exception p1
 
@@ -471,12 +473,12 @@
 .method private isAuthSessionActive(JLjava/lang/String;)Z
     .locals 4
 
-    .line 205
+    .line 206
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 206
+    .line 207
     :try_start_0
     iget v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
@@ -492,7 +494,7 @@
 
     if-eqz p3, :cond_0
 
-    .line 207
+    .line 208
     invoke-virtual {p3}, Ljava/lang/String;->isEmpty()Z
 
     move-result p1
@@ -501,7 +503,7 @@
 
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->activeAuthSessionId:Ljava/lang/String;
 
-    .line 208
+    .line 209
     invoke-virtual {p3, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result p1
@@ -518,10 +520,10 @@
     :goto_0
     monitor-exit v0
 
-    .line 206
+    .line 207
     return p1
 
-    .line 209
+    .line 210
     :catchall_0
     move-exception p1
 
@@ -535,7 +537,7 @@
 .method static synthetic lambda$actionRow$1(Ljava/lang/Runnable;Landroid/view/View;)V
     .locals 0
 
-    .line 153
+    .line 154
     invoke-interface {p0}, Ljava/lang/Runnable;->run()V
 
     return-void
@@ -544,7 +546,7 @@
 .method static synthetic lambda$cancelAuthSessionAsync$4(Ljava/lang/String;Ljava/lang/String;)V
     .locals 0
 
-    .line 230
+    .line 231
     :try_start_0
     invoke-static {p0, p1}, Lcom/supertws/dubokutv/FamilyAuthClient;->cancel(Ljava/lang/String;Ljava/lang/String;)V
     :try_end_0
@@ -555,7 +557,7 @@
     :catch_0
     move-exception p0
 
-    .line 231
+    .line 232
     :goto_0
     return-void
 .end method
@@ -587,12 +589,12 @@
 .method private pollAuth()V
     .locals 8
 
-    .line 300
+    .line 309
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 301
+    .line 310
     :try_start_0
     iget-boolean v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPolling:Z
 
@@ -614,22 +616,22 @@
 
     goto :goto_0
 
-    .line 302
+    .line 311
     :cond_0
     iget-wide v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authGeneration:J
 
-    .line 303
+    .line 312
     iget-object v6, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authSessionId:Ljava/lang/String;
 
-    .line 304
+    .line 313
     iget-object v7, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPollSecret:Ljava/lang/String;
 
-    .line 305
+    .line 314
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 306
+    .line 315
     new-instance v0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda16;
 
     move-object v2, v0
@@ -640,10 +642,10 @@
 
     invoke-direct {p0, v0}, Lcom/supertws/dubokutv/FamilySyncPanel;->submitWork(Ljava/lang/Runnable;)V
 
-    .line 373
+    .line 382
     return-void
 
-    .line 301
+    .line 310
     :cond_1
     :goto_0
     :try_start_1
@@ -651,7 +653,7 @@
 
     return-void
 
-    .line 305
+    .line 314
     :catchall_0
     move-exception v1
 
@@ -665,7 +667,7 @@
 .method private refreshLinkedProviders()V
     .locals 7
 
-    .line 422
+    .line 436
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
@@ -676,7 +678,7 @@
 
     move-result-object v5
 
-    .line 423
+    .line 437
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
@@ -687,12 +689,12 @@
 
     move-result-object v6
 
-    .line 425
+    .line 439
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 426
+    .line 440
     :try_start_0
     iget-wide v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->providerRefreshGeneration:J
 
@@ -702,12 +704,12 @@
 
     iput-wide v3, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->providerRefreshGeneration:J
 
-    .line 427
+    .line 441
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 428
+    .line 442
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProvidersFamilyId:Ljava/lang/String;
 
     invoke-virtual {v5, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -716,26 +718,26 @@
 
     if-nez v0, :cond_0
 
-    .line 429
+    .line 443
     iput-object v5, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProvidersFamilyId:Ljava/lang/String;
 
-    .line 430
+    .line 444
     const-string v0, ""
 
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProviders:Ljava/lang/String;
 
-    .line 431
+    .line 445
     const-string v0, ""
 
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedDisplayName:Ljava/lang/String;
 
-    .line 432
+    .line 446
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateWelcomeMessage()V
 
-    .line 433
+    .line 447
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateAuthLinkButton()V
 
-    .line 435
+    .line 449
     :cond_0
     new-instance v0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda4;
 
@@ -747,10 +749,10 @@
 
     invoke-direct {p0, v0}, Lcom/supertws/dubokutv/FamilySyncPanel;->submitWork(Ljava/lang/Runnable;)V
 
-    .line 475
+    .line 489
     return-void
 
-    .line 427
+    .line 441
     :catchall_0
     move-exception v1
 
@@ -765,7 +767,39 @@
 .method private rememberLinkedProvider(Ljava/lang/String;)V
     .locals 7
 
-    .line 414
+    .line 423
+    iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
+
+    invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 424
+    iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProvidersFamilyId:Ljava/lang/String;
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    .line 425
+    const-string v1, ""
+
+    iput-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProviders:Ljava/lang/String;
+
+    .line 426
+    iput-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedDisplayName:Ljava/lang/String;
+
+    .line 427
+    iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProvidersFamilyId:Ljava/lang/String;
+
+    .line 429
+    :cond_0
     const-string v0, "google"
 
     invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -774,18 +808,18 @@
 
     const-string v2, "github"
 
-    if-nez v1, :cond_0
+    if-nez v1, :cond_1
 
     invoke-virtual {v2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-nez v1, :cond_0
+    if-nez v1, :cond_1
 
     return-void
 
-    .line 415
-    :cond_0
+    .line 430
+    :cond_1
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProviders:Ljava/lang/String;
 
     const-string v3, "Google"
@@ -798,26 +832,26 @@
 
     const/4 v5, 0x1
 
-    if-nez v1, :cond_2
+    if-nez v1, :cond_3
 
     invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_1
+    if-eqz v0, :cond_2
 
     goto :goto_0
 
-    :cond_1
+    :cond_2
     const/4 v0, 0x0
 
     goto :goto_1
 
-    :cond_2
+    :cond_3
     :goto_0
     const/4 v0, 0x1
 
-    .line 416
+    .line 431
     :goto_1
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProviders:Ljava/lang/String;
 
@@ -827,52 +861,39 @@
 
     move-result v1
 
-    if-nez v1, :cond_3
+    if-nez v1, :cond_4
 
     invoke-virtual {v2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result p1
 
-    if-eqz p1, :cond_4
+    if-eqz p1, :cond_5
 
-    :cond_3
+    :cond_4
     const/4 v4, 0x1
 
-    .line 417
-    :cond_4
-    if-eqz v0, :cond_5
+    .line 432
+    :cond_5
+    if-eqz v0, :cond_6
 
-    if-eqz v4, :cond_5
+    if-eqz v4, :cond_6
 
     const-string v3, "Google \u548c GitHub"
 
     goto :goto_2
 
-    :cond_5
-    if-eqz v0, :cond_6
+    :cond_6
+    if-eqz v0, :cond_7
 
     goto :goto_2
 
-    :cond_6
+    :cond_7
     move-object v3, v6
 
     :goto_2
     iput-object v3, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProviders:Ljava/lang/String;
 
-    .line 418
-    iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
-
-    invoke-static {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
-
-    move-result-object p1
-
-    iput-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProvidersFamilyId:Ljava/lang/String;
-
-    .line 419
+    .line 433
     return-void
 .end method
 
@@ -908,23 +929,26 @@
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
     .line 126
+    iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authCodeView:Landroid/widget/TextView;
+
+    .line 127
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     invoke-virtual {v0}, Landroid/widget/LinearLayout;->removeAllViews()V
 
-    .line 127
+    .line 128
     const/4 v0, 0x0
 
     invoke-virtual {p0, v0, v0}, Lcom/supertws/dubokutv/FamilySyncPanel;->scrollTo(II)V
 
-    .line 128
+    .line 129
     return-void
 .end method
 
 .method private returnFromAuth()V
     .locals 3
 
-    .line 397
+    .line 406
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->statusMessage:Ljava/lang/String;
 
     const-string v1, "\u5df2\u8fde\u63a5\u5bb6\u5ead\u540c\u6b65"
@@ -933,7 +957,7 @@
 
     move-result v0
 
-    .line 398
+    .line 407
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->statusMessage:Ljava/lang/String;
 
     const-string v2, "\u626b\u7801\u767b\u5f55\u5df2"
@@ -942,10 +966,10 @@
 
     move-result v1
 
-    .line 399
+    .line 408
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->showHome()V
 
-    .line 400
+    .line 409
     if-nez v0, :cond_0
 
     if-nez v1, :cond_0
@@ -954,7 +978,7 @@
 
     invoke-direct {p0, v0}, Lcom/supertws/dubokutv/FamilySyncPanel;->setStatus(Ljava/lang/String;)V
 
-    .line 401
+    .line 410
     :cond_0
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
@@ -962,7 +986,7 @@
 
     invoke-virtual {v0}, Landroid/widget/Button;->requestFocus()Z
 
-    .line 402
+    .line 411
     :cond_1
     return-void
 .end method
@@ -970,17 +994,17 @@
 .method private setStatus(Ljava/lang/String;)V
     .locals 1
 
-    .line 144
+    .line 145
     iput-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->statusMessage:Ljava/lang/String;
 
-    .line 145
+    .line 146
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->status:Landroid/widget/TextView;
 
     if-eqz v0, :cond_0
 
     invoke-virtual {v0, p1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    .line 146
+    .line 147
     :cond_0
     return-void
 .end method
@@ -988,26 +1012,26 @@
 .method private showAuth()V
     .locals 5
 
-    .line 277
+    .line 284
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 278
+    .line 285
     const/4 v1, 0x6
 
     :try_start_0
     iput v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
-    .line 279
+    .line 286
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 280
+    .line 287
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->resetPage()V
 
-    .line 281
+    .line 288
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     const-string v1, "\u624b\u673a\u626b\u7801\u5173\u8054\u8d26\u53f7"
@@ -1022,22 +1046,38 @@
 
     invoke-virtual {v0, v1}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 282
+    .line 289
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     const-string v1, "\u626b\u63cf\u4e8c\u7ef4\u7801\u540e\u5728\u624b\u673a\u4e0a\u9009\u62e9 Google \u6216 GitHub\u3002\u5df2\u6709\u8d26\u53f7\u4f1a\u81ea\u52a8\u52a0\u5165\u8be5\u8d26\u53f7\u7684\u5bb6\u5ead\uff1b\u9996\u6b21\u767b\u5f55\u5c06\u5efa\u7acb\u5bb6\u5ead\u3002"
 
     const/16 v2, 0x10
 
-    const/4 v3, 0x0
+    const/4 v4, 0x0
 
-    invoke-direct {p0, v1, v2, v3}, Lcom/supertws/dubokutv/FamilySyncPanel;->text(Ljava/lang/String;IZ)Landroid/widget/TextView;
+    invoke-direct {p0, v1, v2, v4}, Lcom/supertws/dubokutv/FamilySyncPanel;->text(Ljava/lang/String;IZ)Landroid/widget/TextView;
 
     move-result-object v1
 
     invoke-virtual {v0, v1}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 283
+    .line 290
+    const-string v0, ""
+
+    const/16 v1, 0x16
+
+    invoke-direct {p0, v0, v1, v3}, Lcom/supertws/dubokutv/FamilySyncPanel;->text(Ljava/lang/String;IZ)Landroid/widget/TextView;
+
+    move-result-object v0
+
+    iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authCodeView:Landroid/widget/TextView;
+
+    .line 291
+    iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
+
+    invoke-virtual {v1, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
+
+    .line 292
     new-instance v0, Landroid/webkit/WebView;
 
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
@@ -1046,34 +1086,34 @@
 
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
 
-    .line 284
+    .line 293
     invoke-virtual {v0}, Landroid/webkit/WebView;->getSettings()Landroid/webkit/WebSettings;
 
     move-result-object v0
 
-    .line 285
-    invoke-virtual {v0, v3}, Landroid/webkit/WebSettings;->setJavaScriptEnabled(Z)V
+    .line 294
+    invoke-virtual {v0, v4}, Landroid/webkit/WebSettings;->setJavaScriptEnabled(Z)V
 
-    .line 286
-    invoke-virtual {v0, v3}, Landroid/webkit/WebSettings;->setDomStorageEnabled(Z)V
+    .line 295
+    invoke-virtual {v0, v4}, Landroid/webkit/WebSettings;->setDomStorageEnabled(Z)V
 
-    .line 287
-    invoke-virtual {v0, v3}, Landroid/webkit/WebSettings;->setAllowFileAccess(Z)V
+    .line 296
+    invoke-virtual {v0, v4}, Landroid/webkit/WebSettings;->setAllowFileAccess(Z)V
 
-    .line 288
-    invoke-virtual {v0, v3}, Landroid/webkit/WebSettings;->setSupportZoom(Z)V
+    .line 297
+    invoke-virtual {v0, v4}, Landroid/webkit/WebSettings;->setSupportZoom(Z)V
 
-    .line 289
+    .line 298
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
 
-    invoke-virtual {v0, v3}, Landroid/webkit/WebView;->setFocusable(Z)V
+    invoke-virtual {v0, v4}, Landroid/webkit/WebView;->setFocusable(Z)V
 
-    .line 290
+    .line 299
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
 
-    invoke-virtual {v0, v3}, Landroid/webkit/WebView;->setFocusableInTouchMode(Z)V
+    invoke-virtual {v0, v4}, Landroid/webkit/WebView;->setFocusableInTouchMode(Z)V
 
-    .line 291
+    .line 300
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
@@ -1088,16 +1128,16 @@
 
     invoke-virtual {v0, v1, v2}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
-    .line 292
+    .line 301
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->addStatus()V
 
-    .line 293
+    .line 302
     invoke-virtual {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->requestFocus()Z
 
-    .line 294
+    .line 303
     return-void
 
-    .line 279
+    .line 286
     :catchall_0
     move-exception v1
 
@@ -1112,7 +1152,7 @@
 .method private showError(Ljava/lang/String;Ljava/lang/Exception;)V
     .locals 2
 
-    .line 513
+    .line 527
     invoke-virtual {p2}, Ljava/lang/Exception;->getMessage()Ljava/lang/String;
 
     move-result-object v0
@@ -1134,7 +1174,7 @@
 
     move-result-object p2
 
-    .line 514
+    .line 528
     :goto_0
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
@@ -1144,33 +1184,33 @@
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 515
+    .line 529
     return-void
 .end method
 
 .method private showHome()V
     .locals 6
 
-    .line 158
+    .line 159
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 159
+    .line 160
     const/4 v1, 0x0
 
     :try_start_0
     iput v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
-    .line 160
+    .line 161
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 161
+    .line 162
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->resetPage()V
 
-    .line 162
+    .line 163
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     const-string v2, "\u5bb6\u5ead"
@@ -1183,7 +1223,7 @@
 
     invoke-virtual {v0, v2}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 163
+    .line 164
     const-string v0, ""
 
     const/16 v2, 0x12
@@ -1194,15 +1234,15 @@
 
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->welcomeMessage:Landroid/widget/TextView;
 
-    .line 164
+    .line 165
     iget-object v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     invoke-virtual {v2, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 165
+    .line 166
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateWelcomeMessage()V
 
-    .line 166
+    .line 167
     const-string v0, "\u5173\u8054 Google / GitHub \u8d26\u53f7\uff08\u624b\u673a\u626b\u7801\uff09"
 
     new-instance v2, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda10;
@@ -1215,10 +1255,10 @@
 
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
-    .line 167
+    .line 168
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateAuthLinkButton()V
 
-    .line 168
+    .line 169
     const-string v0, "\u4e91\u7aef\u540c\u6b65"
 
     const/4 v2, 0x1
@@ -1229,10 +1269,10 @@
 
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->cloudSyncToggle:Landroid/widget/LinearLayout;
 
-    .line 169
+    .line 170
     invoke-virtual {v0, v1}, Landroid/widget/LinearLayout;->setEnabled(Z)V
 
-    .line 170
+    .line 171
     new-instance v0, Landroid/widget/LinearLayout$LayoutParams;
 
     const/4 v2, -0x1
@@ -1241,12 +1281,12 @@
 
     invoke-direct {v0, v2, v3}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
 
-    .line 171
+    .line 172
     const/16 v4, 0x10
 
     iput v4, v0, Landroid/widget/LinearLayout$LayoutParams;->bottomMargin:I
 
-    .line 172
+    .line 173
     iget-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->cloudSyncToggle:Landroid/widget/LinearLayout;
 
     new-instance v5, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda11;
@@ -1255,7 +1295,7 @@
 
     invoke-virtual {v4, v5}, Landroid/widget/LinearLayout;->setOnClickListener(Landroid/view/View$OnClickListener;)V
 
-    .line 180
+    .line 181
     const-string v4, "\u5c40\u57df\u7f51\u7edc\u540c\u6b65"
 
     invoke-direct {p0, v4, v1}, Lcom/supertws/dubokutv/FamilySyncPanel;->syncToggleRow(Ljava/lang/String;Z)Landroid/widget/LinearLayout;
@@ -1264,10 +1304,10 @@
 
     iput-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->lanSyncToggle:Landroid/widget/LinearLayout;
 
-    .line 181
+    .line 182
     invoke-virtual {v4, v1}, Landroid/widget/LinearLayout;->setEnabled(Z)V
 
-    .line 182
+    .line 183
     iget-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->lanSyncToggle:Landroid/widget/LinearLayout;
 
     new-instance v5, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda12;
@@ -1276,14 +1316,14 @@
 
     invoke-virtual {v4, v5}, Landroid/widget/LinearLayout;->setOnClickListener(Landroid/view/View$OnClickListener;)V
 
-    .line 189
+    .line 190
     iget-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     iget-object v5, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->cloudSyncToggle:Landroid/widget/LinearLayout;
 
     invoke-virtual {v4, v5, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
-    .line 190
+    .line 191
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     iget-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->lanSyncToggle:Landroid/widget/LinearLayout;
@@ -1294,7 +1334,7 @@
 
     invoke-virtual {v0, v4, v5}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
-    .line 191
+    .line 192
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -1331,24 +1371,24 @@
 
     iput-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->currentFamily:Landroid/widget/TextView;
 
-    .line 192
+    .line 193
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->page:Landroid/widget/LinearLayout;
 
     invoke-virtual {v1, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
 
-    .line 193
+    .line 194
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->refreshLinkedProviders()V
 
-    .line 194
+    .line 195
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->addStatus()V
 
-    .line 195
+    .line 196
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateCloudSyncToggle()V
 
-    .line 196
+    .line 197
     return-void
 
-    .line 160
+    .line 161
     :catchall_0
     move-exception v1
 
@@ -1363,29 +1403,29 @@
 .method private startAuth()V
     .locals 7
 
-    .line 237
+    .line 238
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->showAuth()V
 
-    .line 239
+    .line 240
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 240
+    .line 241
     :try_start_0
     iget-wide v3, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authGeneration:J
 
-    .line 241
+    .line 242
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 242
+    .line 243
     const-string v0, "\u6b63\u5728\u521b\u5efa\u624b\u673a\u626b\u7801\u767b\u5f55\u2026"
 
     invoke-direct {p0, v0}, Lcom/supertws/dubokutv/FamilySyncPanel;->setStatus(Ljava/lang/String;)V
 
-    .line 243
+    .line 244
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
@@ -1406,7 +1446,7 @@
 
     move-result-object v6
 
-    .line 244
+    .line 245
     new-instance v0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda9;
 
     move-object v1, v0
@@ -1417,10 +1457,10 @@
 
     invoke-direct {p0, v0}, Lcom/supertws/dubokutv/FamilySyncPanel;->submitWork(Ljava/lang/Runnable;)V
 
-    .line 274
+    .line 281
     return-void
 
-    .line 241
+    .line 242
     :catchall_0
     move-exception v1
 
@@ -1435,12 +1475,12 @@
 .method private stopAuthPolling(Z)V
     .locals 5
 
-    .line 379
+    .line 388
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 380
+    .line 389
     :try_start_0
     iget-wide v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authGeneration:J
 
@@ -1450,48 +1490,48 @@
 
     iput-wide v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authGeneration:J
 
-    .line 381
+    .line 390
     iget-boolean v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPolling:Z
 
-    .line 382
+    .line 391
     const/4 v2, 0x0
 
     iput-boolean v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPolling:Z
 
-    .line 383
+    .line 392
     iget-object v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authSessionId:Ljava/lang/String;
 
-    .line 384
+    .line 393
     iget-object v3, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPollSecret:Ljava/lang/String;
 
-    .line 385
+    .line 394
     const-string v4, ""
 
     iput-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authSessionId:Ljava/lang/String;
 
-    .line 386
+    .line 395
     const-string v4, ""
 
     iput-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPollSecret:Ljava/lang/String;
 
-    .line 387
+    .line 396
     const-string v4, ""
 
     iput-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->activeAuthSessionId:Ljava/lang/String;
 
-    .line 388
+    .line 397
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 389
+    .line 398
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authHandler:Landroid/os/Handler;
 
     const/4 v4, 0x0
 
     invoke-virtual {v0, v4}, Landroid/os/Handler;->removeCallbacksAndMessages(Ljava/lang/Object;)V
 
-    .line 390
+    .line 399
     if-eqz p1, :cond_0
 
     if-eqz v1, :cond_0
@@ -1502,10 +1542,10 @@
 
     if-nez p1, :cond_0
 
-    .line 391
+    .line 400
     invoke-direct {p0, v2, v3}, Lcom/supertws/dubokutv/FamilySyncPanel;->cancelAuthSessionAsync(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 393
+    .line 402
     :cond_0
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
 
@@ -1515,11 +1555,11 @@
 
     iput-object v4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
 
-    .line 394
+    .line 403
     :cond_1
     return-void
 
-    .line 388
+    .line 397
     :catchall_0
     move-exception p1
 
@@ -1534,18 +1574,18 @@
 .method private submitWork(Ljava/lang/Runnable;)V
     .locals 2
 
-    .line 213
+    .line 214
     if-nez p1, :cond_0
 
     return-void
 
-    .line 215
+    .line 216
     :cond_0
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 216
+    .line 217
     :try_start_0
     iget-boolean v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->detached:Z
 
@@ -1555,7 +1595,7 @@
 
     return-void
 
-    .line 217
+    .line 218
     :cond_1
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->work:Ljava/util/concurrent/ExecutorService;
 
@@ -1567,7 +1607,7 @@
 
     if-eqz v1, :cond_3
 
-    .line 218
+    .line 219
     :cond_2
     invoke-static {}, Ljava/util/concurrent/Executors;->newSingleThreadExecutor()Ljava/util/concurrent/ExecutorService;
 
@@ -1575,22 +1615,22 @@
 
     iput-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->work:Ljava/util/concurrent/ExecutorService;
 
-    .line 220
+    .line 221
     :cond_3
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->work:Ljava/util/concurrent/ExecutorService;
 
-    .line 221
+    .line 222
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 223
+    .line 224
     :try_start_1
     invoke-interface {v1, p1}, Ljava/util/concurrent/ExecutorService;->execute(Ljava/lang/Runnable;)V
     :try_end_1
     .catch Ljava/util/concurrent/RejectedExecutionException; {:try_start_1 .. :try_end_1} :catch_0
 
-    .line 224
+    .line 225
     :goto_0
     goto :goto_1
 
@@ -1599,11 +1639,11 @@
 
     goto :goto_0
 
-    .line 225
+    .line 226
     :goto_1
     return-void
 
-    .line 221
+    .line 222
     :catchall_0
     move-exception p1
 
@@ -1786,14 +1826,14 @@
 .method private updateAuthLinkButton()V
     .locals 3
 
-    .line 405
+    .line 414
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
     if-nez v0, :cond_0
 
     return-void
 
-    .line 406
+    .line 415
     :cond_0
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProviders:Ljava/lang/String;
 
@@ -1810,46 +1850,46 @@
     :cond_1
     const-string v0, "\u7ee7\u7eed\u4f7f\u7528 Google / GitHub \u6dfb\u52a0\u7535\u89c6"
 
-    .line 407
+    .line 416
     :goto_0
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
     invoke-virtual {v1, v0}, Landroid/widget/Button;->setText(Ljava/lang/CharSequence;)V
 
-    .line 408
+    .line 417
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
     const/4 v1, 0x1
 
     invoke-virtual {v0, v1}, Landroid/widget/Button;->setSingleLine(Z)V
 
-    .line 409
+    .line 418
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
     sget-object v2, Landroid/text/TextUtils$TruncateAt;->END:Landroid/text/TextUtils$TruncateAt;
 
     invoke-virtual {v0, v2}, Landroid/widget/Button;->setEllipsize(Landroid/text/TextUtils$TruncateAt;)V
 
-    .line 410
+    .line 419
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
     invoke-virtual {v0, v1}, Landroid/widget/Button;->setEnabled(Z)V
 
-    .line 411
+    .line 420
     return-void
 .end method
 
 .method private updateCloudSyncToggle()V
     .locals 5
 
-    .line 518
+    .line 532
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object v0
 
-    .line 519
+    .line 533
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->cloudSyncValue:Landroid/widget/TextView;
 
     const-string v2, "\u5df2\u5f00\u542f"
@@ -1874,7 +1914,7 @@
     :goto_0
     invoke-virtual {v1, v4}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    .line 520
+    .line 534
     :cond_1
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->lanSyncValue:Landroid/widget/TextView;
 
@@ -1894,7 +1934,7 @@
     :goto_1
     invoke-virtual {v1, v2}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    .line 521
+    .line 535
     :cond_3
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->cloudSyncToggle:Landroid/widget/LinearLayout;
 
@@ -1904,7 +1944,7 @@
 
     invoke-virtual {v0, v1}, Landroid/widget/LinearLayout;->setEnabled(Z)V
 
-    .line 522
+    .line 536
     :cond_4
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->lanSyncToggle:Landroid/widget/LinearLayout;
 
@@ -1914,7 +1954,7 @@
 
     invoke-virtual {v0, v1}, Landroid/widget/LinearLayout;->setEnabled(Z)V
 
-    .line 523
+    .line 537
     :cond_5
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
@@ -1924,7 +1964,7 @@
 
     invoke-virtual {v0, v1}, Landroid/widget/Button;->setEnabled(Z)V
 
-    .line 524
+    .line 538
     :cond_6
     return-void
 .end method
@@ -1932,7 +1972,7 @@
 .method private updateWelcomeMessage()V
     .locals 3
 
-    .line 527
+    .line 541
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->welcomeMessage:Landroid/widget/TextView;
 
     if-eqz v0, :cond_1
@@ -1979,7 +2019,7 @@
     :goto_0
     invoke-virtual {v0, v1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    .line 528
+    .line 542
     :cond_1
     return-void
 .end method
@@ -1989,7 +2029,7 @@
 .method public dispatchKeyEvent(Landroid/view/KeyEvent;)Z
     .locals 2
 
-    .line 478
+    .line 492
     invoke-virtual {p1}, Landroid/view/KeyEvent;->getAction()I
 
     move-result v0
@@ -2004,7 +2044,7 @@
 
     if-ne v0, v1, :cond_2
 
-    .line 479
+    .line 493
     iget v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
     const/4 v1, 0x6
@@ -2015,7 +2055,7 @@
 
     goto :goto_0
 
-    .line 480
+    .line 494
     :cond_0
     iget v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
@@ -2023,13 +2063,13 @@
 
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->showHome()V
 
-    .line 482
+    .line 496
     :goto_0
     const/4 p1, 0x1
 
     return p1
 
-    .line 481
+    .line 495
     :cond_1
     invoke-super {p0, p1}, Landroid/widget/ScrollView;->dispatchKeyEvent(Landroid/view/KeyEvent;)Z
 
@@ -2037,7 +2077,7 @@
 
     return p1
 
-    .line 484
+    .line 498
     :cond_2
     invoke-super {p0, p1}, Landroid/widget/ScrollView;->dispatchKeyEvent(Landroid/view/KeyEvent;)Z
 
@@ -2049,12 +2089,12 @@
 .method synthetic lambda$pollAuth$10$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;Lorg/json/JSONObject;)V
     .locals 9
 
-    .line 312
+    .line 321
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 313
+    .line 322
     :try_start_0
     iget-boolean v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPolling:Z
 
@@ -2082,7 +2122,7 @@
 
     goto/16 :goto_4
 
-    .line 314
+    .line 323
     :cond_0
     const-string v1, "linked"
 
@@ -2094,12 +2134,12 @@
 
     if-eqz v1, :cond_1
 
-    .line 315
+    .line 324
     iput-boolean v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPolling:Z
 
     goto :goto_0
 
-    .line 316
+    .line 325
     :cond_1
     const-string v1, "expired"
 
@@ -2117,23 +2157,23 @@
 
     if-eqz v1, :cond_3
 
-    .line 317
+    .line 326
     :cond_2
     iput-boolean v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPolling:Z
 
-    .line 318
+    .line 327
     const-string v1, ""
 
     iput-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->activeAuthSessionId:Ljava/lang/String;
 
-    .line 320
+    .line 329
     :cond_3
     :goto_0
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 321
+    .line 330
     const-string v0, "linked"
 
     invoke-virtual {v0, p4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -2142,7 +2182,7 @@
 
     if-eqz v0, :cond_5
 
-    .line 322
+    .line 331
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
 
     if-eqz v1, :cond_4
@@ -2159,7 +2199,7 @@
 
     invoke-virtual/range {v1 .. v6}, Landroid/webkit/WebView;->loadDataWithBaseURL(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 323
+    .line 332
     :cond_4
     const-string p4, "provider"
 
@@ -2167,9 +2207,9 @@
 
     invoke-virtual {p5, p4, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v8
+    move-result-object v7
 
-    .line 324
+    .line 333
     const-string p4, "displayName"
 
     const-string v0, ""
@@ -2180,9 +2220,9 @@
 
     invoke-virtual {p4}, Ljava/lang/String;->trim()Ljava/lang/String;
 
-    move-result-object v7
+    move-result-object v8
 
-    .line 325
+    .line 334
     const-string p4, "familyTicket"
 
     const-string v0, ""
@@ -2191,12 +2231,12 @@
 
     move-result-object v6
 
-    .line 326
+    .line 335
     const-string p4, "\u6b63\u5728\u8fde\u63a5\u8be5\u8d26\u53f7\u7684\u5bb6\u5ead\u2026"
 
     invoke-direct {p0, p4}, Lcom/supertws/dubokutv/FamilySyncPanel;->busy(Ljava/lang/String;)V
 
-    .line 327
+    .line 336
     new-instance p4, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda15;
 
     move-object v1, p4
@@ -2211,7 +2251,7 @@
 
     invoke-direct {p0, p4}, Lcom/supertws/dubokutv/FamilySyncPanel;->submitWork(Ljava/lang/Runnable;)V
 
-    .line 364
+    .line 373
     goto :goto_3
 
     :cond_5
@@ -2233,7 +2273,7 @@
 
     goto :goto_1
 
-    .line 367
+    .line 376
     :cond_6
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authHandler:Landroid/os/Handler;
 
@@ -2247,7 +2287,7 @@
 
     goto :goto_3
 
-    .line 365
+    .line 374
     :cond_7
     :goto_1
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
@@ -2266,7 +2306,7 @@
 
     invoke-virtual/range {v0 .. v5}, Landroid/webkit/WebView;->loadDataWithBaseURL(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 366
+    .line 375
     :cond_8
     new-instance p1, Ljava/lang/StringBuilder;
 
@@ -2310,11 +2350,11 @@
 
     invoke-direct {p0, p1}, Lcom/supertws/dubokutv/FamilySyncPanel;->busy(Ljava/lang/String;)V
 
-    .line 368
+    .line 377
     :goto_3
     return-void
 
-    .line 313
+    .line 322
     :cond_a
     :goto_4
     :try_start_1
@@ -2322,7 +2362,7 @@
 
     return-void
 
-    .line 320
+    .line 329
     :catchall_0
     move-exception p1
 
@@ -2336,7 +2376,7 @@
 .method synthetic lambda$pollAuth$11$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;)V
     .locals 2
 
-    .line 370
+    .line 379
     iget-boolean v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPolling:Z
 
     if-eqz v0, :cond_0
@@ -2364,7 +2404,7 @@
 .method synthetic lambda$pollAuth$12$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;)V
     .locals 8
 
-    .line 308
+    .line 317
     :try_start_0
     invoke-direct {p0, p1, p2, p3}, Lcom/supertws/dubokutv/FamilySyncPanel;->isAuthSessionActive(JLjava/lang/String;)Z
 
@@ -2374,13 +2414,13 @@
 
     return-void
 
-    .line 309
+    .line 318
     :cond_0
     invoke-static {p3, p4}, Lcom/supertws/dubokutv/FamilyAuthClient;->status(Ljava/lang/String;Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object v7
 
-    .line 310
+    .line 319
     const-string p4, "status"
 
     const-string v0, "pending"
@@ -2389,7 +2429,7 @@
 
     move-result-object v6
 
-    .line 311
+    .line 320
     iget-object p4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     new-instance v0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda5;
@@ -2408,14 +2448,14 @@
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 371
+    .line 380
     goto :goto_0
 
-    .line 369
+    .line 378
     :catch_0
     move-exception p4
 
-    .line 370
+    .line 379
     iget-object p4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     new-instance v0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda6;
@@ -2424,7 +2464,7 @@
 
     invoke-virtual {p4, v0}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 372
+    .line 381
     :goto_0
     return-void
 .end method
@@ -2432,12 +2472,12 @@
 .method synthetic lambda$pollAuth$7$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 4
 
-    .line 347
+    .line 356
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 348
+    .line 357
     :try_start_0
     iget v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
@@ -2461,7 +2501,7 @@
 
     goto :goto_1
 
-    .line 349
+    .line 358
     :cond_0
     iget-wide p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->providerRefreshGeneration:J
 
@@ -2471,34 +2511,34 @@
 
     iput-wide p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->providerRefreshGeneration:J
 
-    .line 350
+    .line 359
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 351
+    .line 360
     const/4 p1, 0x1
 
     iput-boolean p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->accountLinked:Z
 
-    .line 352
-    iput-object p4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedDisplayName:Ljava/lang/String;
+    .line 361
+    invoke-direct {p0, p4}, Lcom/supertws/dubokutv/FamilySyncPanel;->rememberLinkedProvider(Ljava/lang/String;)V
 
-    .line 353
-    invoke-direct {p0, p5}, Lcom/supertws/dubokutv/FamilySyncPanel;->rememberLinkedProvider(Ljava/lang/String;)V
+    .line 362
+    iput-object p5, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedDisplayName:Ljava/lang/String;
 
-    .line 354
+    .line 363
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateWelcomeMessage()V
 
-    .line 355
+    .line 364
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateCloudSyncToggle()V
 
-    .line 356
+    .line 365
     new-instance p1, Ljava/lang/StringBuilder;
 
     invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
 
-    invoke-virtual {p4}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {p5}, Ljava/lang/String;->isEmpty()Z
 
     move-result p2
 
@@ -2519,7 +2559,7 @@
 
     move-result-object p2
 
-    invoke-virtual {p2, p4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {p2, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     move-result-object p2
 
@@ -2550,10 +2590,10 @@
 
     invoke-direct {p0, p1}, Lcom/supertws/dubokutv/FamilySyncPanel;->busy(Ljava/lang/String;)V
 
-    .line 357
+    .line 366
     return-void
 
-    .line 348
+    .line 357
     :cond_2
     :goto_1
     :try_start_1
@@ -2561,7 +2601,7 @@
 
     return-void
 
-    .line 350
+    .line 359
     :catchall_0
     move-exception p1
 
@@ -2575,7 +2615,7 @@
 .method synthetic lambda$pollAuth$8$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/Exception;)V
     .locals 0
 
-    .line 360
+    .line 369
     invoke-direct {p0, p1, p2, p3}, Lcom/supertws/dubokutv/FamilySyncPanel;->isAuthSessionActive(JLjava/lang/String;)Z
 
     move-result p1
@@ -2586,7 +2626,7 @@
 
     invoke-direct {p0, p1, p4}, Lcom/supertws/dubokutv/FamilySyncPanel;->showError(Ljava/lang/String;Ljava/lang/Exception;)V
 
-    .line 361
+    .line 370
     :cond_0
     return-void
 .end method
@@ -2594,7 +2634,7 @@
 .method synthetic lambda$pollAuth$9$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 8
 
-    .line 329
+    .line 338
     :try_start_0
     invoke-direct {p0, p1, p2, p3}, Lcom/supertws/dubokutv/FamilySyncPanel;->isAuthSessionActive(JLjava/lang/String;)Z
 
@@ -2604,34 +2644,34 @@
 
     return-void
 
-    .line 330
+    .line 339
     :cond_0
     invoke-static {p3, p4}, Lcom/supertws/dubokutv/FamilyAuthClient;->claimFamily(Ljava/lang/String;Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object p4
 
-    .line 331
+    .line 340
     const-string v0, "familyId"
 
     invoke-virtual {p4, v0}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v0
 
-    .line 332
+    .line 341
     const-string v1, "familySecret"
 
     invoke-virtual {p4, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object p4
 
-    .line 333
+    .line 342
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v1
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 334
+    .line 343
     :try_start_1
     iget v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
@@ -2655,40 +2695,40 @@
 
     goto :goto_0
 
-    .line 335
+    .line 344
     :cond_1
     const-string v2, ""
 
     iput-object v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->activeAuthSessionId:Ljava/lang/String;
 
-    .line 336
+    .line 345
     iget-object v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-static {v2}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object v2
 
-    .line 337
+    .line 346
     invoke-virtual {v2, v0, p4}, Lcom/supertws/dubokutv/FamilyIdentity;->adoptSignedInFamily(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 338
+    .line 347
     const/4 p4, 0x1
 
     invoke-virtual {v2, p4}, Lcom/supertws/dubokutv/FamilyIdentity;->setCloudSyncEnabled(Z)V
 
-    .line 339
+    .line 348
     invoke-virtual {v2, p4}, Lcom/supertws/dubokutv/FamilyIdentity;->setLanSyncEnabled(Z)V
 
-    .line 340
+    .line 349
     monitor-exit v1
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 344
+    .line 353
     :try_start_2
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->cancelPendingCloudSync()V
 
-    .line 345
+    .line 354
     iget-object p4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-virtual {p4}, Landroid/app/Activity;->getApplicationContext()Landroid/content/Context;
@@ -2697,7 +2737,7 @@
 
     invoke-static {p4}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchOnHistory(Landroid/content/Context;)V
 
-    .line 346
+    .line 355
     iget-object p4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     new-instance v7, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda1;
@@ -2720,10 +2760,10 @@
     :try_end_2
     .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_2} :catch_0
 
-    .line 362
+    .line 371
     goto :goto_1
 
-    .line 334
+    .line 343
     :cond_2
     :goto_0
     :try_start_3
@@ -2731,7 +2771,7 @@
 
     return-void
 
-    .line 340
+    .line 349
     :catchall_0
     move-exception p4
 
@@ -2744,13 +2784,13 @@
     :try_end_4
     .catch Ljava/lang/Exception; {:try_start_4 .. :try_end_4} :catch_0
 
-    .line 358
+    .line 367
     :catch_0
     move-exception p4
 
     move-object v5, p4
 
-    .line 359
+    .line 368
     invoke-direct {p0, p1, p2, p3}, Lcom/supertws/dubokutv/FamilySyncPanel;->isAuthSessionActive(JLjava/lang/String;)Z
 
     move-result p4
@@ -2773,7 +2813,7 @@
 
     invoke-virtual {p4, p5}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 363
+    .line 372
     :cond_3
     :goto_1
     return-void
@@ -2782,12 +2822,12 @@
 .method synthetic lambda$refreshLinkedProviders$13$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 4
 
-    .line 460
+    .line 474
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 461
+    .line 475
     :try_start_0
     iget-boolean v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->detached:Z
 
@@ -2805,13 +2845,13 @@
 
     goto :goto_0
 
-    .line 462
+    .line 476
     :cond_0
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 463
+    .line 477
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-static {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
@@ -2828,7 +2868,7 @@
 
     if-eqz p1, :cond_2
 
-    .line 464
+    .line 478
     invoke-virtual {p4}, Ljava/lang/String;->isEmpty()Z
 
     move-result p1
@@ -2837,7 +2877,7 @@
 
     iput-boolean p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->accountLinked:Z
 
-    .line 465
+    .line 479
     if-eqz p1, :cond_1
 
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
@@ -2854,27 +2894,27 @@
 
     invoke-virtual {p1, p2}, Lcom/supertws/dubokutv/FamilyIdentity;->enableSyncDefaultsIfUnset(Landroid/content/Context;)V
 
-    .line 466
+    .line 480
     :cond_1
     iput-object p4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedProviders:Ljava/lang/String;
 
-    .line 467
+    .line 481
     iput-object p5, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->linkedDisplayName:Ljava/lang/String;
 
-    .line 468
+    .line 482
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateWelcomeMessage()V
 
-    .line 469
+    .line 483
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateAuthLinkButton()V
 
-    .line 470
+    .line 484
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateCloudSyncToggle()V
 
-    .line 472
+    .line 486
     :cond_2
     return-void
 
-    .line 461
+    .line 475
     :cond_3
     :goto_0
     :try_start_1
@@ -2882,7 +2922,7 @@
 
     return-void
 
-    .line 462
+    .line 476
     :catchall_0
     move-exception p1
 
@@ -2896,12 +2936,12 @@
 .method synthetic lambda$refreshLinkedProviders$14$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;)V
     .locals 9
 
-    .line 436
+    .line 450
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 437
+    .line 451
     :try_start_0
     iget-boolean v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->detached:Z
 
@@ -2915,19 +2955,19 @@
 
     goto/16 :goto_6
 
-    .line 438
+    .line 452
     :cond_0
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 440
+    .line 454
     :try_start_1
     invoke-static {p3, p4}, Lcom/supertws/dubokutv/FamilyAuthClient;->accounts(Ljava/lang/String;Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object p4
 
-    .line 441
+    .line 455
     const-string v0, "accounts"
 
     invoke-virtual {p4, v0}, Lorg/json/JSONObject;->optJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
@@ -2940,13 +2980,13 @@
 
     move-result-object p4
 
-    .line 442
+    .line 456
     nop
 
-    .line 443
+    .line 457
     const-string v1, ""
 
-    .line 444
+    .line 458
     const/4 v2, 0x0
 
     if-eqz v0, :cond_4
@@ -2964,17 +3004,17 @@
 
     if-ge v3, v6, :cond_3
 
-    .line 445
+    .line 459
     invoke-virtual {v0, v3}, Lorg/json/JSONArray;->optJSONObject(I)Lorg/json/JSONObject;
 
     move-result-object v6
 
-    .line 446
+    .line 460
     if-nez v6, :cond_1
 
     goto :goto_1
 
-    .line 447
+    .line 461
     :cond_1
     const-string v7, "provider"
 
@@ -2984,7 +3024,7 @@
 
     move-result-object v7
 
-    .line 448
+    .line 462
     const-string v8, "google"
 
     invoke-virtual {v8, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -2993,7 +3033,7 @@
 
     or-int/2addr v4, v8
 
-    .line 449
+    .line 463
     const-string v8, "github"
 
     invoke-virtual {v8, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -3002,7 +3042,7 @@
 
     or-int/2addr v5, v7
 
-    .line 450
+    .line 464
     invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
 
     move-result v7
@@ -3021,7 +3061,7 @@
 
     move-result-object v1
 
-    .line 444
+    .line 458
     :cond_2
     :goto_1
     add-int/lit8 v3, v3, 0x1
@@ -3040,7 +3080,7 @@
 
     const/4 v5, 0x0
 
-    .line 452
+    .line 466
     :goto_2
     if-nez v0, :cond_5
 
@@ -3053,14 +3093,14 @@
 
     if-ge v2, v0, :cond_5
 
-    .line 453
+    .line 467
     const-string v0, ""
 
     invoke-virtual {p4, v2, v0}, Lorg/json/JSONArray;->optString(ILjava/lang/String;)Ljava/lang/String;
 
     move-result-object v0
 
-    .line 454
+    .line 468
     const-string v1, "google"
 
     invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -3069,7 +3109,7 @@
 
     or-int/2addr v4, v1
 
-    .line 455
+    .line 469
     const-string v1, "github"
 
     invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -3078,12 +3118,12 @@
 
     or-int/2addr v5, v0
 
-    .line 452
+    .line 466
     add-int/lit8 v2, v2, 0x1
 
     goto :goto_3
 
-    .line 457
+    .line 471
     :cond_5
     if-eqz v4, :cond_6
 
@@ -3113,10 +3153,10 @@
     :goto_4
     move-object v5, p4
 
-    .line 458
+    .line 472
     nop
 
-    .line 459
+    .line 473
     iget-object p4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     new-instance v7, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda13;
@@ -3137,17 +3177,17 @@
 
     goto :goto_5
 
-    .line 473
+    .line 487
     :catch_0
     move-exception p1
 
     :goto_5
     nop
 
-    .line 474
+    .line 488
     return-void
 
-    .line 437
+    .line 451
     :cond_9
     :goto_6
     :try_start_2
@@ -3155,7 +3195,7 @@
 
     return-void
 
-    .line 438
+    .line 452
     :catchall_0
     move-exception p1
 
@@ -3169,7 +3209,7 @@
 .method synthetic lambda$showError$15$com-supertws-dubokutv-FamilySyncPanel(Ljava/lang/String;Ljava/lang/String;)V
     .locals 1
 
-    .line 514
+    .line 528
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -3200,27 +3240,27 @@
 .method synthetic lambda$showHome$2$com-supertws-dubokutv-FamilySyncPanel(Landroid/view/View;)V
     .locals 1
 
-    .line 173
+    .line 174
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-static {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object p1
 
-    .line 174
+    .line 175
     invoke-virtual {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->isCloudSyncEnabled()Z
 
     move-result v0
 
-    .line 175
+    .line 176
     xor-int/lit8 v0, v0, 0x1
 
     invoke-virtual {p1, v0}, Lcom/supertws/dubokutv/FamilyIdentity;->setCloudSyncEnabled(Z)V
 
-    .line 176
+    .line 177
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateCloudSyncToggle()V
 
-    .line 177
+    .line 178
     if-eqz v0, :cond_0
 
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
@@ -3231,7 +3271,7 @@
 
     invoke-static {p1}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchOnHistory(Landroid/content/Context;)V
 
-    .line 178
+    .line 179
     :cond_0
     if-eqz v0, :cond_1
 
@@ -3245,34 +3285,34 @@
     :goto_0
     invoke-direct {p0, p1}, Lcom/supertws/dubokutv/FamilySyncPanel;->setStatus(Ljava/lang/String;)V
 
-    .line 179
+    .line 180
     return-void
 .end method
 
 .method synthetic lambda$showHome$3$com-supertws-dubokutv-FamilySyncPanel(Landroid/view/View;)V
     .locals 1
 
-    .line 183
+    .line 184
     iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     invoke-static {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->get(Landroid/content/Context;)Lcom/supertws/dubokutv/FamilyIdentity;
 
     move-result-object p1
 
-    .line 184
+    .line 185
     invoke-virtual {p1}, Lcom/supertws/dubokutv/FamilyIdentity;->isLanSyncEnabled()Z
 
     move-result v0
 
-    .line 185
+    .line 186
     xor-int/lit8 v0, v0, 0x1
 
     invoke-virtual {p1, v0}, Lcom/supertws/dubokutv/FamilyIdentity;->setLanSyncEnabled(Z)V
 
-    .line 186
+    .line 187
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->updateCloudSyncToggle()V
 
-    .line 187
+    .line 188
     if-eqz v0, :cond_0
 
     const-string p1, "\u5df2\u5f00\u542f\u5c40\u57df\u7f51\u7edc\u540c\u6b65"
@@ -3285,19 +3325,19 @@
     :goto_0
     invoke-direct {p0, p1}, Lcom/supertws/dubokutv/FamilySyncPanel;->setStatus(Ljava/lang/String;)V
 
-    .line 188
+    .line 189
     return-void
 .end method
 
-.method synthetic lambda$startAuth$5$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+.method synthetic lambda$startAuth$5$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 6
 
-    .line 252
+    .line 254
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 253
+    .line 255
     :try_start_0
     iget v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
@@ -3320,39 +3360,78 @@
     :cond_0
     const/4 p1, 0x0
 
-    .line 254
+    .line 256
     :goto_0
     if-eqz p1, :cond_1
 
-    .line 255
+    .line 257
     iput-object p3, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authSessionId:Ljava/lang/String;
 
-    .line 256
+    .line 258
     iput-object p4, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPollSecret:Ljava/lang/String;
 
-    .line 257
+    .line 259
     iput-object p3, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->activeAuthSessionId:Ljava/lang/String;
 
-    .line 258
+    .line 260
     iput-boolean v3, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authPolling:Z
 
-    .line 260
+    .line 262
     :cond_1
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 261
+    .line 263
     if-nez p1, :cond_2
 
-    .line 262
+    .line 264
     invoke-direct {p0, p3, p4}, Lcom/supertws/dubokutv/FamilySyncPanel;->cancelAuthSessionAsync(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 263
+    .line 265
     return-void
 
-    .line 265
+    .line 267
     :cond_2
+    iget-object p1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authCodeView:Landroid/widget/TextView;
+
+    if-eqz p1, :cond_4
+
+    .line 268
+    invoke-virtual {p5}, Ljava/lang/String;->isEmpty()Z
+
+    move-result p2
+
+    if-eqz p2, :cond_3
+
+    const-string p2, ""
+
+    goto :goto_1
+
+    :cond_3
+    new-instance p2, Ljava/lang/StringBuilder;
+
+    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string p3, "\u786e\u8ba4\u7801\uff1a"
+
+    invoke-virtual {p2, p3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p2
+
+    invoke-virtual {p2, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p2
+
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p2
+
+    :goto_1
+    invoke-virtual {p1, p2}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+
+    .line 270
+    :cond_4
     new-instance p1, Ljava/lang/StringBuilder;
 
     invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
@@ -3363,7 +3442,7 @@
 
     move-result-object p1
 
-    invoke-virtual {p1, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {p1, p6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     move-result-object p1
 
@@ -3377,7 +3456,7 @@
 
     move-result-object v2
 
-    .line 266
+    .line 271
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authQr:Landroid/webkit/WebView;
 
     const-string v1, "https://cleantv-r2-sync.jerry-shao.workers.dev/"
@@ -3390,18 +3469,55 @@
 
     invoke-virtual/range {v0 .. v5}, Landroid/webkit/WebView;->loadDataWithBaseURL(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 267
+    .line 272
+    invoke-virtual {p5}, Ljava/lang/String;->isEmpty()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_5
+
+    .line 273
     const-string p1, "\u8bf7\u7528\u624b\u673a\u626b\u63cf\u4e8c\u7ef4\u7801\u5e76\u5b8c\u6210\u767b\u5f55\uff1b\u6b64\u7801\u4e94\u5206\u949f\u540e\u5931\u6548\u3002"
 
+    goto :goto_2
+
+    .line 274
+    :cond_5
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string p2, "\u8bf7\u7528\u624b\u673a\u626b\u63cf\u4e8c\u7ef4\u7801\uff0c\u6838\u5bf9\u786e\u8ba4\u7801 "
+
+    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p1
+
+    invoke-virtual {p1, p5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p1
+
+    const-string p2, " \u540e\u786e\u8ba4\u767b\u5f55\uff1b\u6b64\u7801\u4e94\u5206\u949f\u540e\u5931\u6548\u3002"
+
+    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    .line 272
+    :goto_2
     invoke-direct {p0, p1}, Lcom/supertws/dubokutv/FamilySyncPanel;->busy(Ljava/lang/String;)V
 
-    .line 268
+    .line 275
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->pollAuth()V
 
-    .line 269
+    .line 276
     return-void
 
-    .line 260
+    .line 262
     :catchall_0
     move-exception p1
 
@@ -3414,9 +3530,9 @@
 .end method
 
 .method synthetic lambda$startAuth$6$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;)V
-    .locals 7
+    .locals 8
 
-    .line 246
+    .line 247
     :try_start_0
     invoke-direct {p0, p1, p2}, Lcom/supertws/dubokutv/FamilySyncPanel;->isAuthGenerationActive(J)Z
 
@@ -3426,13 +3542,13 @@
 
     return-void
 
-    .line 247
+    .line 248
     :cond_0
     invoke-static {p3, p4}, Lcom/supertws/dubokutv/FamilyAuthClient;->create(Ljava/lang/String;Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object p3
 
-    .line 248
+    .line 249
     const-string p4, "sessionId"
 
     invoke-virtual {p3, p4}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
@@ -3445,12 +3561,25 @@
 
     move-result-object v5
 
-    .line 249
-    invoke-static {v4}, Lcom/supertws/dubokutv/FamilyAuthClient;->qrImageDataUri(Ljava/lang/String;)Ljava/lang/String;
+    .line 250
+    const-string p4, "userCode"
+
+    const-string v0, ""
+
+    invoke-virtual {p3, p4, v0}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p3
+
+    invoke-virtual {p3}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v6
 
-    .line 250
+    .line 251
+    invoke-static {v4}, Lcom/supertws/dubokutv/FamilyAuthClient;->qrImageDataUri(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v7
+
+    .line 252
     iget-object p3, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->host:Landroid/app/Activity;
 
     new-instance p4, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda8;
@@ -3461,20 +3590,20 @@
 
     move-wide v2, p1
 
-    invoke-direct/range {v0 .. v6}, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda8;-><init>(Lcom/supertws/dubokutv/FamilySyncPanel;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+    invoke-direct/range {v0 .. v7}, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda8;-><init>(Lcom/supertws/dubokutv/FamilySyncPanel;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
     invoke-virtual {p3, p4}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 272
+    .line 279
     goto :goto_0
 
-    .line 270
+    .line 277
     :catch_0
     move-exception p3
 
-    .line 271
+    .line 278
     invoke-direct {p0, p1, p2}, Lcom/supertws/dubokutv/FamilySyncPanel;->isAuthGenerationActive(J)Z
 
     move-result p1
@@ -3485,7 +3614,7 @@
 
     invoke-direct {p0, p1, p3}, Lcom/supertws/dubokutv/FamilySyncPanel;->showError(Ljava/lang/String;Ljava/lang/Exception;)V
 
-    .line 273
+    .line 280
     :cond_1
     :goto_0
     return-void
@@ -3494,43 +3623,43 @@
 .method protected onAttachedToWindow()V
     .locals 3
 
-    .line 490
+    .line 504
     invoke-super {p0}, Landroid/widget/ScrollView;->onAttachedToWindow()V
 
-    .line 492
+    .line 506
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v0
 
-    .line 493
+    .line 507
     const/4 v1, 0x0
 
     :try_start_0
     iput-boolean v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->detached:Z
 
-    .line 494
+    .line 508
     iget v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
     if-nez v2, :cond_0
 
     const/4 v1, 0x1
 
-    .line 495
+    .line 509
     :cond_0
     monitor-exit v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 496
+    .line 510
     if-eqz v1, :cond_1
 
     invoke-direct {p0}, Lcom/supertws/dubokutv/FamilySyncPanel;->refreshLinkedProviders()V
 
-    .line 497
+    .line 511
     :cond_1
     return-void
 
-    .line 495
+    .line 509
     :catchall_0
     move-exception v1
 
@@ -3545,21 +3674,21 @@
 .method protected onDetachedFromWindow()V
     .locals 6
 
-    .line 500
+    .line 514
     const/4 v0, 0x1
 
     invoke-direct {p0, v0}, Lcom/supertws/dubokutv/FamilySyncPanel;->stopAuthPolling(Z)V
 
-    .line 502
+    .line 516
     iget-object v1, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLock:Ljava/lang/Object;
 
     monitor-enter v1
 
-    .line 503
+    .line 517
     :try_start_0
     iput-boolean v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->detached:Z
 
-    .line 504
+    .line 518
     iget-wide v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->providerRefreshGeneration:J
 
     const-wide/16 v4, 0x1
@@ -3568,32 +3697,32 @@
 
     iput-wide v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->providerRefreshGeneration:J
 
-    .line 505
+    .line 519
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->work:Ljava/util/concurrent/ExecutorService;
 
-    .line 506
+    .line 520
     const/4 v2, 0x0
 
     iput-object v2, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->work:Ljava/util/concurrent/ExecutorService;
 
-    .line 507
+    .line 521
     monitor-exit v1
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 508
+    .line 522
     if-eqz v0, :cond_0
 
     invoke-interface {v0}, Ljava/util/concurrent/ExecutorService;->shutdownNow()Ljava/util/List;
 
-    .line 509
+    .line 523
     :cond_0
     invoke-super {p0}, Landroid/widget/ScrollView;->onDetachedFromWindow()V
 
-    .line 510
+    .line 524
     return-void
 
-    .line 507
+    .line 521
     :catchall_0
     move-exception v0
 
@@ -3608,12 +3737,12 @@
 .method protected onRequestFocusInDescendants(ILandroid/graphics/Rect;)Z
     .locals 1
 
-    .line 131
+    .line 132
     iget v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->screen:I
 
     if-nez v0, :cond_1
 
-    .line 132
+    .line 133
     iget-boolean v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->accountLinked:Z
 
     if-eqz v0, :cond_0
@@ -3627,7 +3756,7 @@
     :cond_0
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel;->authLinkButton:Landroid/widget/Button;
 
-    .line 133
+    .line 134
     :goto_0
     if-eqz v0, :cond_1
 
@@ -3637,7 +3766,7 @@
 
     return p1
 
-    .line 135
+    .line 136
     :cond_1
     invoke-super {p0, p1, p2}, Landroid/widget/ScrollView;->onRequestFocusInDescendants(ILandroid/graphics/Rect;)Z
 

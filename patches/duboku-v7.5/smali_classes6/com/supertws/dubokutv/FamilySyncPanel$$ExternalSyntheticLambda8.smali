@@ -17,9 +17,11 @@
 
 .field public final synthetic f$4:Ljava/lang/String;
 
+.field public final synthetic f$5:Ljava/lang/String;
+
 
 # direct methods
-.method public synthetic constructor <init>(Lcom/supertws/dubokutv/FamilySyncPanel;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+.method public synthetic constructor <init>(Lcom/supertws/dubokutv/FamilySyncPanel;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 0
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -34,13 +36,15 @@
 
     iput-object p6, p0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda8;->f$4:Ljava/lang/String;
 
+    iput-object p7, p0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda8;->f$5:Ljava/lang/String;
+
     return-void
 .end method
 
 
 # virtual methods
 .method public final run()V
-    .locals 6
+    .locals 7
 
     iget-object v0, p0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda8;->f$0:Lcom/supertws/dubokutv/FamilySyncPanel;
 
@@ -52,7 +56,9 @@
 
     iget-object v5, p0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda8;->f$4:Ljava/lang/String;
 
-    invoke-virtual/range {v0 .. v5}, Lcom/supertws/dubokutv/FamilySyncPanel;->lambda$startAuth$5$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+    iget-object v6, p0, Lcom/supertws/dubokutv/FamilySyncPanel$$ExternalSyntheticLambda8;->f$5:Ljava/lang/String;
+
+    invoke-virtual/range {v0 .. v6}, Lcom/supertws/dubokutv/FamilySyncPanel;->lambda$startAuth$5$com-supertws-dubokutv-FamilySyncPanel(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
     return-void
 .end method

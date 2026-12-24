@@ -33,12 +33,12 @@
 - 保持 `cleanyourtv` bucket 私有并使用 Standard 存储；APK 不访问 S3 endpoint，不内置 R2 Access Key、Secret 或预签名 URL。
 - 新增 Worker 作为唯一云端入口。R2 凭据由 Worker binding 管理；家庭授权由 SQLite-backed Durable Object 校验。Worker 不绑定、不调用 Workers KV。
 - 每台 TV 拥有稳定随机 `deviceId`；每个家庭拥有随机 `familyId` 和独立随机 `familySecret`。不从公网 IP、设备型号或 Android ID 推导身份。
-- 首台 TV 生成家庭身份；未配对 TV 通过 UDP 自动发现并加入。家庭内所有运行本应用、处于同一广播域的设备都被视为可信成员；UDP 不作为公网安全边界。
-- R2 key 固定为 `v1/<familyId>/<deviceId>.json`。每个对象保存该设备最近 20 条记录；绝不使用 `ListObjects`。
+- 首台 TV 生成家庭身份；新设备日常通过 `FamilySyncPanel` 的 Google/GitHub 手机扫码关联家庭（显示 6 位确认码并需手机端显式确认），关联成功后自动开启云端与局域网同步；旧版未关联设备的局域网 UDP 零配置自动收敛仅在已手动开启 LAN 同步时作为兼容路径保留。
+- R2 key 固定为 `v1/<familyId>/<deviceId>.json`。每个对象保存该设备最近 20 条记录；常规同步绝不使用 `ListObjects`。
 - 播放位置仍按现有路径写入本机数据库并继续广播 UDP。云端每 30 秒最多上传一次；切集、暂停、退出时立即尝试上传。上传失败只保留最新完整快照，不积累每个进度点的队列。
 - 打开应用、恢复前台或首次进入历史页时，从已知的其他设备各读取一次快照。没有定时轮询；网络恢复期间按 1、2、5、15 分钟封顶退避重试。
-- UDP 一直启用。Cloudflare 请求失败不得阻塞播放器、历史列表或本地保存；云端恢复后先读取并合并，再上传合并快照。
-- 记录冲突沿用现有时间戳优先规则；同时间戳依次以集数和进度决胜。更新本地记录时保留已有非空 `posterUrl`、`detailPageUrl`、`videoPageUrl`。
+- 云端与局域网同步开关默认关闭，关联家庭账号后通过 `enableSyncDefaultsIfUnset()` 开启并可各自独立切换。Cloudflare 请求失败不得阻塞播放器、历史列表或本地保存；云端恢复后先读取并合并，再上传合并快照。
+- 记录冲突统一按 `SyncVersion` / `ClockVersion`（`utcMillis` → `logicalCounter` → `deviceId`）裁决。更新本地记录时保留已有非空 `posterUrl`、`detailPageUrl`、`videoPageUrl`。
 
 ## 2. 数据流
 
@@ -87,17 +87,27 @@ flowchart LR
 }
 ```
 
-- 每次应用启动/重新开启 LAN 同步时广播 `FAMILY_DISCOVER`（附带随机 UUID `nonce` 并在本机保留 15 秒有限 TTL 集合）；身份已保存的 TV 对请求源 IP 单播回复携带相同 `nonce` 的 `FAMILY_OFFER`。
-- 接收端仅接受携带本机近期发出的未过期发现 `nonce` 的 `FAMILY_OFFER`；无 `nonce`、未知或已过期的非请求 offer 一律拒绝。
-- 对同 `familyId` 的 offer，必须携带与本机完全一致的 `familySecret` 才允许更新 peer roster；同 `familyId` 但密钥不匹配的 offer 一律拒绝（不覆盖密钥也不添加 peer）。
-- 仅在设备尚未显式关联账号或手动加入家庭（`familyLinked=false`）时，允许按字典序最小 `familyId` 做零配置局域网自动收敛；一旦通过手机扫码关联 Google/GitHub 或手动加入家庭，设备将拒绝任何不同（含更小）`familyId` 的未认证局域网 `FAMILY_OFFER`，仅继续接受同 `familyId` + 同 `familySecret` 的已认证 peer 注册。
+- 每次应用启动或重新开启 LAN 同步时广播 `FAMILY_DISCOVER`（附带合法 UUID `from` 和已注册的 15 秒 TTL 随机 UUID `nonce`），不再发送未注册 `nonce` 的主动 `FAMILY_OFFER` 广播。
+- **已关联家庭（`familyLinked=true`）的 HMAC-SHA256 认证发现（零明文密钥传输）：**
+  - 已关联设备发送 `FAMILY_DISCOVER` 时额外携带 `familyId` 与 `proof = HMAC-SHA256(familySecret, "DISCOVER:" + familyId + ":" + from + ":" + nonce)`。
+  - 已关联应答端校验合法 UUID `from`/`nonce`、同 `familyId` 与有效 HMAC `proof`；不通过则静默拒绝，**绝不通过 UDP 发送 `familySecret`**。验证通过后立即将 `from` 加入 peer roster，并向请求源 IP 单播不含 `familySecret` 的认证回复（`action: "FAMILY_OFFER"`, `familyId`, `from`, `nonce`, `peers`, `proof = HMAC-SHA256(familySecret, "OFFER:" + familyId + ":" + from + ":" + nonce)`）。
+  - 已关联接收端校验待确认 `nonce`、同 `familyId` 及 `OFFER` HMAC `proof`，通过后注册应答端及其 peers；全程 `familySecret` 不出现在 UDP 报文中。
+- **旧版未关联设备（`familyLinked=false` 且已开启 LAN 同步）的对称零配置收敛：**
+  - 未关联应答端收到合法 `from`/`nonce` 的未认证 `FAMILY_DISCOVER` 时，回复携带 `familySecret` 的旧版 `FAMILY_OFFER`。
+  - 较高 `familyId` 的未关联接收端在 15 秒 `nonce` 窗口内采纳较小 `familyId` 后，会立即向 `senderIp` 回发一条携带新 `familyId` 和 `DISCOVER` HMAC `proof` 的认证 `FAMILY_DISCOVER`，使较小 `familyId` 应答端当即验证并对称登记该 adopter，无需等待随机包序即可接受其 `REQUEST_SYNC` 与进度包。
 - 迁移家庭身份时保留本机 records；先拉取 canonical family 的已知设备快照并合并，再上传本机快照。旧家庭对象可作为孤儿对象留存，不执行 bucket 列表或全桶删除。
-- Worker 只接受格式正确的 UUID、设备 ID 和秘密；UDP 发现只在本地广播网段处理。`familySecret` 经 UDP 明文传输，故未关联前的零配置自动发现及同 LAN 嗅探仍以“家庭 LAN 可信”为边界；显式关联账号后的设备已通过 `nonce` 绑定、同 ID 密钥校验和 `familyLinked` 锁止防止局域网未认证劫持。此秘密不是 Cloudflare/R2 API key。
-- 新电视首次自动加入需要同一广播域内至少有一台已配对电视在线。之后电视可休眠，其他设备仍通过 R2 同步。
+- **安全边界**：已关联家庭的 LAN 发现仅传输 HMAC 证明而不暴露 `familySecret`，即使同 LAN 存在被动嗅探者或未认证主机，也无法通过 `FAMILY_DISCOVER` 套取 `familySecret` 或劫持家庭；旧版未关联设备仅在用户显式启用 LAN 同步时仍以“家庭 LAN 可信”为边界使用明文 `FAMILY_OFFER` 零配置收敛。`familySecret` 绝不是 Cloudflare/R2 API key。
 
 ## 4. Worker API 契约
 
-Base URL 用部署后 Worker 的 HTTPS URL，通过 APK 的一个常量配置。请求体和响应统一 JSON/UTF-8。除家庭创建接口外，所有接口要求 `Authorization: Bearer <familySecret>`。Worker 计算 `SHA-256(familySecret)` 并交由 Durable Object 与注册时保存的哈希作常量时间比较，同时检查家庭撤销标记。禁止记录 Authorization、familySecret、请求正文或预签名参数。
+Base URL 用部署后 Worker 的 HTTPS URL，通过 APK 的一个常量配置。请求体和响应统一 JSON/UTF-8。除以下端点外，其余家庭与同步接口均要求 `Authorization: Bearer <familySecret>`：
+- `POST /v1/families`（家庭创建，按 IP 限流，不带 Bearer 头）；
+- `POST /v1/families/join`（加入码兑换，以请求体 `joinCode` 鉴权）；
+- QR/手机 OAuth 网页与回调路由（`GET /auth/{sessionId}`、`GET /auth/qr/{sessionId}.svg`、`GET /v1/family-auth/sessions/{sessionId}/oauth/{provider}`、`GET /v1/oauth/{provider}/callback`、`POST /v1/family-auth/confirm`，由会话 ID / OAuth `state` / 一次性 `confirmToken` 保护）；
+- 会话状态轮询与取消（`GET /v1/family-auth/sessions/{sessionId}`、`POST /v1/family-auth/sessions/{sessionId}/cancel`，使用独立 `Authorization: Bearer <pollSecret>`）；
+- 凭据认领（`POST /v1/family-auth/sessions/{sessionId}/claim`，使用一次性 `Authorization: Bearer <familyTicket>`）。
+
+Worker 计算 `SHA-256(familySecret)` 并交由 Durable Object 与注册时保存的哈希作常量时间比较，同时检查家庭撤销标记。禁止记录 Authorization、familySecret、请求正文或预签名参数。
 
 ### `POST /v1/families`
 
@@ -117,13 +127,13 @@ Request:
 
 秘密不会由 Worker 返回；客户端在注册前已持久化，并仅通过局域网 `FAMILY_OFFER` 交给新设备。
 
-### `GET /v1/sync/{familyId}/{deviceId}`
+### `GET /v2/sync/{familyId}/{deviceId}`
 
-读取一个已知 peer 快照。成功时 `200 OK`，返回：
+读取一个已知 peer 快照（`/v1/sync` 已下线并返回 `404`）。成功时 `200 OK`，返回：
 
 ```json
 {
-  "schemaVersion":1,
+  "schemaVersion":2,
   "familyId":"<uuid>",
   "deviceId":"<uuid>",
   "updatedAt":<epochMillis>,
@@ -132,7 +142,8 @@ Request:
       "id":"...","name":"...","episode":"第5集",
       "progressInMillis":120000,"durationInMillis":2400000,
       "createdAt":<epochMillis>,"modifiedAt":<epochMillis>,
-      "videoPageUrl":"...","detailPageUrl":"...","posterUrl":"..."
+      "videoPageUrl":"...","detailPageUrl":"...","posterUrl":"...",
+      "clockVersion":{"utcMillis":<epochMillis>,"logicalCounter":0,"deviceId":"<uuid>"}
     }
   ]
 }
@@ -140,11 +151,11 @@ Request:
 
 对象不存在时仍返回相同结构的空 `records`，不把首次读取当错误。每个 GET 恰好调用一次 R2 `get`（Class B）。
 
-### `PUT /v1/sync/{familyId}/{deviceId}`
+### `PUT /v2/sync/{familyId}/{deviceId}`
 
-用本机完整快照覆盖本机对象。请求体格式与 GET 返回结构相同。要求 `familyId/deviceId` 与路径完全相同、`schemaVersion=1`、记录数不超过 20、总正文不超过 64 KiB、进度和时长非负、URL 字段长度受限。Worker 授权时由 Durable Object 同时校验秘密哈希和撤销标记，通过后一次 R2 `put`（Class A），返回 `204 No Content`。每台设备只写自己的 key。家庭清理会写入不可逆 familyId tombstone；旧电视即使保留旧 secret 也不能重新注册或重建快照。
+将本机快照与云端现有对象按 `clockVersion` 合并后再写回本机 R2 对象（R2 key 仍为 `v1/<familyId>/<deviceId>.json`）。请求体格式与 GET 返回结构相同，要求 `familyId/deviceId` 与路径完全相同、`schemaVersion=2`、每条记录含合法 `clockVersion`、记录数不超过 20、总正文不超过 64 KiB、进度和时长非负、URL 字段长度受限。Worker 授权时由 Durable Object 同时校验秘密哈希和撤销标记，通过后先执行 1 次 R2 `get`（Class B）读取现有快照并与来稿合并，再执行 1 次 R2 `put`（Class A）写回合并结果，返回 `204 No Content`。每台设备只写自己的 key。家庭清理会写入不可逆 familyId tombstone；旧电视即使保留旧 secret 也不能重新注册或重建快照。
 
-客户端对每个 device key 使用 single-flight 串行上传：任一时刻最多一个 PUT；超时后先重试完全相同的幂等快照，成功后才发送期间合并出的最新快照。Worker 不为 PUT 额外 GET R2，因此不会产生额外 Class B；revision 不作为并发控制字段。
+客户端对每个 device key 使用 single-flight 串行上传：任一时刻最多一个 PUT；超时后先重试完全相同的幂等快照，成功后才发送期间合并出的最新快照。Worker 在 PUT 时先读取现有对象再合并写入（1 R2 GET + 1 R2 PUT），避免迟到重传覆盖更新的 `clockVersion`。
 
 ### 错误和客户端处理
 
@@ -160,9 +171,9 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 
 ## 5. R2 操作预算
 
-- 一个设备快照 PUT = 1 次 Class A；一个 peer 快照 GET = 1 次 Class B。
-- 不执行 `LIST`、`HEAD`、单集单对象写入、周期性空轮询或为每条记录拆分对象。
-- 按每天播放 2 小时、每 30 秒上传一次估算：每设备约 `2 × 3600 ÷ 30 × 30 = 7,200` 次 PUT/月；暂停/切集立即上传会略增。
+- 一个设备快照 PUT = 1 次 R2 `get`（Class B，读取现有快照用于合并）+ 1 次 R2 `put`（Class A）；一个 peer 快照 GET = 1 次 Class B。
+- 常规同步不执行 `LIST`、`HEAD`、单集单对象写入、周期性空轮询或为每条记录拆分对象。
+- 按每天播放 2 小时、每 30 秒上传一次估算：每设备约 `2 × 3600 ÷ 30 × 30 = 7,200` 次 PUT/月（对应约 7,200 次 Class A + 7,200 次 Class B）；暂停/切集立即上传会略增。
 - 两台 TV 中，TV2 每天打开 10 次且每次只读 TV1 一次，约 300 次 GET/月。设备数为 N 时，一次全量同步最多 `N-1` 次 GET。
 - R2 免费额度以当前账户定价页面为准；R2 对象操作与 Worker、Durable Object 调用分开计量。此 Worker 不产生 Workers KV 操作。
 
@@ -206,7 +217,7 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 **主要 Java 参考源：**`LanSyncManager.java`、`CloudSyncClient.java`、`FamilyIdentity.java`、`ProgressSnapshot.java`。**APK 实际类：**`smali_classes3/com/supertws/dubokutv/LanSyncManager.smali`、`FamilyIdentity.smali`、`ProgressSnapshot.smali` 及 `LanSyncManager$*.smali`；`CloudSyncClient` 与新增家庭同步页在 `smali_classes4`。
 
 - Java 参考源与对应 smali 按现有仓库约定手动保持同步；只有 smali 被 apktool 打入 APK，不能只复制 Java 文件。家庭设置从个人菜单进入，排列在“设置”下方并在右侧面板显示；家庭同步不再注册独立启动器入口，同步身份/播放器回调仍放在现有同步类中。
-- 家庭设置的云端同步与局域网络同步是独立开关，均默认开启，状态保存在本机安装的 app-private SharedPreferences；加入家庭及同步协议不传输这两个开关，因此相同 familyId 的电视仍可各自设置。关闭 LAN 后不监听、处理或发送 UDP 同步包，本机播放与记录不受影响；重新开启会恢复监听并请求在线设备回传记录。关闭云端同步时云端管理控件置灰，但两个同步开关保持可操作。
+- 家庭设置的云端同步与局域网络同步是独立开关，新安装均默认关闭（`false`）且在账号关联前保持禁用；账号扫码关联成功后通过 `enableSyncDefaultsIfUnset()` 自动开启，状态保存在本机安装的 app-private SharedPreferences；同步协议不传输这两个开关，因此相同 familyId 的电视仍可各自设置。关闭 LAN 后不监听、处理或发送 UDP 同步包，本机播放与记录不受影响；重新开启会恢复监听并发送 `FAMILY_DISCOVER` 及 `REQUEST_SYNC`。关闭云端同步时不再执行云读写，两个同步开关在已关联状态下始终可独立操作。
 - `CloudSyncClient` 仅用 Android 已有 HTTP/TLS API，避免新增第三方依赖；`FamilyIdentity` 负责随机身份、偏好持久化和 UDP offer；`ProgressSnapshot` 只负责 records DTO 与 schema 验证。
 - 实现随机 `deviceId`、家庭身份持久化和 UDP `FAMILY_DISCOVER/FAMILY_OFFER`。保持现有 `REQUEST_SYNC`、progress packet、接收入库和 Room 刷新行为。
 - 实现 Worker HTTP 调用、单线程上传队列、30 秒合并窗口、事件立即上传、peer GET、重试状态与成功时间。
@@ -221,7 +232,7 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 - `POST /v1/families` 新建返回 201；相同请求重试返回 200；同 ID 换秘密返回 409；超过 IP 限额返回 429；Durable Object 保存哈希而非明文，不产生 KV 操作。
 - 有效家庭秘密能创建本机快照并读取；错误秘密、其他 familyId 和篡改 path 均拒绝。
 - 不存在的对象返回空快照；错误 JSON、负数进度、21 条记录和大于 64 KiB 请求均拒绝。
-- Worker 测试断言一条 GET 只调用一次 R2 `get`、一条 PUT 只调用一次 R2 `put`，所有路由均未调用 list。
+- Worker 测试断言一条 GET 只调用一次 R2 `get`、一条 PUT 调用一次 R2 `get`（读旧快照合并）和一次 R2 `put`，常规同步路由均未调用 list。
 
 ### Android / 多机实测
 
@@ -249,8 +260,8 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 
 ## 10. 假设和已知风险
 
-- 未关联账号前，同一 UDP 广播域内的新设备可在主动 `FAMILY_DISCOVER` 后的 15 秒窗口内按字典序最小 `familyId` 自动收敛；设备通过手机扫码（Google/GitHub）或加入码显式关联家庭后，不再接受不同 `familyId` 的局域网 `FAMILY_OFFER`，且同 `familyId` offer 必须匹配 `familySecret`。
-- 通过 UDP 传递 `familySecret` 意味着同一 LAN 上能够被动嗅探局域网流量（或在新设备主动发送 `FAMILY_DISCOVER` 时竞争应答）的主机仍可能获取该秘密；因此安全边界仍以家庭局域网可信为前提，绝不通过 UDP 传递 Cloudflare API token/R2 key。
+- **已关联家庭（默认路径）**：通过手机扫码（Google/GitHub）显式关联家庭后，设备仅在 `FAMILY_DISCOVER`/`FAMILY_OFFER` 中交换基于 `familySecret` 的 HMAC-SHA256 证明，**绝不通过 UDP 传输 `familySecret`**，也不接受不同 `familyId` 的局域网 offer。
+- **旧版未关联设备（兼容/opt-in 路径）**：仅当未关联账号的旧设备已开启 LAN 同步时，才允许在主动 `FAMILY_DISCOVER` 后的 15 秒窗口内按字典序最小 `familyId` 做零配置局域网收敛（采纳后立即回发 HMAC 认证的 `FAMILY_DISCOVER` 完成对称 peer 登记）。该旧版零配置路径会经 UDP 明文传递 `familySecret`，仍以家庭局域网可信为前提；绝不通过 UDP 传递 Cloudflare API token/R2 key。
 
 ## 11. 电视加入码与多家庭合并
 
@@ -258,7 +269,7 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 
 **家庭入口可发现性：**在个人菜单中新增“家庭”条目，位置紧跟“设置”；选中后家庭设置显示在右侧内容区。加入码、加入家庭和家庭合并操作复用家庭身份与云同步 API。构建涉及 `ProfileScreens` 枚举、菜单目的地、Compose AndroidView 容器及 `FamilySyncPanel` Java 参考源码和 `smali_classes6` 实际类（打入 APK 的 `classes6.dex`）。当前电视桌面仅保留 `SplashActivity` 主入口；旧 `FamilySyncActivity` 已从 `AndroidManifest.xml`、源码与打包 Smali 中移除，由 `FamilySyncPanel` 取代。Hisense 遥控器回归发现个人菜单到家庭右侧面板的焦点交接仍有问题，不能以静态显示或子页内按钮焦点测试代替完整导航验证。
 
-**云同步关闭状态：**关闭开关会取消排队的云读取/上传并使旧代次任务失效；已发出的单个 HTTP 请求无法撤销。关闭期间不读写云端，加入码/兑换/家庭合并接口也拒绝请求；面板中的加入码、加入和合并控件及输入框置灰，仅保留开关和只读家庭信息。重新开启会先请求云端读取，再按数据库当前快照上传；局域网同步与本地播放不受影响。
+**云同步关闭状态：**关闭开关会取消排队的云读取/上传并使旧代次任务失效；已发出的单个 HTTP 请求无法撤销。关闭期间不读写云端，加入码/兑换/家庭合并接口也拒绝请求；当前 TV `FamilySyncPanel` 界面仅提供 Google/GitHub 扫码关联、云端/局域网同步开关和只读 `familyId`（加入码与合并仅作为兼容/管理 Worker API 保留）。重新开启会先请求云端读取，再按数据库当前快照上传；局域网同步与本地播放不受影响。
 
 **Android 5.1/API 22 网络列表失败修复（2026-11-07）：**小米 3 诊断日志显示主列表网络请求线程 `z Dispatcher` 抛出 `NoClassDefFoundError`，调用栈到 `mc.c.h`。根因是 OkHttp cleartext 策略检查在 API 22 调用了 API 23 才存在的 `android.security.NetworkSecurityPolicy`。已在 `mc.c.h` 增加 API<23 快速返回 `true`，让 Android 5 使用其默认明文策略；API 23+ 保留原策略检查。之前调整的 `About`/`Support` enum ordinal（4/5）仍保留，但不是这次网络请求失败的根因。已重建无诊断上报代码的干净 APK；三份包 SHA-256 均为 `51c83a7960b3723a9baa15c938770646e7c4681186a89e96ca9acbc7f5bfd677`。真实小米 3 安装回归仍待完成。
 
@@ -304,7 +315,7 @@ Worker 不保存可直接读取的明文 familySecret：加入码只以哈希索
 - 家庭面板导航：当前首页显示账号关联按钮、两个家庭同步开关和只读 familyId；旧加入码/合并操作不再显示。家庭 `AndroidView` 使用 Compose focus modifier，原生根 `ScrollView` 可聚焦并使用 `FOCUS_AFTER_DESCENDANTS`；选择“家庭”时保留左侧菜单焦点，用户按右键后才进入面板。`onRequestFocusInDescendants` 将焦点交给可用的开关或账号按钮，页面初始显示时不主动调用 `requestFocus()`。当前面板源码编译产物位于 `smali_classes6`，lambda synthetic smali 一并打包。Hisense 焦点验证仍需覆盖家庭项高亮、上下浏览、按右进入面板和返回路径。
 - `r2-sync-worker/src/index.ts`：单码轮换/兑换及显式家庭快照迁移、复制读回、源身份撤销。
 - 上传间隔 30 秒是费用与断点新鲜度折中；突发休眠的尾差不超过约一个上传窗口，但网络失败时可能更久。
-- 网络超时后原 Worker PUT 理论上可能晚于相同请求重试和较新快照完成，短暂覆盖较新对象；single-flight 会降低概率，下一次成功快照会修复。v1 接受此低概率窗口，不为每个 PUT 额外读取 R2 或引入 Durable Object 排序。
+- Worker 在 `PUT /v2/sync` 中会先读回当前 R2 对象并按 `clockVersion` 合并后写回（1 R2 GET + 1 R2 PUT），防止网络超时后的迟到重传覆盖较新快照；客户端仍使用 single-flight 串行上传以减少并发冲突。
 - Worker 源码配置及生产 Worker 均已移除 KV binding；该 Worker 不再产生 KV 操作。当前注册协调器为单一 Durable Object；三台电视的家庭规模较小，若请求量明显增加，应按 familyId 分片。R2 Metrics 的 Class A/B 实际用量仍需在 Cloudflare 控制台核对。
 
 ## 参考

@@ -8,10 +8,15 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /** App-private stable identity and peer roster for LAN and cloud sync. */
 public final class FamilyIdentity {
@@ -78,26 +83,43 @@ public final class FamilyIdentity {
         synchronized (LOCK) {
             String family = offer.optString("familyId", "");
             String secret = offer.optString("familySecret", "");
+            String proof = offer.optString("proof", "");
+            String nonce = offer.optString("nonce", "");
             String from = offer.optString("from", "");
-            if (!validId(family) || !validId(from) || !validSecret(secret)) {
+            if (!validId(family) || !validId(from)) {
                 Log.w("R2Sync", "Family offer rejected: invalid fields");
                 return false;
             }
             String current = familyId();
             String currentSecret = familySecret();
-            if (family.compareTo(current) > 0) {
-                Log.i("R2Sync", "Family offer ignored: higher familyId");
-                return false;
-            }
-            if (family.equals(current)) {
-                if (!secret.equals(currentSecret)) {
+            boolean linked = prefs.getBoolean("familyLinked", false);
+            if (linked) {
+                if (!family.equals(current)) {
+                    Log.w("R2Sync", "Family offer rejected: already linked");
+                    return false;
+                }
+                if (!verifyDiscoveryProof(currentSecret, "OFFER", family, from, nonce, proof)) {
+                    Log.w("R2Sync", "Family offer rejected: invalid proof");
+                    return false;
+                }
+                identityChanged = false;
+                secret = currentSecret;
+            } else if (family.equals(current)) {
+                boolean proofOk = !proof.isEmpty() && verifyDiscoveryProof(currentSecret, "OFFER", family, from, nonce, proof);
+                boolean secretOk = proof.isEmpty() && validSecret(secret) && secret.equals(currentSecret);
+                if (!proofOk && !secretOk) {
                     Log.w("R2Sync", "Family offer rejected: secret mismatch");
                     return false;
                 }
                 identityChanged = false;
+                secret = currentSecret;
             } else {
-                if (prefs.getBoolean("familyLinked", false)) {
-                    Log.w("R2Sync", "Family offer rejected: already linked");
+                if (!validSecret(secret)) {
+                    Log.w("R2Sync", "Family offer rejected: invalid fields");
+                    return false;
+                }
+                if (family.compareTo(current) > 0) {
+                    Log.i("R2Sync", "Family offer ignored: higher familyId");
                     return false;
                 }
                 identityChanged = true;
@@ -105,6 +127,10 @@ public final class FamilyIdentity {
             TreeSet<String> oldRoster = new TreeSet<>(peers());
             TreeSet<String> roster = new TreeSet<>(oldRoster);
             if (!from.equals(deviceId()) && roster.size() < MAX_PEERS) roster.add(from);
+            JSONArray peerList = offer.optJSONArray("peers");
+            if (peerList != null) for (int i = 0; i < peerList.length() && roster.size() < MAX_PEERS; i++) {
+                String id = peerList.optString(i, ""); if (validId(id) && !id.equals(deviceId())) roster.add(id);
+            }
             JSONArray devices = offer.optJSONArray("devices");
             if (devices != null) for (int i = 0; i < devices.length() && roster.size() < MAX_PEERS; i++) {
                 String id = devices.optString(i, ""); if (validId(id) && !id.equals(deviceId())) roster.add(id);
@@ -158,8 +184,70 @@ public final class FamilyIdentity {
         join(family, secret, new JSONArray());
     }
 
+    public boolean isFamilyLinked() {
+        synchronized (LOCK) {
+            return prefs.getBoolean("familyLinked", false);
+        }
+    }
+
+    public static String discoveryProof(String secret, String tag, String familyId, String from, String nonce) {
+        if (!validSecret(secret) || !validId(familyId) || !validId(from) || !validId(nonce) || tag == null || tag.isEmpty()) {
+            return null;
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] digest = mac.doFinal((tag + ":" + familyId + ":" + from + ":" + nonce).getBytes(StandardCharsets.UTF_8));
+            return Base64.encodeToString(digest, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    public static boolean verifyDiscoveryProof(String secret, String tag, String familyId, String from, String nonce, String proof) {
+        if (proof == null || proof.isEmpty()) return false;
+        String expected = discoveryProof(secret, tag, familyId, from, nonce);
+        if (expected == null) return false;
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                proof.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public JSONObject discover(String nonce) throws Exception {
+        return discover(nonce, false);
+    }
+
+    public JSONObject discover(String nonce, boolean includeProof) throws Exception {
+        synchronized (LOCK) {
+            ensure();
+            String dev = deviceId();
+            JSONObject msg = new JSONObject().put("action", "FAMILY_DISCOVER")
+                    .put("from", dev).put("nonce", nonce);
+            if (includeProof || isFamilyLinked()) {
+                String fam = familyId();
+                String proof = discoveryProof(familySecret(), "DISCOVER", fam, dev, nonce);
+                msg.put("familyId", fam).put("proof", proof);
+            }
+            return msg;
+        }
+    }
+
+    public JSONObject authenticatedOffer(String nonce) throws Exception {
+        synchronized (LOCK) {
+            ensure();
+            String dev = deviceId();
+            String fam = familyId();
+            String proof = discoveryProof(familySecret(), "OFFER", fam, dev, nonce);
+            JSONArray peerList = new JSONArray();
+            peerList.put(dev); for (String peer : peers()) peerList.put(peer);
+            return new JSONObject().put("action", "FAMILY_OFFER").put("from", dev)
+                    .put("nonce", nonce).put("familyId", fam).put("peers", peerList).put("proof", proof);
+        }
+    }
+
     public JSONObject offer(String nonce) throws Exception {
         synchronized (LOCK) {
+            if (isFamilyLinked()) return authenticatedOffer(nonce);
             JSONArray devices = new JSONArray();
             devices.put(deviceId()); for (String peer : peers()) devices.put(peer);
             return new JSONObject().put("action", "FAMILY_OFFER").put("from", deviceId())
