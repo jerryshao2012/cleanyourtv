@@ -21,6 +21,7 @@ import org.json.JSONObject;
 import org.json.JSONArray;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 /** Family controls embedded in the Profile screen's right pane. */
 public final class FamilySyncPanel extends ScrollView {
@@ -204,6 +205,22 @@ public final class FamilySyncPanel extends ScrollView {
         }
     }
 
+    private void submitWork(Runnable task) {
+        if (task == null || work.isShutdown()) return;
+        try {
+            work.execute(task);
+        } catch (RejectedExecutionException ignored) { }
+    }
+
+    private void cancelAuthSessionAsync(final String sessionId, final String pollSecret) {
+        if (sessionId == null || sessionId.isEmpty()) return;
+        Thread thread = new Thread(() -> {
+            try { FamilyAuthClient.cancel(sessionId, pollSecret); } catch (Exception ignored) { }
+        }, "FamilyAuth-Cancel");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
     private void startAuth() {
         showAuth();
         final long generation;
@@ -212,7 +229,7 @@ public final class FamilySyncPanel extends ScrollView {
         }
         setStatus("正在创建手机扫码登录…");
         String family = FamilyIdentity.get(host).familyId(), secret = FamilyIdentity.get(host).familySecret();
-        work.execute(() -> {
+        submitWork(() -> {
             try {
                 if (!isAuthGenerationActive(generation)) return;
                 JSONObject session = FamilyAuthClient.create(family, secret);
@@ -230,7 +247,7 @@ public final class FamilySyncPanel extends ScrollView {
                         }
                     }
                     if (!stillActive) {
-                        work.execute(() -> { try { FamilyAuthClient.cancel(id, poll); } catch (Exception ignored) { } });
+                        cancelAuthSessionAsync(id, poll);
                         return;
                     }
                     String pageHtml = "<!doctype html><html><meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;background:#fff;text-align:center;font:16px sans-serif'><img alt='Scan with your phone to link Google or GitHub' style='display:block;width:180px;height:180px;margin:auto' src='" + qrImage + "'></body></html>";
@@ -274,7 +291,7 @@ public final class FamilySyncPanel extends ScrollView {
             id = authSessionId;
             poll = authPollSecret;
         }
-        work.execute(() -> {
+        submitWork(() -> {
             try {
                 if (!isAuthSessionActive(generation, id)) return;
                 JSONObject result = FamilyAuthClient.status(id, poll);
@@ -295,7 +312,7 @@ public final class FamilySyncPanel extends ScrollView {
                         String displayName = result.optString("displayName", "").trim();
                         String ticket = result.optString("familyTicket", "");
                         busy("正在连接该账号的家庭…");
-                        work.execute(() -> {
+                        submitWork(() -> {
                             try {
                                 if (!isAuthSessionActive(generation, id)) return;
                                 JSONObject credentials = FamilyAuthClient.claimFamily(id, ticket);
@@ -309,6 +326,7 @@ public final class FamilySyncPanel extends ScrollView {
                                     identity.setCloudSyncEnabled(true);
                                     identity.setLanSyncEnabled(true);
                                 }
+                                CloudSyncClient.cancelPendingCloudSync();
                                 CloudSyncClient.fetchOnHistory(host.getApplicationContext());
                                 host.runOnUiThread(() -> {
                                     synchronized (authLock) {
@@ -354,7 +372,7 @@ public final class FamilySyncPanel extends ScrollView {
         }
         authHandler.removeCallbacksAndMessages(null);
         if (cancel && wasPolling && !cancelId.isEmpty()) {
-            work.execute(() -> { try { FamilyAuthClient.cancel(cancelId, cancelPoll); } catch (Exception ignored) { } });
+            cancelAuthSessionAsync(cancelId, cancelPoll);
         }
         if (authQr != null) { authQr.destroy(); authQr = null; }
     }
@@ -394,7 +412,7 @@ public final class FamilySyncPanel extends ScrollView {
             updateWelcomeMessage();
             updateAuthLinkButton();
         }
-        work.execute(() -> {
+        submitWork(() -> {
             try {
                 JSONObject response = FamilyAuthClient.accounts(family, secret);
                 JSONArray accounts = response.optJSONArray("accounts"), providers = response.optJSONArray("providers");

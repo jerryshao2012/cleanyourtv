@@ -53,7 +53,8 @@ mkdir -p "$FAMILY_PANEL_CLASSES"
 find "$FAMILY_PANEL_CLASSES" -maxdepth 1 -type f \
     \( -name 'FamilySyncPanel.smali' -o -name 'FamilySyncPanel$*.smali' \) -delete
 rm -f "$SRC/smali_classes3/com/supertws/dubokutv/LanSyncManager"*.smali \
-      "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSyncJobService"*.smali
+      "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSyncJobService"*.smali \
+      "$SRC/smali_classes4/com/supertws/dubokutv/CloudSyncClient"*.smali
 for part in smali smali_classes3 smali_classes4; do
     cp -R "$PATCH_DIR/$part/." "$SRC/$part/"
 done

@@ -3,6 +3,7 @@ package com.supertws.dubokutv;
 /** NTP-style clock offset and delay calculations, in milliseconds. */
 final class SyncClockMath {
     static final long MAX_BACKWARD_FLOOR_MS = 300_000L;
+    static final long BOOT_EPOCH_DRIFT_MS = 2_000L;
 
     private SyncClockMath() { }
 
@@ -30,12 +31,34 @@ final class SyncClockMath {
     static long sessionMonotonicFloor(long wallMillis, long offsetMillis, long savedEffective,
                                       long savedFloorElapsed, long currentElapsed,
                                       int savedBootCount, int currentBootCount) {
+        return sessionMonotonicFloor(wallMillis, offsetMillis, savedEffective,
+                savedFloorElapsed, currentElapsed, savedBootCount, currentBootCount,
+                null, null, -1L);
+    }
+
+    static long sessionMonotonicFloor(long wallMillis, long offsetMillis, long savedEffective,
+                                      long savedFloorElapsed, long currentElapsed,
+                                      int savedBootCount, int currentBootCount,
+                                      String savedBootId, String currentBootId,
+                                      long savedBootEpoch) {
         if (savedEffective <= 0L) return 0L;
         if (savedBootCount >= 0 && currentBootCount >= 0 && savedBootCount != currentBootCount) {
             return 0L;
         }
+        boolean hasBootId = savedBootId != null && !savedBootId.isEmpty()
+                && currentBootId != null && !currentBootId.isEmpty();
+        if (hasBootId && !savedBootId.equals(currentBootId)) {
+            return 0L;
+        }
         if (savedFloorElapsed < 0L || currentElapsed < savedFloorElapsed) {
             return 0L;
+        }
+        boolean bootIdentityConfirmed = (savedBootCount >= 0 && currentBootCount >= 0) || hasBootId;
+        if (!bootIdentityConfirmed && savedBootEpoch > 0L) {
+            long currentBootEpoch = wallMillis - currentElapsed;
+            if (currentBootEpoch - savedBootEpoch > BOOT_EPOCH_DRIFT_MS) {
+                return 0L;
+            }
         }
         long candidate = wallMillis + offsetMillis;
         if (candidate <= 0L || savedEffective - candidate > MAX_BACKWARD_FLOOR_MS) {

@@ -60,7 +60,8 @@ public final class ProgressSyncJobService extends JobService {
         Log.i("R2Sync", "Persistent sync job started");
         final Context context = getApplicationContext();
         new Thread(() -> {
-            boolean completed = false;
+            boolean retry = false;
+            boolean shouldReschedule = false;
             try {
                 if (!isRunActive(generation, runStopped)) return;
                 CloudSyncClient.onNetworkAvailable(context);
@@ -69,30 +70,26 @@ public final class ProgressSyncJobService extends JobService {
                         && CloudSyncClient.needsPersistentSync(context)
                         && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(1000L);
                 if (!isRunActive(generation, runStopped)) return;
-                boolean retry = CloudSyncClient.needsPersistentSync(context);
-                if (!isRunActive(generation, runStopped)) return;
-                jobFinished(params, false);
-                boolean shouldReschedule = false;
+                retry = CloudSyncClient.needsPersistentSync(context);
+            } catch (Throwable t) {
+                retry = true;
+                Log.w("R2Sync", "Persistent sync job failed: " + t.getClass().getSimpleName());
+            } finally {
                 synchronized (LOCK) {
                     if (!runStopped[0] && running && activeGeneration == generation) {
-                        if (reschedule || retry) {
-                            reschedule = false;
-                            shouldReschedule = true;
-                        }
-                        running = false;
-                    }
-                }
-                completed = true;
-                if (shouldReschedule) schedule(context);
-            } finally {
-                if (!completed) {
-                    synchronized (LOCK) {
-                        if (running && activeGeneration == generation) {
+                        try {
+                            jobFinished(params, false);
+                        } finally {
+                            if (reschedule || retry) {
+                                reschedule = false;
+                                shouldReschedule = true;
+                            }
                             running = false;
                         }
                     }
                 }
             }
+            if (shouldReschedule) schedule(context);
         }, "R2Sync-PersistentJob").start();
         return true;
     }

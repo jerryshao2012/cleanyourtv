@@ -28,6 +28,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -46,6 +47,7 @@ public class LanSyncManager {
     private static final int MAX_RECEIVER_RETRIES = 6;
     private static final long RECEIVER_RETRY_BASE_MS = 1_000L;
     private static final long RECEIVER_RETRY_MAX_MS = 30_000L;
+    private static final long RECEIVER_RETRY_STEADY_MS = 60_000L;
     private static final int MAX_INCOMING_QUEUE = 64;
     static volatile String sCurrentDeviceId = Build.MODEL + "_" + (Build.SERIAL != null ? Build.SERIAL : "tv");
     private static final Pattern EP_PATTERN = Pattern.compile("(\\d+)");
@@ -68,14 +70,38 @@ public class LanSyncManager {
     private static final long ACK_TIMEOUT_MS = 3000L;
     private static final long CLOCK_PROBE_INTERVAL_MS = 1_800_000L;
     static final ScheduledExecutorService sSyncQueue = Executors.newSingleThreadScheduledExecutor();
-    private static final ThreadPoolExecutor sIncomingExecutor = new ThreadPoolExecutor(
+    static final ConcurrentHashMap<String, String> sIncomingProgress = new ConcurrentHashMap<>();
+
+    static abstract class IncomingTask implements Runnable {
+        final String claimKey;
+        IncomingTask(String claimKey) { this.claimKey = claimKey; }
+    }
+
+    static final class IncomingRejectedHandler implements RejectedExecutionHandler {
+        @Override public void rejectedExecution(Runnable r, ThreadPoolExecutor e) {
+            if (!e.isShutdown()) {
+                Runnable dropped = e.getQueue().poll();
+                if (dropped instanceof IncomingTask) {
+                    sIncomingProgress.remove(((IncomingTask) dropped).claimKey, "pending");
+                }
+                if (dropped != null) {
+                    e.execute(r);
+                    return;
+                }
+            }
+            if (r instanceof IncomingTask) {
+                sIncomingProgress.remove(((IncomingTask) r).claimKey, "pending");
+            }
+        }
+    }
+
+    static final ThreadPoolExecutor sIncomingExecutor = new ThreadPoolExecutor(
             1, 1, 0L, TimeUnit.MILLISECONDS,
             new LinkedBlockingQueue<Runnable>(MAX_INCOMING_QUEUE),
-            new ThreadPoolExecutor.DiscardOldestPolicy());
+            new IncomingRejectedHandler());
     static final ConcurrentHashMap<String, ScheduledFuture<?>> sPendingProgress = new ConcurrentHashMap<>();
     static final ConcurrentHashMap<String, long[]> sPendingProgressRevision = new ConcurrentHashMap<>();
     private static volatile long sLatestAckedDirtyRevision = -1L;
-    private static final ConcurrentHashMap<String, String> sIncomingProgress = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Long> sClockProbes = new ConcurrentHashMap<>();
     private static volatile long sLastClockProbeAt;
     private static volatile ScheduledFuture<?> sClockRefresh;
@@ -145,18 +171,15 @@ public class LanSyncManager {
     }
 
     static long receiverRetryDelayMs(int attempt) {
-        if (attempt < 0 || attempt >= MAX_RECEIVER_RETRIES) return -1L;
+        if (attempt < 0) return RECEIVER_RETRY_BASE_MS;
+        if (attempt >= MAX_RECEIVER_RETRIES) return RECEIVER_RETRY_STEADY_MS;
         long delay = RECEIVER_RETRY_BASE_MS << Math.min(attempt, 10);
         return Math.min(delay, RECEIVER_RETRY_MAX_MS);
     }
 
     void scheduleReceiverRestartLocked() {
         long delayMs = receiverRetryDelayMs(mReceiverRetryCount);
-        if (delayMs < 0L) {
-            Log.w(TAG, "Receiver restart retries exhausted");
-            return;
-        }
-        mReceiverRetryCount++;
+        if (mReceiverRetryCount < Integer.MAX_VALUE) mReceiverRetryCount++;
         final long expectedGen = mReceiverGeneration;
         if (mReceiverRestart != null) mReceiverRestart.cancel(false);
         Log.w(TAG, "Scheduling LAN receiver restart in " + delayMs + "ms (attempt " + mReceiverRetryCount + ")");
@@ -456,131 +479,148 @@ public class LanSyncManager {
 
             if (!claimIncomingProgress(fromDevice, messageId, senderIp)) return;
 
-            sIncomingExecutor.execute(new Runnable() {
+            final String claimKey = incomingProgressKey(fromDevice, messageId);
+            sIncomingExecutor.execute(new IncomingTask(claimKey) {
                 @Override
                 public void run() {
-                    synchronized (LanSyncManager.class) {
-                        if (!isLanSyncEnabled()) return;
-                        SQLiteDatabase db = null;
-                        try {
-                            db = mContext.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
-                            if (db == null) return;
+                    String ackStatus = null;
+                    long effectiveModifiedAt = 0L;
+                    String finalVideo = "";
+                    String finalDetail = "";
+                    SyncVersion committedRemoteVersion = null;
+                    String localDeviceId = null;
+                    boolean shouldBumpUi = false;
+                    try {
+                        synchronized (LanSyncManager.class) {
+                            if (!isLanSyncEnabled()) return;
+                            SQLiteDatabase db = null;
+                            try {
+                                db = mContext.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+                                if (db == null) return;
 
-                            Cursor c = db.rawQuery("SELECT id, episode, progressInMillis, modifiedAt, durationInMillis, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1",
-                                    new String[]{name, queryDetailUrl});
-                            String existingId = null;
-                            String existingEp = null;
-                            long existingProg = 0;
-                            long existingModAt = 0;
-                            long existingDur = 0;
-                            String existingVideo = null;
-                            String existingDetail = null;
-                            String existingPoster = null;
-                            if (c != null) {
-                                try {
-                                    if (c.moveToFirst()) {
-                                        existingId = c.getString(0);
-                                        existingEp = c.getString(1);
-                                        existingProg = c.getLong(2);
-                                        existingModAt = c.getLong(3);
-                                        existingDur = c.getLong(4);
-                                        existingVideo = c.getString(5);
-                                        existingDetail = c.getString(6);
-                                        existingPoster = c.getString(7);
+                                Cursor c = db.rawQuery("SELECT id, episode, progressInMillis, modifiedAt, durationInMillis, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1",
+                                        new String[]{name, queryDetailUrl});
+                                String existingId = null;
+                                String existingEp = null;
+                                long existingProg = 0;
+                                long existingModAt = 0;
+                                long existingDur = 0;
+                                String existingVideo = null;
+                                String existingDetail = null;
+                                String existingPoster = null;
+                                if (c != null) {
+                                    try {
+                                        if (c.moveToFirst()) {
+                                            existingId = c.getString(0);
+                                            existingEp = c.getString(1);
+                                            existingProg = c.getLong(2);
+                                            existingModAt = c.getLong(3);
+                                            existingDur = c.getLong(4);
+                                            existingVideo = c.getString(5);
+                                            existingDetail = c.getString(6);
+                                            existingPoster = c.getString(7);
+                                        }
+                                    } finally {
+                                        c.close();
                                     }
-                                } finally {
-                                    c.close();
+                                }
+
+                                SyncVersion remoteVersion = SyncVersionStore.fromJson(versionJson);
+                                if (remoteVersion == null) remoteVersion = new SyncVersion(Math.max(0L, remoteModifiedAt), 0L, fromDevice);
+                                localDeviceId = identity.deviceId();
+                                SyncVersion localVersion = SyncVersionStore.get(mContext, name,
+                                        existingDetail == null || existingDetail.isEmpty() ? queryDetailUrl : existingDetail,
+                                        existingModAt, localDeviceId);
+
+                                boolean accept = false;
+                                if (existingId == null) {
+                                    accept = true;
+                                } else {
+                                    int versionOrder = SyncVersion.compare(remoteVersion.utcMillis, remoteVersion.logicalCounter,
+                                            remoteVersion.deviceId, localVersion.utcMillis, localVersion.logicalCounter,
+                                            localVersion.deviceId);
+                                    if (versionOrder > 0) accept = true;
+                                }
+
+                                if (!accept) {
+                                    ackStatus = "already_current";
+                                    Log.d(TAG, "Ignored progress for: " + name + " (remote: " + episode + " @" + (progressInMillis/1000) + "s [mod=" + remoteModifiedAt + "], local: " + existingEp + " @" + (existingProg/1000) + "s [mod=" + existingModAt + "])");
+                                } else {
+                                    // Preserve valid local URLs if incoming remote values are empty or invalid
+                                    String finalPoster = CloudSnapshotMerger.resolveHttpUrl(posterUrl, existingPoster);
+                                    finalDetail = CloudSnapshotMerger.resolveHttpUrl(detailPageUrl, existingDetail);
+                                    finalVideo = CloudSnapshotMerger.resolveHttpUrl(videoPageUrl, existingVideo);
+
+                                    String finalId = (id != null && !id.isEmpty()) ? id : existingId;
+                                    if (finalId == null || finalId.isEmpty()) finalId = name;
+
+                                    ContentValues cv = new ContentValues();
+                                    cv.put("id", finalId);
+                                    cv.put("name", name);
+                                    cv.put("episode", episode);
+                                    cv.put("progressInMillis", progressInMillis);
+                                    cv.put("durationInMillis", durationInMillis > 0 ? durationInMillis : existingDur);
+                                    cv.put("createdAt", System.currentTimeMillis());
+                                    long storedModifiedAt = Math.max(remoteModifiedAt, remoteVersion.utcMillis);
+                                    effectiveModifiedAt = storedModifiedAt > 0 ? storedModifiedAt : FamilyClock.now(mContext);
+                                    cv.put("modifiedAt", effectiveModifiedAt);
+                                    cv.put("videoPageUrl", finalVideo);
+                                    cv.put("detailPageUrl", finalDetail);
+                                    cv.put("posterUrl", finalPoster);
+                                    if (!isLanSyncEnabled()) return;
+                                    int updated = existingId == null ? 0 : db.updateWithOnConflict(
+                                            "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_REPLACE);
+                                    if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
+                                        throw new IllegalStateException("Record write failed");
+                                    }
+
+                                    // Close write connection first to ensure changes are flushed and locks released
+                                    // before notifying PlaybackSaveGuard and triggering Room to re-query
+                                    try {
+                                        db.close();
+                                        db = null;
+                                    } catch (Exception ignored) {}
+                                    ackStatus = "applied";
+                                    committedRemoteVersion = remoteVersion;
+
+                                    // Throttle UI recomposition: if same episode, only bump UI if integer percentage changed
+                                    shouldBumpUi = true;
+                                    if (existingId != null && episode != null && episode.equals(existingEp)) {
+                                        long effDur = durationInMillis > 0 ? durationInMillis : existingDur;
+                                        if (effDur > 0) {
+                                            int oldPct = (int) (existingProg * 100 / effDur);
+                                            int newPct = (int) (progressInMillis * 100 / effDur);
+                                            if (oldPct == newPct) {
+                                                shouldBumpUi = false;
+                                            }
+                                        }
+                                    }
+                                }
+                            } finally {
+                                if (db != null) {
+                                    try { db.close(); } catch (Exception ignored) {}
                                 }
                             }
+                        }
 
-                            SyncVersion remoteVersion = SyncVersionStore.fromJson(versionJson);
-                            if (remoteVersion == null) remoteVersion = new SyncVersion(Math.max(0L, remoteModifiedAt), 0L, fromDevice);
-                            String localDeviceId = identity.deviceId();
-                            SyncVersion localVersion = SyncVersionStore.get(mContext, name,
-                                    existingDetail == null || existingDetail.isEmpty() ? queryDetailUrl : existingDetail,
-                                    existingModAt, localDeviceId);
-
-                            boolean accept = false;
-                            if (existingId == null) {
-                                accept = true;
-                            } else {
-                                int versionOrder = SyncVersion.compare(remoteVersion.utcMillis, remoteVersion.logicalCounter,
-                                        remoteVersion.deviceId, localVersion.utcMillis, localVersion.logicalCounter,
-                                        localVersion.deviceId);
-                                if (versionOrder > 0) accept = true;
-                            }
-
-                            if (!accept) {
-                                completeIncomingProgress(fromDevice, messageId, "already_current");
-                                Log.d(TAG, "Ignored progress for: " + name + " (remote: " + episode + " @" + (progressInMillis/1000) + "s [mod=" + remoteModifiedAt + "], local: " + existingEp + " @" + (existingProg/1000) + "s [mod=" + existingModAt + "])");
-                                sendProgressAck(fromDevice, messageId, senderIp, "already_current");
-                                return;
-                            }
-
-                            // Preserve valid local URLs if incoming remote values are empty or invalid
-                            String finalPoster = CloudSnapshotMerger.resolveHttpUrl(posterUrl, existingPoster);
-                            String finalDetail = CloudSnapshotMerger.resolveHttpUrl(detailPageUrl, existingDetail);
-                            String finalVideo = CloudSnapshotMerger.resolveHttpUrl(videoPageUrl, existingVideo);
-
-                            String finalId = (id != null && !id.isEmpty()) ? id : existingId;
-                            if (finalId == null || finalId.isEmpty()) finalId = name;
-
-                            ContentValues cv = new ContentValues();
-                            cv.put("id", finalId);
-                            cv.put("name", name);
-                            cv.put("episode", episode);
-                            cv.put("progressInMillis", progressInMillis);
-                            cv.put("durationInMillis", durationInMillis > 0 ? durationInMillis : existingDur);
-                            cv.put("createdAt", System.currentTimeMillis());
-                            long storedModifiedAt = Math.max(remoteModifiedAt, remoteVersion.utcMillis);
-                            long effectiveModifiedAt = storedModifiedAt > 0 ? storedModifiedAt : FamilyClock.now(mContext);
-                            cv.put("modifiedAt", effectiveModifiedAt);
-                            cv.put("videoPageUrl", finalVideo);
-                            cv.put("detailPageUrl", finalDetail);
-                            cv.put("posterUrl", finalPoster);
-                            if (!isLanSyncEnabled()) return;
-                            int updated = existingId == null ? 0 : db.updateWithOnConflict(
-                                    "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_REPLACE);
-                            if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
-                                throw new IllegalStateException("Record write failed");
-                            }
-
-                            // Close write connection first to ensure changes are flushed and locks released
-                            // before notifying PlaybackSaveGuard and triggering Room to re-query
-                            try {
-                                db.close();
-                                db = null;
-                            } catch (Exception ignored) {}
+                        if ("already_current".equals(ackStatus)) {
+                            completeIncomingProgress(fromDevice, messageId, "already_current");
+                            sendProgressAck(fromDevice, messageId, senderIp, "already_current");
+                        } else if ("applied".equals(ackStatus)) {
                             onRemoteProgress(name, effectiveModifiedAt);
                             sHandoff.offer(name, episode, progressInMillis, finalVideo, remoteModifiedAt);
-                            SyncVersionStore.rememberRemote(mContext, name, finalDetail, remoteVersion, localDeviceId);
+                            SyncVersionStore.rememberRemote(mContext, name, finalDetail, committedRemoteVersion, localDeviceId);
                             completeIncomingProgress(fromDevice, messageId, "applied");
                             sendProgressAck(fromDevice, messageId, senderIp, "applied");
-
-                            // Throttle UI recomposition: if same episode, only bump UI if integer percentage changed
-                            boolean shouldBumpUi = true;
-                            if (existingId != null && episode != null && episode.equals(existingEp)) {
-                                long effDur = durationInMillis > 0 ? durationInMillis : existingDur;
-                                if (effDur > 0) {
-                                    int oldPct = (int) (existingProg * 100 / effDur);
-                                    int newPct = (int) (progressInMillis * 100 / effDur);
-                                    if (oldPct == newPct) {
-                                        shouldBumpUi = false;
-                                    }
-                                }
-                            }
-
                             if (shouldBumpUi) {
                                 bumpSyncVersion();
                             }
                             Log.i(TAG, "Synced newer remote progress for: " + name + " " + episode + " @" + (progressInMillis/1000) + "s from " + fromDevice + " (bumpUi=" + shouldBumpUi + ")");
-                        } catch (Exception e) {
-                            Log.w(TAG, "Error writing sync record: " + e.getMessage());
-                        } finally {
-                            if (db != null) {
-                                try { db.close(); } catch (Exception ignored) {}
-                            }
                         }
+                    } catch (Exception e) {
+                        Log.w(TAG, "Error writing sync record: " + e.getMessage());
+                    } finally {
+                        if (claimKey != null) sIncomingProgress.remove(claimKey, "pending");
                     }
                 }
             });
@@ -765,15 +805,12 @@ public class LanSyncManager {
 
                     // Only filter if BOTH episode AND progress within 2 seconds are identical
                     synchronized (LanSyncManager.class) {
-                    if (!critical && dramaName != null && dramaName.equals(sLastSentName)
-                            && episodeName != null && episodeName.equals(sLastSentEpisode)
-                            && Math.abs(progressMs - sLastSentProgressMs) < 2000) {
-                        CloudSyncClient.onCommittedSave(false);
-                        return; // video is paused at same position, avoid spamming LAN
-                    }
-                    sLastSentName = dramaName;
-                    sLastSentEpisode = episodeName;
-                    sLastSentProgressMs = progressMs;
+                        if (!critical && dramaName != null && dramaName.equals(sLastSentName)
+                                && episodeName != null && episodeName.equals(sLastSentEpisode)
+                                && Math.abs(progressMs - sLastSentProgressMs) < 2000) {
+                            CloudSyncClient.onCommittedSave(false);
+                            return; // video is paused at same position, avoid spamming LAN
+                        }
                     }
 
                     JSONObject json = new JSONObject();
@@ -813,6 +850,12 @@ public class LanSyncManager {
                         sPendingProgressRevision.remove(messageId);
                         if (pending != null) pending.cancel(false);
                         if (!critical) CloudSyncClient.onCommittedSave(false);
+                        return;
+                    }
+                    synchronized (LanSyncManager.class) {
+                        sLastSentName = dramaName;
+                        sLastSentEpisode = episodeName;
+                        sLastSentProgressMs = progressMs;
                     }
                     Log.i(TAG, "Broadcasted progress update: " + dramaName + " " + episodeName + " @" + (progressMs/1000) + "s");
                 } catch (Exception e) {

@@ -72,6 +72,8 @@ public final class FamilyIdentity {
     }
 
     public boolean adopt(JSONObject offer) {
+        boolean identityChanged;
+        boolean rosterChanged;
         synchronized (LOCK) {
             String family = offer.optString("familyId", "");
             String secret = offer.optString("familySecret", "");
@@ -81,7 +83,7 @@ public final class FamilyIdentity {
                 return false;
             }
             String current = familyId();
-            boolean identityChanged = family.compareTo(current) <= 0
+            identityChanged = family.compareTo(current) <= 0
                     && (!family.equals(current) || !secret.equals(familySecret()));
             TreeSet<String> oldRoster = new TreeSet<>(peers());
             TreeSet<String> roster = new TreeSet<>(oldRoster);
@@ -90,6 +92,7 @@ public final class FamilyIdentity {
                 String id = devices.optString(i, ""); if (validId(id) && !id.equals(deviceId())) roster.add(id);
             }
             roster.add(from);
+            rosterChanged = !roster.equals(oldRoster);
             JSONArray saved = new JSONArray(); for (String id : roster) saved.put(id);
             SharedPreferences.Editor edit = prefs.edit().putString(PEERS, saved.toString());
             if (family.compareTo(current) <= 0) {
@@ -99,9 +102,10 @@ public final class FamilyIdentity {
                 edit.putString(FAMILY, family).putString(SECRET, secret);
             }
             edit.apply();
-            Log.i("R2Sync", "Family offer accepted: identityChanged=" + identityChanged + " rosterChanged=" + !roster.equals(oldRoster));
-            return identityChanged || !roster.equals(oldRoster);
+            Log.i("R2Sync", "Family offer accepted: identityChanged=" + identityChanged + " rosterChanged=" + rosterChanged);
         }
+        if (identityChanged) CloudSyncClient.cancelPendingCloudSync();
+        return identityChanged || rosterChanged;
     }
 
     public void addPeer(String id) {
@@ -115,7 +119,11 @@ public final class FamilyIdentity {
 
     public void join(String family, String secret, JSONArray devices) {
         if (!validId(family) || !validSecret(secret)) throw new IllegalArgumentException("Invalid family credentials");
+        boolean identityChanged;
         synchronized (LOCK) {
+            String currentFamily = prefs.getString(FAMILY, "");
+            String currentSecret = prefs.getString(SECRET, "");
+            identityChanged = !family.equals(currentFamily) || !secret.equals(currentSecret);
             TreeSet<String> roster = family.equals(prefs.getString(FAMILY, "")) ? new TreeSet<>(peers()) : new TreeSet<>();
             if (devices != null) for (int i = 0; i < devices.length(); i++) {
                 String id = devices.optString(i, "");
@@ -125,6 +133,7 @@ public final class FamilyIdentity {
             prefs.edit().putString(FAMILY, family).putString(SECRET, secret).putString(PEERS, saved.toString())
                     .putLong("familyCreatedAt", System.currentTimeMillis()).remove("cloudAuthRejected").apply();
         }
+        if (identityChanged) CloudSyncClient.cancelPendingCloudSync();
     }
 
     public void adoptSignedInFamily(String family, String secret) {
