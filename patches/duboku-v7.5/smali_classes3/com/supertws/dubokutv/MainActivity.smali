@@ -1058,44 +1058,6 @@
     .line 382
     invoke-virtual {p1, p0, v0}, Lcom/google/android/gms/tasks/Task;->addOnCompleteListener(Landroid/app/Activity;Lcom/google/android/gms/tasks/OnCompleteListener;)Lcom/google/android/gms/tasks/Task;
 
-    const-string v0, "main.onCreate.END"
-
-    invoke-static {v0}, Lcom/supertws/dubokutv/Dbg;->stage(Ljava/lang/String;)V
-
-    sget v0, Lta/e;->e:I
-
-    const-string v1, "main.gT"
-
-    invoke-static {v1, v0}, Lcom/supertws/dubokutv/Dbg;->stage(Ljava/lang/String;I)V
-
-    const-string v0, "window"
-
-    invoke-virtual {p0, v0}, Landroid/app/Activity;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
-
-    move-result-object v0
-
-    check-cast v0, Landroid/view/WindowManager;
-
-    invoke-interface {v0}, Landroid/view/WindowManager;->getDefaultDisplay()Landroid/view/Display;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Landroid/view/Display;->getWidth()I
-
-    move-result v1
-
-    invoke-virtual {v0}, Landroid/view/Display;->getHeight()I
-
-    move-result v0
-
-    mul-int/lit16 v1, v1, 0x2710
-
-    add-int/2addr v1, v0
-
-    const-string v0, "main.screen"
-
-    invoke-static {v0, v1}, Lcom/supertws/dubokutv/Dbg;->stage(Ljava/lang/String;I)V
-
     .line 383
     .line 384
     .line 385

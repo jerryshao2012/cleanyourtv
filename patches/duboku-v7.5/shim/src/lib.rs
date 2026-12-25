@@ -41,7 +41,7 @@ fn utf8_dec(b: &[u8]) -> Option<(usize, u32)> {
         }
         cp = cp << 6 | (cc as u32 & 0x3F);
     }
-    if cp > 0x10_0000 || (0xD800..=0xDFFF).contains(&cp) {
+    if cp > 0x10_FFFF || (0xD800..=0xDFFF).contains(&cp) {
         return None;
     }
     if (n == 2 && cp < 0x80) || (n == 3 && cp < 0x800) || (n == 4 && cp < 0x1_0000) {
@@ -91,7 +91,7 @@ pub extern "C" fn mbsnrtowcs(
     if src.is_null() || unsafe { *src }.is_null() {
         return 0;
     }
-    let mut s = unsafe { *src } as *const u8;
+    let s = unsafe { *src } as *const u8;
     let mut count: SizeT = 0;
     let mut off: SizeT = 0;
     while off < nmc {
@@ -138,7 +138,7 @@ pub extern "C" fn wcsnrtombs(
     let mut tmp = [0u8; 4];
     for i in 0..nwc {
         let cp = unsafe { *ws.add(i) };
-        if cp > 0x10_0000 || (0xD800..=0xDFFF).contains(&cp) {
+        if cp > 0x10_FFFF || (0xD800..=0xDFFF).contains(&cp) {
             unsafe { *src = ws.add(i) };
             return usize::MAX;
         }
@@ -169,5 +169,16 @@ pub extern "C" fn wcsnrtombs(
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
+    // Cargo.toml sets panic = "abort"; trap instead of hanging forever so
+    // failures surface as a crash (SIGTRAP) rather than a black screen.
+    #[cfg(target_arch = "aarch64")]
+    unsafe {
+        core::arch::asm!("brk #0", options(noreturn));
+    }
+    #[cfg(target_arch = "arm")]
+    unsafe {
+        core::arch::asm!("bkpt #0", options(noreturn));
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
     loop {}
 }
