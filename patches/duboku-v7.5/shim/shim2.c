@@ -378,28 +378,97 @@ void _exit(int code) {
 void exit(int code) __attribute__((weak, alias("_exit")));
 
 /* ---------------- kill/tgkill/abort 拦截（定位延迟自毁者） ---------------- */
-extern int getpid(void);
+extern int *__errno(void);
+#define SIG_UNBLOCK_ 1
+
+static int raw_getpid(void) {
+#if defined(__aarch64__)
+    register long x8 __asm__("x8") = 172; /* __NR_getpid */
+    register long x0 __asm__("x0");
+    __asm__ volatile("svc #0" : "=r"(x0) : "r"(x8) : "memory");
+    return (int)x0;
+#else
+    register int r7 __asm__("r7") = 20; /* __NR_getpid arm32 */
+    register int r0 __asm__("r0");
+    __asm__ volatile("svc #0" : "=r"(r0) : "r"(r7) : "memory");
+    return r0;
+#endif
+}
+
+static int raw_gettid(void) {
+#if defined(__aarch64__)
+    register long x8 __asm__("x8") = 178; /* __NR_gettid */
+    register long x0 __asm__("x0");
+    __asm__ volatile("svc #0" : "=r"(x0) : "r"(x8) : "memory");
+    return (int)x0;
+#else
+    register int r7 __asm__("r7") = 224; /* __NR_gettid arm32 */
+    register int r0 __asm__("r0");
+    __asm__ volatile("svc #0" : "=r"(r0) : "r"(r7) : "memory");
+    return r0;
+#endif
+}
+
+static long raw_tgkill(int tgid, int tid, int sig) {
+#if defined(__aarch64__)
+    register long x8 __asm__("x8") = 131; /* __NR_tgkill */
+    register long x0 __asm__("x0") = tgid;
+    register long x1 __asm__("x1") = tid;
+    register long x2 __asm__("x2") = sig;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2) : "memory");
+    return x0;
+#else
+    register int r7 __asm__("r7") = 268; /* __NR_tgkill arm32 */
+    register int r0 __asm__("r0") = tgid;
+    register int r1 __asm__("r1") = tid;
+    register int r2 __asm__("r2") = sig;
+    __asm__ volatile("svc #0" : "+r"(r0) : "r"(r7), "r"(r1), "r"(r2) : "memory");
+    return (long)r0;
+#endif
+}
+
+static void raw_unblock_sigabrt(void) {
+    /* Linux kernel rt_sigprocmask takes an 8-byte little-endian sigset_t on both arm32 and arm64. */
+    u64 mask = 1ULL << (SIGABRT_ - 1);
+#if defined(__aarch64__)
+    register long x8 __asm__("x8") = 135; /* __NR_rt_sigprocmask */
+    register long x0 __asm__("x0") = SIG_UNBLOCK_;
+    register long x1 __asm__("x1") = (long)&mask;
+    register long x2 __asm__("x2") = 0;
+    register long x3 __asm__("x3") = 8;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3) : "memory");
+#else
+    register int r7 __asm__("r7") = 175; /* __NR_rt_sigprocmask arm32 */
+    register int r0 __asm__("r0") = SIG_UNBLOCK_;
+    register int r1 __asm__("r1") = (int)&mask;
+    register int r2 __asm__("r2") = 0;
+    register int r3 __asm__("r3") = 8;
+    __asm__ volatile("svc #0" : "+r"(r0) : "r"(r7), "r"(r1), "r"(r2), "r"(r3) : "memory");
+#endif
+}
+
+static void reset_sigabrt_default(void) {
+    struct shim_sigaction dfl;
+    dfl.sa_sigaction = 0; /* SIG_DFL */
+    dfl.sa_mask = 0;
+    dfl.sa_flags = 0;
+    dfl.sa_restorer = 0;
+    sigaction(SIGABRT_, &dfl, 0);
+}
+
+static int syscall_result(long ret) {
+    if (ret < 0 && ret >= -4095L) {
+        *__errno() = (int)(-ret);
+        return -1;
+    }
+    return (int)ret;
+}
+
 static int read_comm(char *out, int cap) {
     /* /proc/self/task/<decimal-tid>/comm (or /proc/self/comm when tid <= 0) */
     char path[64];
-    int tid;
+    int tid = raw_gettid();
     int fd, n, i = 0;
-    /* gettid = syscall 178 (arm64) / 224 (arm32) */
-#if defined(__aarch64__)
-    {
-        register long x8 __asm__("x8") = 178;
-        register long x0 __asm__("x0");
-        __asm__ volatile("svc #0" : "=r"(x0) : "r"(x8) : "memory");
-        tid = (int)x0;
-    }
-#else
-    {
-        register int r7 __asm__("r7") = 224;
-        register int r0 __asm__("r0");
-        __asm__ volatile("svc #0" : "=r"(r0) : "r"(r7) : "memory");
-        tid = r0;
-    }
-#endif
     n = 0;
     if (tid <= 0) {
         const char *fallback = "/proc/self/comm";
@@ -417,7 +486,7 @@ static int read_comm(char *out, int cap) {
     fd = open(path, 0 /*O_RDONLY*/, 0);
     if (fd < 0) { out[0] = '?'; out[1] = 0; return 1; }
     {
-        int k = 0, c;
+        int k = 0;
         char b[64];
         long r = read(fd, b, 63);
         close(fd);
@@ -450,52 +519,47 @@ static void log_kill(const char *what, int a, int b_) {
 }
 
 int kill(int pid, int sig) {
+    int saved_errno = *__errno();
+    long ret;
     log_kill("NKILL", pid, sig);
-    /* 转发：真正执行 kill —— 用 tgkill syscall（131 arm64 / 261? arm32 用 268? 不确定则 syscall kill=129/37） */
+    *__errno() = saved_errno;
 #if defined(__aarch64__)
     {
         register long x8 __asm__("x8") = 129; /* __NR_kill */
         register long x0 __asm__("x0") = pid;
         register long x1 __asm__("x1") = sig;
-        __asm__ volatile("svc #0" : "=r"(x0) : "r"(x8), "r"(x0), "r"(x1) : "memory");
-        return (int)x0;
+        __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1) : "memory");
+        ret = x0;
     }
 #else
     {
         register int r7 __asm__("r7") = 37; /* __NR_kill arm32 */
         register int r0 __asm__("r0") = pid;
         register int r1 __asm__("r1") = sig;
-        __asm__ volatile("svc #0" : "=r"(r0) : "r"(r7), "r"(r0), "r"(r1) : "memory");
-        return r0;
+        __asm__ volatile("svc #0" : "+r"(r0) : "r"(r7), "r"(r1) : "memory");
+        ret = (long)r0;
     }
 #endif
+    return syscall_result(ret);
 }
 
 int tgkill(int tgid, int tid, int sig) {
+    int saved_errno = *__errno();
     log_kill("NTGKILL", tid, sig);
-#if defined(__aarch64__)
-    {
-        register long x8 __asm__("x8") = 131; /* __NR_tgkill */
-        register long x0 __asm__("x0") = tgid;
-        register long x1 __asm__("x1") = tid;
-        register long x2 __asm__("x2") = sig;
-        __asm__ volatile("svc #0" : "=r"(x0) : "r"(x8), "r"(x0), "r"(x1), "r"(x2) : "memory");
-        return (int)x0;
-    }
-#else
-    {
-        register int r7 __asm__("r7") = 268; /* __NR_tgkill arm32 */
-        register int r0 __asm__("r0") = tgid;
-        register int r1 __asm__("r1") = tid;
-        register int r2 __asm__("r2") = sig;
-        __asm__ volatile("svc #0" : "=r"(r0) : "r"(r7), "r"(r0), "r"(r1), "r"(r2) : "memory");
-        return r0;
-    }
-#endif
+    *__errno() = saved_errno;
+    return syscall_result(raw_tgkill(tgid, tid, sig));
 }
 
 void abort(void) {
-    log_kill("NABORT", 0, 6);
+    int pid = raw_getpid();
+    int tid = raw_gettid();
+    log_kill("NABORT", 0, SIGABRT_);
+    raw_unblock_sigabrt();
+    raw_tgkill(pid, tid, SIGABRT_);
+    /* If SIGABRT was ignored or a custom handler returned, reset to SIG_DFL and re-raise. */
+    reset_sigabrt_default();
+    raw_unblock_sigabrt();
+    raw_tgkill(pid, tid, SIGABRT_);
+    __builtin_trap();
     raw_exit_group(134);
-    for (;;) {}
 }

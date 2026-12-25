@@ -378,7 +378,8 @@ export class RegistrationCoordinator {
       return json({ authorized: !revoked && rows.length === 1 && equalHash(fromHex(rows[0].secret_hash), fromHex(body.secretHash)) });
     }
     if (path === '/family/revoke-many') {
-      if (!Array.isArray(body.familyIds) || body.familyIds.length < 1 || body.familyIds.length > MAX_MERGE_FAMILIES || body.familyIds.some(id => typeof id !== 'string' || !validId(id))) return error(400, 'invalid_request');
+      const clearTarget = body.clearMergeForTargetFamilyId;
+      if (!Array.isArray(body.familyIds) || body.familyIds.length < 1 || body.familyIds.length > MAX_MERGE_FAMILIES || body.familyIds.some(id => typeof id !== 'string' || !validId(id)) || (clearTarget !== undefined && (typeof clearTarget !== 'string' || !validId(clearTarget)))) return error(400, 'invalid_request');
       return this.storage.transactionSync(() => {
         for (const familyId of body.familyIds as string[]) {
           this.sql.exec('INSERT OR IGNORE INTO revoked_families (family_id, revoked_at) VALUES (?, ?)', familyId, Date.now());
@@ -386,7 +387,8 @@ export class RegistrationCoordinator {
           this.sql.exec('DELETE FROM family_credentials WHERE family_id = ?', familyId);
           this.sql.exec('DELETE FROM join_codes WHERE family_id = ?', familyId);
         }
-        return json({ revoked: true });
+        if (clearTarget !== undefined) this.sql.exec('DELETE FROM merge_manifests WHERE target_family_id = ?', clearTarget);
+        return json({ revoked: true, ...(clearTarget !== undefined ? { cleared: true } : {}) });
       });
     }
     if (path === '/merge/mark') {
@@ -760,10 +762,25 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
     const progress = await coordinator(env, 'merge/mark-deleted', { targetFamilyId, sourceFamilyId: source.familyId });
     if (progress.status !== 200) return error(500, 'merge_cleanup_failed');
   }
-  const revoked = await coordinator(env, 'family/revoke-many', { familyIds: sources.map(item => item.familyId) });
+  const revoked = await coordinator(env, 'family/revoke-many', {
+    familyIds: sources.map(item => item.familyId),
+    clearMergeForTargetFamilyId: targetFamilyId
+  });
   if (revoked.status !== 200) return error(500, 'merge_cleanup_failed');
-  const cleared = await coordinator(env, 'merge/clear', { targetFamilyId });
-  if (cleared.status !== 200) return error(500, 'merge_cleanup_failed');
+  let manifestCleared = false;
+  try {
+    manifestCleared = (await revoked.json() as { cleared?: unknown })?.cleared === true;
+  } catch { manifestCleared = false; }
+  if (!manifestCleared) {
+    try {
+      const cleared = await coordinator(env, 'merge/clear', { targetFamilyId });
+      if (cleared.status !== 200) {
+        console.warn(JSON.stringify({ event: 'merge_clear_failed', targetFamilyId, status: cleared.status }));
+      }
+    } catch (err) {
+      console.warn(JSON.stringify({ event: 'merge_clear_failed', targetFamilyId, error: err instanceof Error ? err.message : 'unknown' }));
+    }
+  }
   return json({ cleanedFamilies: sources.map(item => item.familyId) });
 }
 

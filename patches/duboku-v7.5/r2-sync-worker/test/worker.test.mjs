@@ -614,3 +614,109 @@ test('TV OAuth QR flow displays userCode and deviceName, requires explicit POST 
   assert.equal(limitedResp.status, 429);
   e.database.close();
 });
+
+async function setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice) {
+  assert.equal((await create(e, FAMILY)).status, 201);
+  assert.equal((await create(e, sourceFamily, sourceSecret)).status, 201);
+  const code = (await (await call(e, `/v1/families/${sourceFamily}/join-code`, { method: 'POST', auth: sourceSecret })).json()).joinCode;
+  const row = { id: 'm1', name: 'ShowM', episode: '第1集', progressInMillis: 1000, durationInMillis: 10000, createdAt: 1, modifiedAt: 100, videoPageUrl: '', detailPageUrl: '', posterUrl: '', clockVersion: { utcMillis: 100, logicalCounter: 1, deviceId: sourceDevice } };
+  assert.equal((await call(e, `/v2/sync/${sourceFamily}/${sourceDevice}`, { method: 'PUT', auth: sourceSecret, body: { schemaVersion: 2, familyId: sourceFamily, deviceId: sourceDevice, updatedAt: 100, records: [row] } })).status, 204);
+  assert.equal((await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'copy', sourceCodes: [code] } })).status, 200);
+  return code;
+}
+
+test('merge cleanup retries cleanly when family/revoke-many fails before committing, then atomically revokes and clears manifest', async () => {
+  const e = env();
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174051';
+  const sourceSecret = Buffer.alloc(32, 31).toString('base64url');
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174051';
+  const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+  const seenPaths = [];
+  let failRevokeOnce = true;
+  const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+  e.REGISTRATION_COORDINATOR = {
+    getByName(name) {
+      const stub = origGetByName(name);
+      return {
+        async fetch(input, init) {
+          const path = new URL(String(input)).pathname;
+          seenPaths.push(path);
+          if (path === '/family/revoke-many' && failRevokeOnce) {
+            failRevokeOnce = false;
+            return new Response(JSON.stringify({ error: 'injected_revoke_failure' }), { status: 500 });
+          }
+          return stub.fetch(input, init);
+        }
+      };
+    }
+  };
+
+  const first = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(first.status, 500);
+  assert.equal((await first.json()).error, 'merge_cleanup_failed');
+  assert.ok(e.database.prepare('SELECT family_id FROM families WHERE family_id = ?').get(sourceFamily));
+  assert.ok(e.database.prepare('SELECT target_family_id FROM merge_manifests WHERE target_family_id = ?').get(FAMILY));
+
+  seenPaths.length = 0;
+  const retry = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { cleanedFamilies: [sourceFamily] });
+  assert.equal(seenPaths.includes('/merge/clear'), false, 'Atomic revoke-many should clear manifest without a second merge/clear RPC');
+  assert.equal(e.database.prepare('SELECT target_family_id FROM merge_manifests WHERE target_family_id = ?').get(FAMILY), undefined);
+  assert.equal((await call(e, `/v2/sync/${sourceFamily}/${sourceDevice}`, { auth: sourceSecret })).status, 401);
+  assert.equal((await call(e, `/v2/sync/${FAMILY}/${sourceDevice}`, { auth: SECRET })).status, 200);
+  e.database.close();
+});
+
+test('merge cleanup succeeds with warning if post-revoke fallback merge/clear returns non-200 or throws', async () => {
+  for (const mode of ['non200', 'throw']) {
+    const e = env();
+    const sourceFamily = '323e4567-e89b-42d3-a456-426614174052';
+    const sourceSecret = Buffer.alloc(32, 32).toString('base64url');
+    const sourceDevice = '423e4567-e89b-42d3-a456-426614174052';
+    const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+    let mergeClearCalls = 0;
+    const warnings = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(' '));
+    const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+    e.REGISTRATION_COORDINATOR = {
+      getByName(name) {
+        const stub = origGetByName(name);
+        return {
+          async fetch(input, init) {
+            const path = new URL(String(input)).pathname;
+            if (path === '/family/revoke-many') {
+              // Simulate a coordinator that revoked without atomic clear (returns { revoked: true } only)
+              const parsed = JSON.parse(String(init?.body ?? '{}'));
+              delete parsed.clearMergeForTargetFamilyId;
+              return stub.fetch(input, { ...init, body: JSON.stringify(parsed) });
+            }
+            if (path === '/merge/clear') {
+              mergeClearCalls++;
+              if (mode === 'non200') return new Response(JSON.stringify({ error: 'clear_boom' }), { status: 500 });
+              throw new Error('injected merge/clear exception');
+            }
+            return stub.fetch(input, init);
+          }
+        };
+      }
+    };
+
+    try {
+      const cleaned = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+      assert.equal(cleaned.status, 200, `mode=${mode} must not fail after source revocation committed`);
+      assert.deepEqual(await cleaned.json(), { cleanedFamilies: [sourceFamily] });
+      assert.equal(mergeClearCalls, 1);
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /merge_clear_failed/);
+      assert.equal((await call(e, `/v2/sync/${sourceFamily}/${sourceDevice}`, { auth: sourceSecret })).status, 401);
+      assert.equal((await call(e, `/v2/sync/${FAMILY}/${sourceDevice}`, { auth: SECRET })).status, 200);
+    } finally {
+      console.warn = origWarn;
+      e.database.close();
+    }
+  }
+});
