@@ -2,22 +2,26 @@
 """
 patch_dubokutv_so.py — Android 5.1 (API 22) 兼容补丁 for libdubokutv.so
 
-根因：厂商用 NDK r29 按 API 23 编译 libdubokutv.so，其 .dynsym 有 4 个 GLOBAL
-未定义符号是 bionic API 24 才引入的：fseeko / ftello / mbsnrtowcs / wcsnrtombs。
-Android 5.1 的动态链接器在 dlopen 时急切解析全部导入符号（无懒绑定），
+根因：厂商用 NDK r29 按 API 23 编译 libdubokutv.so，其 .dynsym 有 5 个 GLOBAL
+未定义符号是 bionic API 23/24 才引入的：fseeko / ftello / mbsnrtowcs / wcsnrtombs /
+__register_atfork。Android 5.1 的动态链接器在 dlopen 时急切解析全部导入符号（无懒绑定），
 找不到即 dlopen failed: cannot locate symbol "fseeko"
 → System.loadLibrary("dubokutv") 抛 UnsatisfiedLinkError → 应用闪退。
 
-修法：在 .dynstr 内把 4 个符号名原位改写为 API 1 就存在的等价/近似等价短名
+修法：在 .dynstr 内把符号名原位改写为 API 1 就存在的等价/近似等价短名
 （新名均不长于原名，用 NUL 填充，不改任何偏移、不改文件大小）：
 
   fseeko      -> fseek      (arm32/x86 32 位下 off_t 与 long 同宽，LFS 别名，完全等价)
   ftello      -> ftell      (同上)
-  mbsnrtowcs  -> mbsrtowcs  (近似：不限输入字节数；仅 libc++ 宽字符 locale 内部路径)
+  mbsnrtowcs  -> mbsrtowcs  (近似：不限输入字节数；后续由 wire_shim.py 恢复真名)
   wcsnrtombs  -> wcsrtombs  (同上)
+  __register_atfork -> getpid (no-op 替代；后续由 wire_shim.py 恢复真名)
 
 符号版本说明：.so 带 DT_VERNEED(@LIBC)，但 API < 23 的链接器忽略符号版本、
 按裸名解析，因此裸名改写即可命中 Android 5.1 的 libc 导出。
+
+脚本会校验每个预期符号恰好改写一次；任一缺失/重复都会 fail-fast，避免基 APK 更新后静默漏补。
+已改写的库再次运行会因找不到原符号而报错，这是预期行为（请对原始库执行一次）。
 
 用法：python3 patch_dubokutv_so.py <libdubokutv.so> [更多.so...]
 """
@@ -82,6 +86,7 @@ def patch(path: str) -> int:
         raise SystemExit(f"{path}: 找不到 .dynsym/.dynstr")
 
     patched = 0
+    counts = {old: 0 for old in RENAMES}
     region = data[dynstr_off:dynstr_off + dynstr_size]
     for old, (new, note) in RENAMES.items():
         old_b, new_b = old.encode(), new.encode()
@@ -100,14 +105,18 @@ def patch(path: str) -> int:
                 # 原位覆写：新名 + NUL + 剩余填 NUL
                 data[abs_off:abs_off + len(old_b) + 1] = new_b + b"\x00" * (len(old_b) + 1 - len(new_b))
                 region = data[dynstr_off:dynstr_off + dynstr_size]
+                counts[old] += 1
                 print(f"  {path}: offset 0x{abs_off:08x}  {old:<11} -> {new:<10} # {note}")
                 patched += 1
             start = idx + 1
 
-    if patched:
-        with open(path, "wb") as f:
-            f.write(data)
-    print(f"  {path}: 共改写 {patched} 处（预期 4，若某符号本就不存在则少于此数）")
+    bad = {old: n for old, n in counts.items() if n != 1}
+    if bad:
+        raise SystemExit(f"{path}: expected exactly one occurrence of each symbol, got {counts}")
+
+    with open(path, "wb") as f:
+        f.write(data)
+    print(f"  {path}: 共改写 {patched} 处（全部 {len(RENAMES)} 个预期符号各 1 处）")
     return patched
 
 
