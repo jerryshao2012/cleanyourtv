@@ -1013,3 +1013,60 @@ test('/merge/cleanup-status opportunistically prunes expired completed_merge_cle
   assert.deepEqual(remaining.map(r => r.cleanup_key), [activeKey]);
   e.database.close();
 });
+
+test('merge cleanup treats legacy coordinator 404 on /merge/cleanup-status as absent and falls back to /merge/clear while 503 still fails closed', async () => {
+  const e = env();
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174061';
+  const sourceSecret = Buffer.alloc(32, 39).toString('base64url');
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174061';
+  const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+  assert.ok(
+    e.database.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_completed_merge_cleanups_expires_at'").get(),
+    'Expected expires_at index on completed_merge_cleanups'
+  );
+
+  let statusCode = 503;
+  let mergeClearCalls = 0;
+  const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+  e.REGISTRATION_COORDINATOR = {
+    getByName(name) {
+      const stub = origGetByName(name);
+      return {
+        async fetch(input, init) {
+          const path = new URL(String(input)).pathname;
+          if (path === '/merge/cleanup-status') {
+            return new Response(JSON.stringify({ error: statusCode === 404 ? 'not_found' : 'unavailable' }), { status: statusCode });
+          }
+          if (path === '/family/revoke-many') {
+            const parsed = JSON.parse(String(init?.body ?? '{}'));
+            delete parsed.clearMergeForTargetFamilyId;
+            delete parsed.cleanupKey;
+            return stub.fetch(input, { ...init, body: JSON.stringify(parsed) });
+          }
+          if (path === '/merge/clear') mergeClearCalls++;
+          return stub.fetch(input, init);
+        }
+      };
+    }
+  };
+
+  // Non-404 status errors (e.g. 503) must still fail closed with 500 merge_cleanup_failed
+  const outage = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(outage.status, 500);
+  assert.equal((await outage.json()).error, 'merge_cleanup_failed');
+  assert.ok(e.database.prepare('SELECT family_id FROM families WHERE family_id = ?').get(sourceFamily));
+  assert.ok(e.database.prepare('SELECT target_family_id FROM merge_manifests WHERE target_family_id = ?').get(FAMILY));
+
+  // Legacy coordinator returning 404 on /merge/cleanup-status and omitting cleared: true on revoke-many must still complete cleanup via /merge/clear fallback
+  statusCode = 404;
+  const cleaned = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(cleaned.status, 200);
+  assert.deepEqual(await cleaned.json(), { cleanedFamilies: [sourceFamily] });
+  assert.equal(mergeClearCalls, 1);
+  assert.equal(e.database.prepare('SELECT family_id FROM families WHERE family_id = ?').get(sourceFamily), undefined);
+  assert.equal(e.database.prepare('SELECT target_family_id FROM merge_manifests WHERE target_family_id = ?').get(FAMILY), undefined);
+  assert.equal((await call(e, `/v2/sync/${sourceFamily}/${sourceDevice}`, { auth: sourceSecret })).status, 401);
+  assert.equal((await call(e, `/v2/sync/${FAMILY}/${sourceDevice}`, { auth: SECRET })).status, 200);
+  e.database.close();
+});

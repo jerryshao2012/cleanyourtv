@@ -297,6 +297,7 @@ export class RegistrationCoordinator {
     this.sql.exec("CREATE TABLE IF NOT EXISTS merge_manifests (target_family_id TEXT PRIMARY KEY, source_families TEXT NOT NULL, source_fingerprint TEXT NOT NULL, deleted_sources TEXT NOT NULL DEFAULT '[]')");
     if (!this.sql.exec<{ name: string }>('PRAGMA table_info(merge_manifests)').toArray().some(column => column.name === 'deleted_sources')) this.sql.exec("ALTER TABLE merge_manifests ADD COLUMN deleted_sources TEXT NOT NULL DEFAULT '[]'");
     this.sql.exec('CREATE TABLE IF NOT EXISTS completed_merge_cleanups (cleanup_key TEXT PRIMARY KEY, target_family_id TEXT NOT NULL, cleaned_families TEXT NOT NULL, expires_at INTEGER NOT NULL)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS idx_completed_merge_cleanups_expires_at ON completed_merge_cleanups(expires_at)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_sessions (session_hash TEXT PRIMARY KEY, poll_hash TEXT NOT NULL, family_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, status TEXT NOT NULL, provider TEXT, subject TEXT, join_mode INTEGER NOT NULL DEFAULT 0, ticket_hash TEXT, claimed INTEGER NOT NULL DEFAULT 0, device_name TEXT, user_code TEXT, confirm_hash TEXT, pending_provider TEXT, pending_subject TEXT, pending_subject_hash TEXT, pending_display_name TEXT, pending_target_family_id TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_states (state_hash TEXT PRIMARY KEY, session_hash TEXT NOT NULL, provider TEXT NOT NULL, expires_at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_provider_links (provider TEXT NOT NULL, subject TEXT NOT NULL, family_id TEXT NOT NULL, linked_at INTEGER NOT NULL, display_name TEXT, PRIMARY KEY (provider, subject))');
@@ -693,6 +694,7 @@ async function listFamilySnapshots(env: Env, familyId: string): Promise<{ snapsh
 
 async function lookupCompletedCleanup(env: Env, targetFamilyId: string, cleanupKey: string): Promise<string[] | null> {
   const status = await coordinator(env, 'merge/cleanup-status', { targetFamilyId, cleanupKey });
+  if (status.status === 404) return null;
   if (status.status !== 200) throw new Error(`merge cleanup status unavailable: ${status.status}`);
   const payload = await status.json() as { completed?: unknown; cleanedFamilies?: unknown } | null;
   if (!payload || typeof payload !== 'object' || typeof payload.completed !== 'boolean') {
