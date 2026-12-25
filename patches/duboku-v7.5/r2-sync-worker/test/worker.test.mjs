@@ -720,3 +720,136 @@ test('merge cleanup succeeds with warning if post-revoke fallback merge/clear re
     }
   }
 });
+
+test('merge cleanup recovers immediately when family/revoke-many commits in DO then throws', async () => {
+  const e = env();
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174053';
+  const sourceSecret = Buffer.alloc(32, 33).toString('base64url');
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174053';
+  const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+  const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+  e.REGISTRATION_COORDINATOR = {
+    getByName(name) {
+      const stub = origGetByName(name);
+      return {
+        async fetch(input, init) {
+          const path = new URL(String(input)).pathname;
+          if (path === '/family/revoke-many') {
+            const committed = await stub.fetch(input, init);
+            assert.equal(committed.status, 200);
+            throw new Error('simulated post-commit RPC loss');
+          }
+          return stub.fetch(input, init);
+        }
+      };
+    }
+  };
+
+  const cleaned = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(cleaned.status, 200);
+  assert.deepEqual(await cleaned.json(), { cleanedFamilies: [sourceFamily] });
+  assert.equal(e.database.prepare('SELECT family_id FROM families WHERE family_id = ?').get(sourceFamily), undefined);
+  assert.equal(e.database.prepare('SELECT target_family_id FROM merge_manifests WHERE target_family_id = ?').get(FAMILY), undefined);
+  const completedRows = e.database.prepare('SELECT cleanup_key, target_family_id, cleaned_families FROM completed_merge_cleanups').all();
+  assert.equal(completedRows.length, 1);
+  assert.match(completedRows[0].cleanup_key, /^[0-9a-f]{64}$/);
+  assert.equal(JSON.stringify(completedRows[0]).includes(sourceCode.replace(/-/g, '')), false);
+  assert.equal((await call(e, `/v2/sync/${sourceFamily}/${sourceDevice}`, { auth: sourceSecret })).status, 401);
+  assert.equal((await call(e, `/v2/sync/${FAMILY}/${sourceDevice}`, { auth: SECRET })).status, 200);
+  e.database.close();
+});
+
+test('merge cleanup returns 500 merge_cleanup_failed if revoke-many and status probe both throw after commit, then client retry succeeds idempotently', async () => {
+  const e = env();
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174054';
+  const sourceSecret = Buffer.alloc(32, 34).toString('base64url');
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174054';
+  const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+  let failStatusProbeOnce = true;
+  const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+  e.REGISTRATION_COORDINATOR = {
+    getByName(name) {
+      const stub = origGetByName(name);
+      return {
+        async fetch(input, init) {
+          const path = new URL(String(input)).pathname;
+          if (path === '/family/revoke-many') {
+            const committed = await stub.fetch(input, init);
+            assert.equal(committed.status, 200);
+            throw new Error('simulated post-commit RPC loss');
+          }
+          if (path === '/merge/cleanup-status' && failStatusProbeOnce) {
+            failStatusProbeOnce = false;
+            throw new Error('simulated transient status probe outage');
+          }
+          return stub.fetch(input, init);
+        }
+      };
+    }
+  };
+
+  const first = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(first.status, 500);
+  assert.equal((await first.json()).error, 'merge_cleanup_failed');
+
+  // Client retries with the exact same sourceCodes: must return 200 idempotently (NOT 404 invalid_join_code)
+  const retry = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { cleanedFamilies: [sourceFamily] });
+
+  // Bogus/never-merged sourceCodes still returns 404 invalid_join_code
+  const bogus = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: ['2222-2222-2222-2222'], confirmed: true } });
+  assert.equal(bogus.status, 404);
+  assert.equal((await bogus.json()).error, 'invalid_join_code');
+  e.database.close();
+});
+
+test('merge cleanup returns 500 merge_cleanup_failed when family/revoke-many throws before committing and retry completes normally', async () => {
+  const e = env();
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174055';
+  const sourceSecret = Buffer.alloc(32, 35).toString('base64url');
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174055';
+  const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+  let throwBeforeCommitOnce = true;
+  const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+  e.REGISTRATION_COORDINATOR = {
+    getByName(name) {
+      const stub = origGetByName(name);
+      return {
+        async fetch(input, init) {
+          const path = new URL(String(input)).pathname;
+          if (path === '/family/revoke-many' && throwBeforeCommitOnce) {
+            throwBeforeCommitOnce = false;
+            throw new Error('simulated pre-commit RPC failure');
+          }
+          return stub.fetch(input, init);
+        }
+      };
+    }
+  };
+
+  const first = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(first.status, 500);
+  assert.equal((await first.json()).error, 'merge_cleanup_failed');
+  assert.ok(e.database.prepare('SELECT family_id FROM families WHERE family_id = ?').get(sourceFamily));
+  assert.ok(e.database.prepare('SELECT target_family_id FROM merge_manifests WHERE target_family_id = ?').get(FAMILY));
+
+  const retry = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { cleanedFamilies: [sourceFamily] });
+  assert.equal(e.database.prepare('SELECT family_id FROM families WHERE family_id = ?').get(sourceFamily), undefined);
+  assert.equal(e.database.prepare('SELECT target_family_id FROM merge_manifests WHERE target_family_id = ?').get(FAMILY), undefined);
+  e.database.close();
+});
+
+test('merge cleanup rejects bogus never-merged sourceCodes with 404 invalid_join_code', async () => {
+  const e = env();
+  assert.equal((await create(e, FAMILY)).status, 201);
+  const res = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: ['3333-4444-5555-6666'], confirmed: true } });
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).error, 'invalid_join_code');
+  e.database.close();
+});

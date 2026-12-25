@@ -18,7 +18,6 @@ static size_t_ dec(const char **p, const char *end, u32 *out) {
     else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; n = 2; }
     else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; n = 3; }
     else return (size_t_)-1;
-    if (s + n >= end && s + n != end - 1 + 1) { /* 边界在循环里逐字节判断 */ }
     for (int i = 1; i <= n; i++) {
         if (s + i >= end) return (size_t_)-1;
         unsigned char cc = (unsigned char)s[i];

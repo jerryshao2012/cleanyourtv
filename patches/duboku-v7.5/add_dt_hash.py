@@ -17,8 +17,14 @@ UnsatisfiedLinkError: No implementation found for ...TTHp.gT → 启动即崩。
 
 用法：python3 add_dt_hash.py <libdubokutv.so> [更多.so...]
 """
+from pathlib import Path
 import struct
 import sys
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from wire_shim import verify_dt_hash
 
 DT_HASH = 4
 DT_GNU_HASH = 0x6FFFFEF5
@@ -170,20 +176,15 @@ def patch(path):
     with open(path, "wb") as f:
         f.write(data)
 
-    # 自检：模拟 SysV 查找 JNI 导出
-    def lookup(nm: bytes):
-        h = elf_hash(nm)
-        idx = buckets[h % nbucket]
-        while idx:
-            if names[idx] == nm:
-                return idx
-            idx = chains[idx]
-        return None
-
-    ok = lookup(b"Java_com_supertws_dubokutv_data_util_TTHp_gT") is not None
-    print(f"  {path}: nsyms={nsyms} nbucket={nbucket} table={len(table)}B/{region}B "
-          f"DT_GNU_HASH->DT_HASH ✓  gT查找自检 {'PASS' if ok else 'FAIL'}")
-    return ok
+    # 自检：从落盘后的序列化字节反读 DT_HASH，逐项校验全部非空 dynsym 符号及 JNI 导出
+    written = Path(path).read_bytes()
+    checked = verify_dt_hash(
+        written, is64, dynsym, dynstr, off, region,
+        required_names=(b"Java_com_supertws_dubokutv_data_util_TTHp_gT",),
+    )
+    print(f"  {path}: nsyms={nsyms} checked={checked} nbucket={nbucket} table={len(table)}B/{region}B "
+          f"DT_GNU_HASH->DT_HASH ✓  DT_HASH全表+gT自检 PASS")
+    return True
 
 
 if __name__ == "__main__":

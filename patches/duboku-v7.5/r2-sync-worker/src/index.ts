@@ -5,6 +5,7 @@ const MAX_URL = 2048;
 const JOIN_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_MERGE_FAMILIES = 8;
 const MAX_MERGE_SNAPSHOTS = 500;
+const COMPLETED_MERGE_CLEANUP_TTL_MS = 86_400_000;
 const OAUTH_FETCH_TIMEOUT_MS = 10_000;
 
 interface Env {
@@ -295,6 +296,7 @@ export class RegistrationCoordinator {
     this.sql.exec('CREATE INDEX IF NOT EXISTS join_attempts_subject_time ON join_attempts (kind, subject_hash, occurred_at)');
     this.sql.exec("CREATE TABLE IF NOT EXISTS merge_manifests (target_family_id TEXT PRIMARY KEY, source_families TEXT NOT NULL, source_fingerprint TEXT NOT NULL, deleted_sources TEXT NOT NULL DEFAULT '[]')");
     if (!this.sql.exec<{ name: string }>('PRAGMA table_info(merge_manifests)').toArray().some(column => column.name === 'deleted_sources')) this.sql.exec("ALTER TABLE merge_manifests ADD COLUMN deleted_sources TEXT NOT NULL DEFAULT '[]'");
+    this.sql.exec('CREATE TABLE IF NOT EXISTS completed_merge_cleanups (cleanup_key TEXT PRIMARY KEY, target_family_id TEXT NOT NULL, cleaned_families TEXT NOT NULL, expires_at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_sessions (session_hash TEXT PRIMARY KEY, poll_hash TEXT NOT NULL, family_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, status TEXT NOT NULL, provider TEXT, subject TEXT, join_mode INTEGER NOT NULL DEFAULT 0, ticket_hash TEXT, claimed INTEGER NOT NULL DEFAULT 0, device_name TEXT, user_code TEXT, confirm_hash TEXT, pending_provider TEXT, pending_subject TEXT, pending_subject_hash TEXT, pending_display_name TEXT, pending_target_family_id TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_auth_states (state_hash TEXT PRIMARY KEY, session_hash TEXT NOT NULL, provider TEXT NOT NULL, expires_at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS family_provider_links (provider TEXT NOT NULL, subject TEXT NOT NULL, family_id TEXT NOT NULL, linked_at INTEGER NOT NULL, display_name TEXT, PRIMARY KEY (provider, subject))');
@@ -379,17 +381,35 @@ export class RegistrationCoordinator {
     }
     if (path === '/family/revoke-many') {
       const clearTarget = body.clearMergeForTargetFamilyId;
-      if (!Array.isArray(body.familyIds) || body.familyIds.length < 1 || body.familyIds.length > MAX_MERGE_FAMILIES || body.familyIds.some(id => typeof id !== 'string' || !validId(id)) || (clearTarget !== undefined && (typeof clearTarget !== 'string' || !validId(clearTarget)))) return error(400, 'invalid_request');
+      const cleanupKey = body.cleanupKey;
+      if (!Array.isArray(body.familyIds) || body.familyIds.length < 1 || body.familyIds.length > MAX_MERGE_FAMILIES || body.familyIds.some(id => typeof id !== 'string' || !validId(id)) || (clearTarget !== undefined && (typeof clearTarget !== 'string' || !validId(clearTarget))) || (cleanupKey !== undefined && (typeof cleanupKey !== 'string' || !/^[0-9a-f]{64}$/.test(cleanupKey)))) return error(400, 'invalid_request');
       return this.storage.transactionSync(() => {
+        const now = Date.now();
         for (const familyId of body.familyIds as string[]) {
-          this.sql.exec('INSERT OR IGNORE INTO revoked_families (family_id, revoked_at) VALUES (?, ?)', familyId, Date.now());
+          this.sql.exec('INSERT OR IGNORE INTO revoked_families (family_id, revoked_at) VALUES (?, ?)', familyId, now);
           this.sql.exec('DELETE FROM families WHERE family_id = ?', familyId);
           this.sql.exec('DELETE FROM family_credentials WHERE family_id = ?', familyId);
           this.sql.exec('DELETE FROM join_codes WHERE family_id = ?', familyId);
         }
-        if (clearTarget !== undefined) this.sql.exec('DELETE FROM merge_manifests WHERE target_family_id = ?', clearTarget);
+        if (clearTarget !== undefined) {
+          this.sql.exec('DELETE FROM merge_manifests WHERE target_family_id = ?', clearTarget);
+          if (typeof cleanupKey === 'string') {
+            this.sql.exec('DELETE FROM completed_merge_cleanups WHERE expires_at <= ?', now);
+            this.sql.exec('INSERT OR REPLACE INTO completed_merge_cleanups (cleanup_key, target_family_id, cleaned_families, expires_at) VALUES (?, ?, ?, ?)', cleanupKey, clearTarget, JSON.stringify(body.familyIds), now + COMPLETED_MERGE_CLEANUP_TTL_MS);
+          }
+        }
         return json({ revoked: true, ...(clearTarget !== undefined ? { cleared: true } : {}) });
       });
+    }
+    if (path === '/merge/cleanup-status') {
+      if (typeof body.targetFamilyId !== 'string' || !validId(body.targetFamilyId) || typeof body.cleanupKey !== 'string' || !/^[0-9a-f]{64}$/.test(body.cleanupKey)) return error(400, 'invalid_request');
+      const rows = this.sql.exec<{ cleaned_families: string }>('SELECT cleaned_families FROM completed_merge_cleanups WHERE cleanup_key = ? AND target_family_id = ? AND expires_at > ?', body.cleanupKey, body.targetFamilyId, Date.now()).toArray();
+      if (!rows.length) return json({ completed: false });
+      try {
+        const cleanedFamilies = JSON.parse(rows[0].cleaned_families);
+        if (!Array.isArray(cleanedFamilies)) return error(500, 'internal_error');
+        return json({ completed: true, cleanedFamilies });
+      } catch { return error(500, 'internal_error'); }
     }
     if (path === '/merge/mark') {
       if (typeof body.targetFamilyId !== 'string' || !validId(body.targetFamilyId) || !Array.isArray(body.sourceFamilies) || body.sourceFamilies.some(id => typeof id !== 'string' || !validId(id)) || !Array.isArray(body.sourceSnapshotHashes) || body.sourceSnapshotHashes.some(hash => typeof hash !== 'string' || !/^[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9a-f]{64}$/i.test(hash))) return error(400, 'invalid_request');
@@ -668,6 +688,15 @@ async function listFamilySnapshots(env: Env, familyId: string): Promise<{ snapsh
   return { snapshots, fingerprintParts };
 }
 
+async function lookupCompletedCleanup(env: Env, targetFamilyId: string, cleanupKey: string): Promise<string[] | null> {
+  const status = await coordinator(env, 'merge/cleanup-status', { targetFamilyId, cleanupKey });
+  if (status.status !== 200) return null;
+  const payload = await status.json() as { completed?: unknown; cleanedFamilies?: unknown };
+  return payload.completed === true && Array.isArray(payload.cleanedFamilies)
+    ? payload.cleanedFamilies as string[]
+    : null;
+}
+
 async function mergeFamilies(request: Request, env: Env, targetFamilyId: string): Promise<Response> {
   if (!validId(targetFamilyId)) return error(400, 'invalid_path');
   if (!(await authorized(request, targetFamilyId, env))) return error(401, 'unauthorized');
@@ -681,21 +710,44 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
   if (Object.keys(input).sort().join(',') !== expectedKeys || !['preview', 'copy', 'cleanup'].includes(String(input.action)) || !Array.isArray(input.sourceCodes) || input.sourceCodes.length < 1 || input.sourceCodes.length > MAX_MERGE_FAMILIES || input.sourceCodes.some(code => !normalizeJoinCode(code)) || (input.action === 'cleanup' && input.confirmed !== true)) return error(400, 'invalid_request');
   const ip = request.headers.get('CF-Connecting-IP');
   if (!ip || ip.length > 128) return error(400, 'invalid_request');
-  const sources: { familyId: string; familySecret: string }[] = [];
+  const normalizedCodes: string[] = [];
   const seenCodes = new Set<string>();
   for (const rawCode of input.sourceCodes) {
     const code = normalizeJoinCode(rawCode)!;
     if (seenCodes.has(code)) return error(400, 'duplicate_source');
     seenCodes.add(code);
+    normalizedCodes.push(code);
+  }
+  const cleanupKey = input.action === 'cleanup'
+    ? await hashText(`${targetFamilyId}:${[...normalizedCodes].sort().join(',')}`)
+    : undefined;
+  const sources: { familyId: string; familySecret: string }[] = [];
+  for (const code of normalizedCodes) {
     const lookup = await lookupJoinCode(env, code, ip);
-    if (!lookup) return error(404, 'invalid_join_code');
+    if (!lookup) {
+      if (cleanupKey) {
+        try {
+          const completed = await lookupCompletedCleanup(env, targetFamilyId, cleanupKey);
+          if (completed) return json({ cleanedFamilies: completed });
+        } catch { return error(500, 'merge_cleanup_failed'); }
+      }
+      return error(404, 'invalid_join_code');
+    }
     if ('status' in lookup) return error(429, 'rate_limited');
     const source = lookup;
     if (source.familyId === targetFamilyId || source.familyId < targetFamilyId || sources.some(item => item.familyId === source.familyId)) return error(409, 'invalid_family_order');
     let sourceAuthorized: boolean;
     try { sourceAuthorized = await verifySecret(env, source.familyId, hex(await sha256(decodeSecret(source.familySecret)!))); }
     catch { return error(503, 'authorization_unavailable'); }
-    if (!sourceAuthorized) return error(404, 'invalid_join_code');
+    if (!sourceAuthorized) {
+      if (cleanupKey) {
+        try {
+          const completed = await lookupCompletedCleanup(env, targetFamilyId, cleanupKey);
+          if (completed) return json({ cleanedFamilies: completed });
+        } catch { return error(500, 'merge_cleanup_failed'); }
+      }
+      return error(404, 'invalid_join_code');
+    }
     sources.push(source);
   }
   sources.sort((a, b) => a.familyId.localeCompare(b.familyId));
@@ -762,10 +814,21 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
     const progress = await coordinator(env, 'merge/mark-deleted', { targetFamilyId, sourceFamilyId: source.familyId });
     if (progress.status !== 200) return error(500, 'merge_cleanup_failed');
   }
-  const revoked = await coordinator(env, 'family/revoke-many', {
-    familyIds: sources.map(item => item.familyId),
-    clearMergeForTargetFamilyId: targetFamilyId
-  });
+  const familyIds = sources.map(item => item.familyId);
+  let revoked: Response;
+  try {
+    revoked = await coordinator(env, 'family/revoke-many', {
+      familyIds,
+      clearMergeForTargetFamilyId: targetFamilyId,
+      cleanupKey
+    });
+  } catch {
+    try {
+      const completed = await lookupCompletedCleanup(env, targetFamilyId, cleanupKey!);
+      if (completed) return json({ cleanedFamilies: completed });
+    } catch { /* fall through to merge_cleanup_failed */ }
+    return error(500, 'merge_cleanup_failed');
+  }
   if (revoked.status !== 200) return error(500, 'merge_cleanup_failed');
   let manifestCleared = false;
   try {
@@ -781,7 +844,7 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
       console.warn(JSON.stringify({ event: 'merge_clear_failed', targetFamilyId, error: err instanceof Error ? err.message : 'unknown' }));
     }
   }
-  return json({ cleanedFamilies: sources.map(item => item.familyId) });
+  return json({ cleanedFamilies: familyIds });
 }
 
 function authPage(message: string, status = 200, allowForm = false): Response {
