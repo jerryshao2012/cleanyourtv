@@ -1070,3 +1070,123 @@ test('merge cleanup treats legacy coordinator 404 on /merge/cleanup-status as ab
   assert.equal((await call(e, `/v2/sync/${FAMILY}/${sourceDevice}`, { auth: SECRET })).status, 200);
   e.database.close();
 });
+
+test('concurrent cleanup completing before merge/get returns 200 idempotently, genuine missing manifest returns 409, and 503 fails closed with 500', async () => {
+  // 1. Concurrent cleanup commits after lookupJoinCode/verifySecret and before merge/get -> second request gets 200 { cleanedFamilies }
+  {
+    const e = env();
+    const sourceFamily = '323e4567-e89b-42d3-a456-426614174062';
+    const sourceSecret = Buffer.alloc(32, 40).toString('base64url');
+    const sourceDevice = '423e4567-e89b-42d3-a456-426614174062';
+    const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+    let triggerConcurrentWinner = true;
+    const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+    e.REGISTRATION_COORDINATOR = {
+      getByName(name) {
+        const stub = origGetByName(name);
+        return {
+          async fetch(input, init) {
+            const path = new URL(String(input)).pathname;
+            if (path === '/merge/get' && triggerConcurrentWinner) {
+              triggerConcurrentWinner = false;
+              const winner = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+              assert.equal(winner.status, 200);
+              assert.deepEqual(await winner.json(), { cleanedFamilies: [sourceFamily] });
+            }
+            return stub.fetch(input, init);
+          }
+        };
+      }
+    };
+
+    const second = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+    assert.equal(second.status, 200);
+    assert.deepEqual(await second.json(), { cleanedFamilies: [sourceFamily] });
+    e.database.close();
+  }
+
+  // 2. Genuine missing manifest (never copied, no completed cleanup) still returns 409 merge_copy_required
+  {
+    const e = env();
+    const sourceFamily = '323e4567-e89b-42d3-a456-426614174063';
+    const sourceSecret = Buffer.alloc(32, 41).toString('base64url');
+    assert.equal((await create(e, FAMILY)).status, 201);
+    assert.equal((await create(e, sourceFamily, sourceSecret)).status, 201);
+    const sourceCode = (await (await call(e, `/v1/families/${sourceFamily}/join-code`, { method: 'POST', auth: sourceSecret })).json()).joinCode;
+
+    const res = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).error, 'merge_copy_required');
+    e.database.close();
+  }
+
+  // 3. 503 from /merge/cleanup-status during the merge/get-miss check fails closed with 500 merge_cleanup_failed
+  {
+    const e = env();
+    const sourceFamily = '323e4567-e89b-42d3-a456-426614174064';
+    const sourceSecret = Buffer.alloc(32, 42).toString('base64url');
+    const sourceDevice = '423e4567-e89b-42d3-a456-426614174064';
+    const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+    let afterMergeGetMiss = false;
+    const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+    e.REGISTRATION_COORDINATOR = {
+      getByName(name) {
+        const stub = origGetByName(name);
+        return {
+          async fetch(input, init) {
+            const path = new URL(String(input)).pathname;
+            if (path === '/merge/get') {
+              afterMergeGetMiss = true;
+              return new Response(JSON.stringify({ error: 'not_found' }), { status: 404 });
+            }
+            if (path === '/merge/cleanup-status' && afterMergeGetMiss) {
+              return new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 });
+            }
+            return stub.fetch(input, init);
+          }
+        };
+      }
+    };
+
+    const res = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+    assert.equal(res.status, 500);
+    assert.equal((await res.json()).error, 'merge_cleanup_failed');
+    e.database.close();
+  }
+
+  // 4. Concurrent cleanup completing before merge/mark-deleted also returns 200 idempotently
+  {
+    const e = env();
+    const sourceFamily = '323e4567-e89b-42d3-a456-426614174065';
+    const sourceSecret = Buffer.alloc(32, 43).toString('base64url');
+    const sourceDevice = '423e4567-e89b-42d3-a456-426614174065';
+    const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+    let triggerConcurrentWinner = true;
+    const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+    e.REGISTRATION_COORDINATOR = {
+      getByName(name) {
+        const stub = origGetByName(name);
+        return {
+          async fetch(input, init) {
+            const path = new URL(String(input)).pathname;
+            if (path === '/merge/mark-deleted' && triggerConcurrentWinner) {
+              triggerConcurrentWinner = false;
+              const winner = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+              assert.equal(winner.status, 200);
+              assert.deepEqual(await winner.json(), { cleanedFamilies: [sourceFamily] });
+            }
+            return stub.fetch(input, init);
+          }
+        };
+      }
+    };
+
+    const second = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+    assert.equal(second.status, 200);
+    assert.deepEqual(await second.json(), { cleanedFamilies: [sourceFamily] });
+    e.database.close();
+  }
+});

@@ -2,7 +2,7 @@
 
 Implements family registration and per-device snapshots, reusable TV join codes, and explicit multi-family snapshot migration. Ordinary sync only accesses known snapshot keys; the one-time merge API lists only explicitly supplied source-family prefixes. Family-secret hashes, encrypted join-code payloads, registration, rate limits, merge manifests, and revoked-family state live in one SQLite-backed Durable Object. Each authenticated request asks that Durable Object to validate the secret hash and revocation state. The Worker uses no Workers KV binding or KV operations. Snapshot PUTs check the tombstone so a cleaned family cannot recreate its objects or re-register its old identity.
 
-This is the local source configuration. Production deployment `8c506743-98f7-4e74-b3d3-afedc0157ee6` is deployed without a KV binding. The old namespace is intentionally retained while account-level usage is monitored.
+This is the local source configuration. Production has run without a KV binding since the 2026-11-07 migration (historical snapshot `8c506743-98f7-4e74-b3d3-afedc0157ee6`; run `npx wrangler deployments list` for the live version ID). The old namespace is intentionally retained while account-level usage is monitored.
 
 ## Local tests
 
@@ -60,19 +60,23 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(32))' | npx wrangler@lat
 
 Merge uses R2 LIST/GET/PUT/DELETE only after the user explicitly starts the operation. This is the sole exception to the normal-sync no-list rule. The operation is capped at 8 source families and 500 snapshots per family.
 
-Production deployment:
+Production deployment (check the live version ID via `npx wrangler deployments list`):
 
 - Worker URL: `https://cleantv-r2-sync.jerry-shao.workers.dev`
-- 2026-11-09 deployed version (Google/GitHub account-based family claim and same-account TV join): `ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`
-- 2026-11-07 deployed version (KV-free family authorization): `8c506743-98f7-4e74-b3d3-afedc0157ee6`
-- Previous version (join codes / family merge): `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0`
-- Previous progress-sync version (2026-11-05): `511a0c02-cbee-4430-b9d6-87b2ea549918`
+- Historical deployment snapshots:
+  - 2026-11-11 (v2 tie-break idempotency rollout): `ed1b2d63-a679-4819-9272-397996810d8c`
+  - 2026-11-10 (`/v2/sync`-only rollout): `25965d6b-f8ef-4cd5-be10-82e1d45fd1a5`
+  - 2026-11-09 (sync-reliability deployment): `673bcb98-52de-407c-82be-ccaf953188eb`
+  - 2026-11-09 (Google/GitHub account-based family claim and same-account TV join): `ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`
+  - 2026-11-07 (KV-free family authorization): `8c506743-98f7-4e74-b3d3-afedc0157ee6`
+  - 2026-11-07 (join codes / family merge): `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0`
+  - 2026-11-05 (initial progress-sync baseline): `511a0c02-cbee-4430-b9d6-87b2ea549918`
 - Bound private bucket: `cleanyourtv`
 - Registration, family-secret hashes, authorization, join-code, merge manifest and revoked-family coordinator: SQLite-backed Durable Object
 - Workers KV: not bound or used
 - Post-deploy smoke: existing Hisense family registration returned 200, snapshot GET returned 200, snapshot PUT returned 204, Durable Object authorization returned 200; no Worker exceptions observed.
 - Sony Bravia 4K UR3 installed the matching-signature APK by `adb install -r`; code generation displayed successfully on 2026-11-07.
-- Latest production release (2026-11-09): `ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`; 19 Worker tests pass. Google/GitHub associations belong to a family ID: any TV already holding that family ID sees the family's linked provider. Sony completed the QR claim and account lookup for family `214cbca3-5707-46cf-b305-1c4aa924773d`; no snapshot GET was observed during that sign-in, so this confirms account association, not snapshot synchronization.
+- Historical release verification (2026-11-09, `ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`): 19 Worker tests passed at that snapshot. Google/GitHub associations belong to a family ID: any TV already holding that family ID sees the family's linked provider. Sony completed the QR claim and account lookup for family `<family-id>`; no snapshot GET was observed during that sign-in, so this confirms account association, not snapshot synchronization.
 - Universal APK `0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f` is installed with app data preserved on Sony Bravia UR3, Hisense Fire TV, and Xiaomi Mi Box 5 Max. Xiaomi Mi Box 3's manual-install copy is at `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk` in the repository; it was not installed in this rollout.
 
 For a later deployment, confirm the configured bucket belongs to the intended account, then run:
@@ -86,6 +90,6 @@ No S3 credentials, API tokens, family secrets, or other runtime secrets belong i
 
 - Xiaomi Mi Box 3 follow-up verification (2026-11-09): user confirmed both LAN progress sync and QR image display work. The final universal/manual APK is SHA-256 `d7c89dfe3d64ef6de2b149b903dbc45e59006ac590a7873c45e7a8691fb1d740`; the QR SVG is fetched with the native host-scoped TLS compatibility path and embedded into WebView.
 
-Latest sync-reliability deployment (2026-11-09): `673bcb98-52de-407c-82be-ccaf953188eb`. A production `/v2/sync` smoke request using a synthetic invalid credential returned the expected 401 through the deployed Worker and Durable Object authorization path. The universal APK was rebuilt and signed with SHA-256 `00e52be274ca489f1e63c2845737728580edace2f5feda0c09c040ff1d9bc90f`; its three distribution copies match. Sony BRAVIA 4K UR3 (Android TV 10/API 29) accepted `adb install -r` with app data preserved, launched to the home screen, fetched/merged cloud progress and logged a successful cloud upload without a crash. Playback/pause was not exercised to avoid changing the household's viewing history during the smoke check.
+Historical sync-reliability deployment snapshot (2026-11-09): `673bcb98-52de-407c-82be-ccaf953188eb`. A production `/v2/sync` smoke request using a synthetic invalid credential returned the expected 401 through the deployed Worker and Durable Object authorization path. The universal APK was rebuilt and signed with SHA-256 `00e52be274ca489f1e63c2845737728580edace2f5feda0c09c040ff1d9bc90f`; its three distribution copies match. Sony BRAVIA 4K UR3 (Android TV 10/API 29) accepted `adb install -r` with app data preserved, launched to the home screen, fetched/merged cloud progress and logged a successful cloud upload without a crash. Playback/pause was not exercised to avoid changing the household's viewing history during the smoke check.
 
-Latest production deployment (2026-11-10): `25965d6b-f8ef-4cd5-be10-82e1d45fd1a5`. `/v1/sync` returns 404 and unauthenticated `/v2/sync` returns 401. All local Worker and script tests (`test/worker.test.mjs` and `test/configure-kv.test.mjs`) pass.
+Historical `/v2/sync`-only deployment snapshot (2026-11-10): `25965d6b-f8ef-4cd5-be10-82e1d45fd1a5`. `/v1/sync` returns 404 and unauthenticated `/v2/sync` returns 401. All local Worker and script tests (`test/worker.test.mjs` and `test/configure-kv.test.mjs`) pass. For the current live deployment version, run `npx wrangler deployments list`.
