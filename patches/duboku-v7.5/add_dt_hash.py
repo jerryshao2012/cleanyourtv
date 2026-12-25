@@ -68,9 +68,8 @@ def parse(path):
 
     gnuhash = by_type.get(0x6FFFFFF6)          # SHT_GNU_HASH
     dynsym = by_type.get(11)                   # SHT_DYNSYM
-    dynstr = secs[dynsym["link"]] if False else None
     # dynstr: 找被 dynsym 的 link 指向的节
-    o = e_shoff + 0  # 重新精确取 link
+    dynstr = None
     for i, s in enumerate(secs):
         if s["type"] == 11:
             base = e_shoff + i * e_shentsize
@@ -151,7 +150,6 @@ def patch(path):
     table += b"\x00" * (region - len(table))
 
     off = gnuhash["offset"]
-    assert off == gnuhash["addr"] or True
     data[off:off + region] = table
 
     # 改动态段 DT_GNU_HASH -> DT_HASH（值不变）
