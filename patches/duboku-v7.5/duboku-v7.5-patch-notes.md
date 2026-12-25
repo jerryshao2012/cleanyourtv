@@ -534,7 +534,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 
 - 新增独立 `家庭同步` TV launcher 入口，可为当前已配对家庭显示/轮换可手抄加入码，并支持新设备输入加入码；凭据写入 app-private identity，读取已有设备快照后再同步本机数据。
 - 新增多家庭预览、按设备复制快照并读回校验、二次确认清理源前缀/撤销源 family auth 与加入码。Worker 普通同步不执行 R2 LIST；只在明确的 merge 操作中列举输入的源家庭前缀。
-- 新 Worker API 配置随机 Worker secret `JOIN_CODE_KEY`，版本 `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0` 已部署。Sony Bravia 4K UR3、Hisense Fire TV、Xiaomi MiTV-AZFU0 匹配签名覆盖安装并保留数据；三台页面均显示 `214cbca3-5707-46cf-b305-1c4aa924773d`。Hisense 与小米读取已知设备快照并上传成功。Hisense 上误触轮换导致最初加入码失效，随后在 Hisense 兑换新生成的同家庭码成功；小米原先已在目标家庭，无需再次兑换。未执行家庭合并/清理。细节见 [R2_SYNC_IMPLEMENTATION.md §11](R2_SYNC_IMPLEMENTATION.md)。
+- 新 Worker API 配置随机 Worker secret `JOIN_CODE_KEY`，版本 `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0` 已部署。Sony Bravia 4K UR3、Hisense Fire TV、Xiaomi MiTV-AZFU0 匹配签名覆盖安装并保留数据；三台页面均显示 `<family-id>`。Hisense 与小米读取已知设备快照并上传成功。Hisense 上误触轮换导致最初加入码失效，随后在 Hisense 兑换新生成的同家庭码成功；小米原先已在目标家庭，无需再次兑换。未执行家庭合并/清理。细节见 [R2_SYNC_IMPLEMENTATION.md §11](R2_SYNC_IMPLEMENTATION.md)。
 - 家庭同步页默认焦点移至“加入并同步家庭进度”，所有按钮添加高对比焦点描边与白字；更换加入码按钮明确标注旧码失效，并增加二次确认。Sony、Hisense、小米均已保留数据覆盖安装；Sony 实测首次确认只打开警告，按返回不生成新码；三台默认焦点均为“加入并同步家庭进度”。最新 APK：`devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`。
 - Android 8 以下的 Coil 图片请求现统一将 HTTPS URL 降为 HTTP，覆盖云同步引入的非 `pic.dbokutv.com` 海报域名；通用包必须以 minSdk 22 的 `apks/common/Updated独播库TV_v7.5.apk` 为基包，再叠加本目录补丁，确保 Xiaomi 3 API 22 兼容层保留。
 - 2026-11-07 通用包以 API 22 兼容基包重建，并同步到 common 与 MiBox3 USB 路径；三份 APK SHA-256 为 `bd2bfef563e3956a1589f569a4802c96a5006a24b5a309acdaccf54123cce384`。Sony、Hisense 覆盖安装成功；MiBox3 和 5 Max 当时 ADB 不可用，尚未完成这两台的安装与封面实机验证。
@@ -596,10 +596,10 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 ### 家庭同步退出修复与设备发布（2026-11-09）
 
 - Sony 按“家庭”后退出的根因是 `FamilyIdentity` 同时存在于 `classes3.dex` 和 `classes6.dex`：`classes3` 优先加载了旧类，缺少新面板调用的 `enableSyncDefaultsIfUnset(Context)`，触发 `NoSuchMethodError`。修复为两个 dex 使用相同 smali，并在通用构建中逐字节比较 `FamilyIdentity` 的两份实现，同时检查发行目录与 `cleanyourtv` 镜像一致。
-- Sony Bravia UR3 上确认家庭页可正常显示，familyId 为 `214cbca3-5707-46cf-b305-1c4aa924773d`；Worker 日志确认账号授权与家庭账号查询成功。登录期间没有观察到快照 GET，因此本次只确认账号关联和加入家庭，不宣称快照同步已验收。
+- Sony Bravia UR3 上确认家庭页可正常显示，familyId 为 `<family-id>`；Worker 日志确认账号授权与家庭账号查询成功。登录期间没有观察到快照 GET，因此本次只确认账号关联和加入家庭，不宣称快照同步已验收。
 - 通用 APK versionCode 33、minSdk 22，SHA-256：`0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`。保留应用数据覆盖安装到 Sony、Hisense Fire TV（`<hisense-tv-lan-ip>`）及 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`<mibox-5max-lan-ip>`）；三台启动后进程正常。
 - 小米盒子 3 保留手动安装包 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`，与通用包 SHA-256 相同；本轮未对它执行安装。
-- Worker 生产版本：`ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`。家庭面板、开关和 dex 一致性回归测试通过；完整通用 APK 构建成功。
+- 2026-11-09 Worker 部署版本：`ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`（实时版本 ID 以 `npx wrangler deployments list` 为准）。家庭面板、开关和 dex 一致性回归测试通过；完整通用 APK 构建成功。
 
 
 ## 2026-11-09 小米盒子 3 家庭扫码与局域网同步验收
@@ -609,7 +609,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 
 ## 2026-11-16 中国大陆网络环境（苏州海信 VIDAA_TV / HZ55U7E）启动卡顿与全站海报加载专项修复
 
-针对国内网络环境（苏州电信 `llj-5G`，海信电视 `HZ55U7E` / `VIDAA_TV` / `MSD6A848`，Android 8.1.0 API 27，局域网 IP `<tv-lan-ip>`）出现的两个核心问题完成根因定位与通用包补丁修复：
+针对国内网络环境（苏州电信 `<wifi-ssid>`，海信电视 `HZ55U7E` / `VIDAA_TV` / `MSD6A848`，Android 8.1.0 API 27，局域网 IP `<tv-lan-ip>`）出现的两个核心问题完成根因定位与通用包补丁修复：
 
 1. **问题一：启动开屏页（SplashActivity）卡顿 2 分钟才进入首页**
    - **根因**：`SplashActivity.onCreate` 调用了 Google UMP SDK 的 `zzj.requestConsentInfoUpdate()`（连接 `fundingchoicesmessages.google.com` 等 Google 域名）；在国内网络环境下该请求因连接黑洞挂起直至超时，阻塞了跳往 `MainActivity` 的流程。若直接删除 `this.O`（`googleMobileAdsConsentManager`）初始化，则 3 秒定时器触发 `SplashActivity.o()` 读取 `this.O` 时会抛出 `UninitializedPropertyAccessException` 闪退。

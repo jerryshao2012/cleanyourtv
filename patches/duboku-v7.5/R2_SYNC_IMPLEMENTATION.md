@@ -4,7 +4,7 @@
 
 > **验收结果：**Sony 播放并上传《兰香如故》第 47 集、4% 后休眠并停止 app 进程。Sony 报告 `Asleep` 且屏幕关闭时，重启 Hisense app；Worker 实时日志记录成功的 peer snapshot GET，Hisense 观看记录仍显示该剧第 47 集、4%（记录时间 2026-11-05 22:22:34）。随后在 Xiaomi MiTV-AZFU0（Android 14）保留数据覆盖安装，首页、历史及播放器可用，播放《小城良方》第 15 集时进度由 46% 前进到 48%，返回系统首页后 Worker 记录成功 PUT；停止 Xiaomi app 并让设备休眠后，Hisense 重启并再次读取快照。没有清除应用数据或卸载重装。
 
-> **部署：**Worker `https://cleantv-r2-sync.jerry-shao.workers.dev`，当前生产版本 `8c506743-98f7-4e74-b3d3-afedc0157ee6`（2026-11-07 KV 授权迁移）；绑定私有 R2 bucket `cleanyourtv` 和 Durable Object 注册协调器，不绑定 Workers KV。此前含加入码/家庭合并的版本为 `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0`，进度同步基线为 `511a0c02-cbee-4430-b9d6-87b2ea549918`。
+> **部署：**Worker `https://cleantv-r2-sync.jerry-shao.workers.dev`（实时线上版本 ID 以 `npx wrangler deployments list` 为准）；绑定私有 R2 bucket `cleanyourtv` 和 Durable Object 注册协调器，不绑定 Workers KV。历史部署里程碑：2026-11-05 进度同步基线 `511a0c02-cbee-4430-b9d6-87b2ea549918`、2026-11-07 加入码/家庭合并 `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0`、2026-11-07 KV 授权迁移 `8c506743-98f7-4e74-b3d3-afedc0157ee6`（后续按日期记录见下文及 `r2-sync-worker/README.md`）。
 
 > **KV 授权迁移（2026-11-07，已部署）：**`RegistrationCoordinator` 在注册时已将每个家庭的 SHA-256 哈希写入其 SQLite `families` 表；Worker 由该 Durable Object 完成哈希比较和撤销校验，注册、同步读写、加入码兑换、合并及清理路径不访问 KV。现有家庭无需数据迁移或重新加入。版本 `8c506743-98f7-4e74-b3d3-afedc0157ee6` 已上线；Hisense 实测家庭注册 `200`、快照 GET `200`、快照 PUT `204`，DO 授权 `200`，无 Worker 异常。加入码未轮换。旧 KV namespace 保留但未绑定；账号级 KV 用量需要继续观察，告警的日计数将在其所示重置时间后重新开始。授权请求会增加对当前单一协调器 Durable Object 的访问，家庭规模扩大后按 `familyId` 分片。
 
@@ -265,7 +265,7 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 
 ## 11. 电视加入码与多家庭合并
 
-**部署与实机验证（2026-11-07）：**Worker 已设置随机 32-byte `JOIN_CODE_KEY` 并部署为 `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0`。Sony Bravia 4K UR3、Hisense Fire TV 和 Xiaomi MiTV-AZFU0 均以匹配现有证书的覆盖安装保留应用数据；三台设备“家庭同步”页均显示目标 familyId `214cbca3-5707-46cf-b305-1c4aa924773d`，Hisense 与小米的云端读取和本机上传日志均成功。执行时在 Hisense 误点了轮换加入码，故最初提供的加入码已失效；Hisense 随后成功兑换了新生成的同家庭加入码。小米在兑换前已持有目标 familyId 和可用云端凭据，无需重加。未执行 family merge 或清理。原 Hisense 截图保存在执行环境 `/private/tmp/hisense-family-joined.png`。
+**部署与实机验证（2026-11-07）：**Worker 已设置随机 32-byte `JOIN_CODE_KEY` 并部署为 `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0`。Sony Bravia 4K UR3、Hisense Fire TV 和 Xiaomi MiTV-AZFU0 均以匹配现有证书的覆盖安装保留应用数据；三台设备“家庭同步”页均显示目标 familyId `<family-id>`，Hisense 与小米的云端读取和本机上传日志均成功。执行时在 Hisense 误点了轮换加入码，故最初提供的加入码已失效；Hisense 随后成功兑换了新生成的同家庭加入码。小米在兑换前已持有目标 familyId 和可用云端凭据，无需重加。未执行 family merge 或清理。原 Hisense 截图保存在执行环境 `/private/tmp/hisense-family-joined.png`。
 
 **家庭入口可发现性：**在个人菜单中新增“家庭”条目，位置紧跟“设置”；选中后家庭设置显示在右侧内容区。加入码、加入家庭和家庭合并操作复用家庭身份与云同步 API。构建涉及 `ProfileScreens` 枚举、菜单目的地、Compose AndroidView 容器及 `FamilySyncPanel` Java 参考源码和 `smali_classes6` 实际类（打入 APK 的 `classes6.dex`）。当前电视桌面仅保留 `SplashActivity` 主入口；旧 `FamilySyncActivity` 已从 `AndroidManifest.xml`、源码与打包 Smali 中移除，由 `FamilySyncPanel` 取代。Hisense 遥控器回归发现个人菜单到家庭右侧面板的焦点交接仍有问题，不能以静态显示或子页内按钮焦点测试代替完整导航验证。
 
@@ -281,9 +281,9 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 
 **当前电视添加流程与修复（2026-11-09）：**日常添加使用 Google/GitHub 手机扫码。provider association 绑定在 familyId 上；所有已持有该 familyId 的电视都会显示家庭已关联 provider。“继续使用 Google / GitHub 添加电视”表示该家庭账号可继续用于新电视，并不代表当前电视各自执行过 OAuth。新家庭的云端与 LAN 开关默认关闭且禁用；家庭账号关联成功后两项自动开启。当前 Family 面板不显示加入码与合并入口，相关 Worker API 保留作兼容/管理。
 
-Sony 上按“家庭”退出的根因是 `FamilyIdentity` 在 `classes3.dex` 和 `classes6.dex` 不一致：运行时先加载旧 classes3 类，找不到 `enableSyncDefaultsIfUnset(Context)` 并抛出 `NoSuchMethodError`。现已将相同 smali 放入两个 dex，并让 `build_universal_apks.sh` 校验两份 smali 逐字节一致及发行目录与 `cleanyourtv` 镜像一致。Sony 家庭页确认显示 familyId `214cbca3-5707-46cf-b305-1c4aa924773d`；Worker 记录账号授权与账号查询成功，但该次 OAuth 没观察到快照 GET。
+Sony 上按“家庭”退出的根因是 `FamilyIdentity` 在 `classes3.dex` 和 `classes6.dex` 不一致：运行时先加载旧 classes3 类，找不到 `enableSyncDefaultsIfUnset(Context)` 并抛出 `NoSuchMethodError`。现已将相同 smali 放入两个 dex，并让 `build_universal_apks.sh` 校验两份 smali 逐字节一致及发行目录与 `cleanyourtv` 镜像一致。Sony 家庭页确认显示 familyId `<family-id>`；Worker 记录账号授权与账号查询成功，但该次 OAuth 没观察到快照 GET。
 
-Worker 当前生产版本 `ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`。通用 APK versionCode 33 / minSdk 22，SHA-256 `0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`，保留数据安装到 Sony、Hisense Fire TV（`192.168.87.37`）和 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`192.168.87.34`），三台启动后进程正常。小米盒子 3 未安装，手动包为 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`。
+2026-11-09 历史部署快照版本 `ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`（实时版本 ID 以 `npx wrangler deployments list` 为准）。通用 APK versionCode 33 / minSdk 22，SHA-256 `0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`，保留数据安装到 Sony、Hisense Fire TV（`<hisense-tv-lan-ip>`）和 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`<mibox-5max-lan-ip>`），三台启动后进程正常。小米盒子 3 未安装，手动包为 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`。
 
 ### 11.1 旧版加入码 API（当前 UI 不提供）
 
@@ -342,6 +342,6 @@ The QR SVG is fetched by the native family-auth client through the same host-sco
 
 - The user confirmed the Mi Box 3 was manually updated that morning. The Mi Box 3's network ADB is unavailable (see its device notes), so its installed APK hash and per-device playback/sleep/offline/reboot sequence could not be independently checked. Its active LAN peer exchanged synchronization and clock messages, and its R2 snapshot contains schema v2 with the latest observed progress.
 - The prepared Mi Box 3 manual APK is SHA-256 `35a6888532a4a0726bc2480b23cdbe24d54f419cf65ba5f7d1a4c2b7936a42b5`; this identifies the repository artifact, not a hash read back from the box.
-- Production Worker deployment `25965d6b-f8ef-4cd5-be10-82e1d45fd1a5` accepts progress snapshots only at `/v2/sync`. `/v1/sync` returns 404; unauthenticated `/v2/sync` returns 401. The separate `/v1/families` and `/v1/family-auth` routes remain. The four known household R2 snapshots are schema v2. Latest progress was present in Sony and Mi Box 3 snapshots; Hisense and Mi Box 5 LAN logs showed receipt of that update, while their own R2 objects remained older.
+- 2026-11-10 Worker deployment snapshot `25965d6b-f8ef-4cd5-be10-82e1d45fd1a5` (run `npx wrangler deployments list` for the current live version ID) accepts progress snapshots only at `/v2/sync`. `/v1/sync` returns 404; unauthenticated `/v2/sync` returns 401. The separate `/v1/families` and `/v1/family-auth` routes remain. The four known household R2 snapshots are schema v2. Latest progress was present in Sony and Mi Box 3 snapshots; Hisense and Mi Box 5 LAN logs showed receipt of that update, while their own R2 objects remained older.
 - `node --test test/*.test.mjs`: 28 passed, including route retirement, schema validation, authorization, merge ordering, family operations and script parsing. The Worker source/test mirror under `cleanyourtv/patches` matches.
 - The earlier Sony/Hisense/Mi Box 5 runs covered playback, pause, sleep/wake, network loss/recovery and app/process recovery. This pass did not inject selective UDP/ACK packet loss or repeat the full disruptive matrix on Mi Box 3.
