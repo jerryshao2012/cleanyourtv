@@ -185,6 +185,39 @@ class V75FollowupFixesTest(unittest.TestCase):
             self.assertIn("checked=", res.stdout)
             self.assertIn("WIRE OK", res.stdout)
 
+    def test_add_dt_hash_standalone_full_serialized_verify(self):
+        src = (PATCH / "add_dt_hash.py").read_text()
+        self.assertIn("from wire_shim import verify_dt_hash", src)
+        self.assertIn("Java_com_supertws_dubokutv_data_util_TTHp_gT", src)
+
+        base_apk = ROOT / "apks/common/独播库TV_v7.5.apk"
+        if not base_apk.is_file():
+            self.skipTest(f"Baseline APK not present: {base_apk}")
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            arm64_so = td_path / "arm64_libdubokutv.so"
+            v7a_so = td_path / "v7a_libdubokutv.so"
+            with zipfile.ZipFile(base_apk) as zf:
+                arm64_so.write_bytes(zf.read("lib/arm64-v8a/libdubokutv.so"))
+                v7a_so.write_bytes(zf.read("lib/armeabi-v7a/libdubokutv.so"))
+
+            # Run standalone from an unrelated CWD to verify sys.path bootstrap
+            res = subprocess.run(
+                [sys.executable, str(PATCH / "add_dt_hash.py"), str(arm64_so), str(v7a_so)],
+                cwd=str(td_path),
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, f"add_dt_hash.py failed:\n{res.stdout}\n{res.stderr}")
+            self.assertIn("checked=", res.stdout)
+            self.assertIn("ALL PASS", res.stdout)
+            for so_path in (arm64_so, v7a_so):
+                data, is64, _abi, dynsym, dynstr, gnuhash, _dyn_off = wire_shim.load(str(so_path))
+                checked = wire_shim.verify_dt_hash(
+                    data, is64, dynsym, dynstr, gnuhash["offset"], gnuhash["size"],
+                    required_names=(b"Java_com_supertws_dubokutv_data_util_TTHp_gT",),
+                )
+                self.assertGreater(checked, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
