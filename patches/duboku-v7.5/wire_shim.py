@@ -103,6 +103,44 @@ def cstr(data, off):
     return bytes(data[off:data.index(0, off)])
 
 
+def verify_dt_hash(data, is64, dynsym, dynstr, hash_off, hash_size, required_names=()):
+    esize = 24 if is64 else 16
+    nsyms = dynsym["size"] // esize
+    ds_off = dynstr["offset"]
+    nbucket, nchain = struct.unpack_from("<II", data, hash_off)
+    assert nbucket > 0, f"DT_HASH invalid nbucket={nbucket}"
+    assert nchain == nsyms, f"DT_HASH nchain={nchain} != nsyms={nsyms}"
+    assert (2 + nbucket + nchain) * 4 <= hash_size, "DT_HASH exceeds section size"
+    buckets = struct.unpack_from(f"<{nbucket}I", data, hash_off + 8)
+    chains = struct.unpack_from(f"<{nchain}I", data, hash_off + 8 + 4 * nbucket)
+    names = []
+    for i in range(nsyms):
+        st_name, = struct.unpack_from("<I", data, dynsym["offset"] + i * esize)
+        names.append(cstr(data, ds_off + st_name) if st_name else b"")
+
+    def lookup(nm, target_idx=None):
+        idx = buckets[elf_hash(nm) % nbucket]
+        seen = set()
+        while idx:
+            if idx >= nchain or idx in seen:
+                return False
+            seen.add(idx)
+            if names[idx] == nm and (target_idx is None or idx == target_idx):
+                return True
+            idx = chains[idx]
+        return False
+
+    checked = 0
+    for i in range(1, nsyms):
+        if not names[i]:
+            continue
+        assert lookup(names[i], target_idx=i), f"DT_HASH 查不到 dynsym[{i}] {names[i]!r}"
+        checked += 1
+    for nm in required_names:
+        assert lookup(nm), f"DT_HASH 缺少必需符号 {nm!r}"
+    return checked
+
+
 def patch(path):
     size0 = len(open(path, "rb").read())
     data, is64, abi, dynsym, dynstr, gnuhash, dyn_off = load(path)
@@ -171,21 +209,18 @@ def patch(path):
     data[tail:tail + len(expect)] = SHIM + b"\x00" * (len(expect) - len(SHIM))
     assert len(data) == size0, "库名改写改变了文件大小！"
 
-    # 4) 自检
+    # 4) 自检：从写入后的二进制字节反读 DT_HASH，逐项校验全部非空 dynsym 符号及关键恢复符号
     assert cstr(data, ds_off + libm_val) == SHIM.rstrip(b"\x00")
-    def lookup(nm):
-        idx = buckets[elf_hash(nm) % nbucket]
-        while idx:
-            if names[idx] == nm:
-                return True
-            idx = chains[idx]
-        return False
-    for nm in (b"Java_com_supertws_dubokutv_data_util_TTHp_gS",
-               b"mbsnrtowcs", b"wcsnrtombs", b"__register_atfork", b"mbsrtowcs"):
-        assert lookup(nm), f"{path}: 哈希查不到 {nm}"
+    checked = verify_dt_hash(
+        data, is64, dynsym, dynstr, off, region,
+        required_names=(
+            b"Java_com_supertws_dubokutv_data_util_TTHp_gS",
+            b"mbsnrtowcs", b"wcsnrtombs", b"__register_atfork", b"mbsrtowcs",
+        ),
+    )
 
     open(path, "wb").write(data)
-    print(f"  {path}: nsyms={nsyms} nbucket={nbucket} NEEDED libm.so -> libdubokushim.so "
+    print(f"  {path}: nsyms={nsyms} checked={checked} nbucket={nbucket} NEEDED libm.so -> libdubokushim.so "
           f"（d_val=0x{libm_val:x} 未动）size {size0} 不变 ✓")
 
 
