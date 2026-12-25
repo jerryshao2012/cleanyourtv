@@ -21,6 +21,7 @@ wire_shim.py v2 — 把 libdubokushim.so 接入 libdubokutv.so 的依赖链（ar
 
 用法：python3 wire_shim.py <arm64的libdubokutv.so> <v7a的libdubokutv.so>
 """
+from pathlib import Path
 import struct
 import sys
 
@@ -53,7 +54,7 @@ def elf_hash(name: bytes) -> int:
 
 
 def load(path):
-    data = bytearray(open(path, "rb").read())
+    data = bytearray(Path(path).read_bytes())
     is64 = data[4] == 2
     e_machine, = struct.unpack_from("<H", data, 0x12)
     abi = {183: "arm64-v8a", 40: "armeabi-v7a"}.get(e_machine)
@@ -142,8 +143,8 @@ def verify_dt_hash(data, is64, dynsym, dynstr, hash_off, hash_size, required_nam
 
 
 def patch(path):
-    size0 = len(open(path, "rb").read())
     data, is64, abi, dynsym, dynstr, gnuhash, dyn_off = load(path)
+    size0 = len(data)
     ds_off, ds_size = dynstr["offset"], dynstr["size"]
     esize = 24 if is64 else 16
     fmt = "<QQ" if is64 else "<II"
@@ -219,7 +220,7 @@ def patch(path):
         ),
     )
 
-    open(path, "wb").write(data)
+    Path(path).write_bytes(data)
     print(f"  {path}: nsyms={nsyms} checked={checked} nbucket={nbucket} NEEDED libm.so -> libdubokushim.so "
           f"（d_val=0x{libm_val:x} 未动）size {size0} 不变 ✓")
 
