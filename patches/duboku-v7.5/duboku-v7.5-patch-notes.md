@@ -12,7 +12,7 @@ Sony 上复现：历史卡片显示《小城良方》第 22 集，确认后播�
 
 增加 `tests/test_android22_cleartext_policy.py` 防止 API 22 分支回归。修复后从 API 22 通用基包重建了干净 APK，移除临时网络上报诊断类，保留 minSdk 22、原签名和应用数据兼容性。三份交付包 SHA-256：`51c83a7960b3723a9baa15c938770646e7c4681186a89e96ca9acbc7f5bfd677`。小米 3 本机 ADB 不可用，补丁已构建和静态验证，实机回归待用户安装确认。
 
-目标设备：**国行小米盒子 3（64 位 build，Amlogic S905，Android 5.1 / API 22 / arm64-v8a 用户态）**，局域网 IP `192.168.87.47`（MAC `00:9e:c8:31:32:ea`，OUI=Xiaomi Communications ✓）。
+目标设备：**国行小米盒子 3（64 位 build，Amlogic S905，Android 5.1 / API 22 / arm64-v8a 用户态）**，局域网 IP `<tv-lan-ip>`（MAC `<tv-mac>`，OUI=Xiaomi Communications ✓）。
 工作机：开发机，`<debug-host-ip>`，同网段。
 状态：**已完成全链路修复并通过实机验证**（启动、首页、全部分类节目列表加载、视频解码渲染、音频播放与音画同步、退出流程均在小米盒子 3 Android 5.1 实机验证正常；`Dbg` 后台心跳与网络信标已在最终版归零为 no-op）。
 
@@ -41,8 +41,8 @@ Sony 上复现：历史卡片显示《小城良方》第 22 集，确认后播�
   ```
   $ adb devices -l
   List of devices attached
-  192.168.87.47:6087     offline transport_id:1
-  192.168.87.47:6093     offline transport_id:10
+  <tv-lan-ip>:6087     offline transport_id:1
+  <tv-lan-ip>:6093     offline transport_id:10
   ```
 
 - 全部 transport 长期 `offline`，电视端**始终不弹授权确认框**；重启 adbd（关开 ADB 调试开关）后端口仍不通或 offline。判断：国行固件的 adbd 握手被定制/受限，网络 adb 实际不可用。
@@ -384,7 +384,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
      - 在 `p0.smali` 播放器初始化时通过静态方法注入实例。
      - 在 `r.smali` 控制栏渲染管线中，位于“折叠”之后、“后退10秒”之前插入新的 `s.i` 按键组件调用。遥控器左/右方向键自然获得焦点。
 - **实机验证**：
-  - 在局域网 Sony Bravia 4K TV（`192.168.87.232`）上完成在线安装实测。
+  - 在局域网 Sony Bravia 4K TV（`<sony-tv-lan-ip>`）上完成在线安装实测。
   - 播放视频呼出控制栏，按键正确渲染在“折叠”与“后退10秒”之间。
   - 遥控器向右切换焦点至“跳过片头”并点击，播放进度瞬时精准快进 30 秒，画面与进度条同步跳转。
 
@@ -473,7 +473,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
   1. 修正 `r.smali` 中的寄存器分配，在调用 `s;->i(...)` 前正确注入 `sget-object v3, Lcom/supertws/dubokutv/SkipIntroHelper;->INSTANCE:Lcom/supertws/dubokutv/SkipIntroHelper;`。
   2. 将 `smali/coil/fetch/`、`smali_classes4/mc/` 与 `DubokuCompat.smali` 完整纳入构建树并生成全量安装包。
   3. **实机验证**：
-     - 在 Sony Bravia 4K TV（`192.168.87.232`）重新安装并实测：
+     - 在 Sony Bravia 4K TV（`<sony-tv-lan-ip>`）重新安装并实测：
        - 首页所有海报（如《兰香如故》、《早春晴朗》、《花开锦绣》等）全部恢复正常彩色封面，无红“D”图标。
        - 进入详情页并点击“继续播放 第38集 7%”，播放器瞬时顺利打开，画面与音频正常播放，零崩溃。
        - 呼出控制栏，`[ ∨ ] [ 30 ] [ 10 ] [ 15 ]` 焦点与点击快进 30 秒功能均正常无误。
@@ -488,7 +488,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
   1. **`smali/androidx/tv/material3/SurfaceImplKt$handleDPadEnter$2.smali`**：在 `Lz0/c;->d(p1, v2)`（`onKeyEvent`）之前注入一行 `Landroidx/compose/foundation/i;->k(p1, v6, v5)`（Compose Foundation `CombinedClickableElement`）。由于 `d` 处于修饰符链内层且对遥控器确认键 `ACTION_DOWN`/`ACTION_UP` 返回 `Boolean.TRUE` 拦截冒泡，电视遥控器不会双重触发，而触摸屏点击则由外层的 `k` 完整响应。
   2. **`smali_classes3/com/supertws/dubokutv/presentation/utils/d.smali` & `smali_classes4/mc/d.smali`**：让 `utils/d` 同时实现 `Lrb/a;` 接口并复用 `this.f.invoke(Boolean.FALSE)`（等同于短按遥控器确认键：播放时暂停并呼出控制栏，暂停时呼出控制栏或恢复播放），在 `mc/d;->q` 末尾通过 `Landroidx/compose/foundation/i;->j(v0, v9, null, v14, 0x6)` 挂载到播放器根容器。
 - **实机验证（华为平板 Huawei Pad）**：
-  - 通过 FTP（`ftp://192.168.87.24:3721/01_独播库TV_v7.5.apk`）部署至华为平板实机测试，全局导航栏切换、分类筛选标签、影视海报卡片、剧集选集、搜索输入以及视频播放器触屏呼出控制栏/暂停播放/进度控制均完美运行。
+  - 通过 FTP（`ftp://<tablet-lan-ip>:3721/01_独播库TV_v7.5.apk`）部署至华为平板实机测试，全局导航栏切换、分类筛选标签、影视海报卡片、剧集选集、搜索输入以及视频播放器触屏呼出控制栏/暂停播放/进度控制均完美运行。
 
 ### 历史列表集数不匹配与播放按向上键退出到桌面修复（2026-11-04）
 
@@ -513,7 +513,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
   3. **统一签名机制与输出包**：
      - 使用统一 Debug 证书重打包，产物同步更新到 `apks/common/独播库TV_v7.5.apk`、`apks/common/Updated独播库TV_v7.5.apk` 以及 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`。
 - **实机验证**：
-  - 在 Sony Bravia 4K TV（`192.168.87.232`）与 Hisense Fire TV（`192.168.87.37`）实机静默热更安装验证：
+  - 在 Sony Bravia 4K TV（`<sony-tv-lan-ip>`）与 Hisense Fire TV（`<hisense-tv-lan-ip>`）实机静默热更安装验证：
     - 播放视频时连续按遥控器向上键（DPAD_UP）、向下键（DPAD_DOWN）、确认键均能平滑呼出与操作控制栏，无任何崩溃或退回桌面。
     - 点击历史卡片能够准确对应当前集数进行续播。
 
@@ -552,7 +552,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 - 家庭面板按钮聚焦时使用白底黑字，移除黄色边框；未聚焦按钮保持深色底白字。
 - 从个人菜单选中“家庭”时，右侧家庭设置立即显示，菜单焦点不被面板抢走；首次使用也可从该入口直接打开配置。
 - 移除 `FamilySyncActivity` 的 MAIN/LAUNCHER 与 LEANBACK_LAUNCHER intent-filter，桌面只保留 `SplashActivity` 主入口；后续已彻底从 `AndroidManifest.xml`、源码及分发 Smali 中删除该遗留 Activity，统一由 `smali_classes6` 的 `FamilySyncPanel` 承接。
-- Hisense Fire TV（192.168.87.37）覆盖安装、保留家庭数据验证：家庭行显示右侧面板；菜单行白底黑字；按右进入后按钮白底黑字且无黄色边框；启动器查询只返回 `SplashActivity`。 云同步开关可关闭后再恢复为开启。三个分发 APK 与 Hisense 已安装包 SHA-256 均为 `0d7abbbcd73202f1ef5372cbd5a4d32bece9ac6d2baded0efd24657f911d4376`。
+- Hisense Fire TV（`<hisense-tv-lan-ip>`）覆盖安装、保留家庭数据验证：家庭行显示右侧面板；菜单行白底黑字；按右进入后按钮白底黑字且无黄色边框；启动器查询只返回 `SplashActivity`。 云同步开关可关闭后再恢复为开启。三个分发 APK 与 Hisense 已安装包 SHA-256 均为 `0d7abbbcd73202f1ef5372cbd5a4d32bece9ac6d2baded0efd24657f911d4376`。
 
 ### 云同步关闭时禁用云端设置（2026-11-07）
 
@@ -597,7 +597,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 
 - Sony 按“家庭”后退出的根因是 `FamilyIdentity` 同时存在于 `classes3.dex` 和 `classes6.dex`：`classes3` 优先加载了旧类，缺少新面板调用的 `enableSyncDefaultsIfUnset(Context)`，触发 `NoSuchMethodError`。修复为两个 dex 使用相同 smali，并在通用构建中逐字节比较 `FamilyIdentity` 的两份实现，同时检查发行目录与 `cleanyourtv` 镜像一致。
 - Sony Bravia UR3 上确认家庭页可正常显示，familyId 为 `214cbca3-5707-46cf-b305-1c4aa924773d`；Worker 日志确认账号授权与家庭账号查询成功。登录期间没有观察到快照 GET，因此本次只确认账号关联和加入家庭，不宣称快照同步已验收。
-- 通用 APK versionCode 33、minSdk 22，SHA-256：`0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`。保留应用数据覆盖安装到 Sony、Hisense Fire TV（`192.168.87.37`）及 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`192.168.87.34`）；三台启动后进程正常。
+- 通用 APK versionCode 33、minSdk 22，SHA-256：`0a3bb045eac1755919ffa734fa9d63606d31ba4028094691d3a6ae15a2ae8e2f`。保留应用数据覆盖安装到 Sony、Hisense Fire TV（`<hisense-tv-lan-ip>`）及 Xiaomi Mi Box 5 Max / MiTV-AZFU0（`<mibox-5max-lan-ip>`）；三台启动后进程正常。
 - 小米盒子 3 保留手动安装包 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`，与通用包 SHA-256 相同；本轮未对它执行安装。
 - Worker 生产版本：`ebc4b63c-140c-4a98-b9aa-8fcb9d78ce2d`。家庭面板、开关和 dex 一致性回归测试通过；完整通用 APK 构建成功。
 
@@ -609,7 +609,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 
 ## 2026-11-16 中国大陆网络环境（苏州海信 VIDAA_TV / HZ55U7E）启动卡顿与全站海报加载专项修复
 
-针对国内网络环境（苏州电信 `llj-5G`，海信电视 `HZ55U7E` / `VIDAA_TV` / `MSD6A848`，Android 8.1.0 API 27，局域网 IP `192.168.10.5`）出现的两个核心问题完成根因定位与通用包补丁修复：
+针对国内网络环境（苏州电信 `llj-5G`，海信电视 `HZ55U7E` / `VIDAA_TV` / `MSD6A848`，Android 8.1.0 API 27，局域网 IP `<tv-lan-ip>`）出现的两个核心问题完成根因定位与通用包补丁修复：
 
 1. **问题一：启动开屏页（SplashActivity）卡顿 2 分钟才进入首页**
    - **根因**：`SplashActivity.onCreate` 调用了 Google UMP SDK 的 `zzj.requestConsentInfoUpdate()`（连接 `fundingchoicesmessages.google.com` 等 Google 域名）；在国内网络环境下该请求因连接黑洞挂起直至超时，阻塞了跳往 `MainActivity` 的流程。若直接删除 `this.O`（`googleMobileAdsConsentManager`）初始化，则 3 秒定时器触发 `SplashActivity.o()` 读取 `this.O` 时会抛出 `UninitializedPropertyAccessException` 闪退。
@@ -618,7 +618,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 2. **问题二：首页与分类列表（如港剧《玫瑰战争》、动漫《盗妖行》）海报显示为红色 D 占位符或先灰后 D 再慢速闪烁加载**
    - **根因分析**：
      1. **Android 8.1 明文策略拦截**：新增 `res/xml/network_security_config.xml` 配置 `cleartextTrafficPermitted="true"` 并在 `AndroidManifest.xml` 中启用，同时保留 `mc/c.smali` 的 `SDK_INT < 23` 分支以兼容 API 22。
-     2. **本地路由器 DNS 超时与污染**：电视默认 DNS 为路由器 `192.168.10.1`，解析 `*.dbokutv.com` 或 `image.tmdb.org` 时常发生 5~10 秒超时或返回污染 IP，导致 Coil 首轮请求失败先显示 D 占位符。
+     2. **本地路由器 DNS 超时与污染**：电视默认 DNS 为路由器 `<router-lan-ip>`，解析 `*.dbokutv.com` 或 `image.tmdb.org` 时常发生 5~10 秒超时或返回污染 IP，导致 Coil 首轮请求失败先显示 D 占位符。
      3. **全站三大图床域名的差异化限制**（经逆向 `TTHp.gS` 与 `Lta/a` 分块反转 Base64 解码全站 `TnId` 确认）：
         - `image.tmdb.org`（占全站约 90% 封面，含动漫《盗妖行》）：使用 BunnyCDN，国内直连 IP 可达但本地 DNS 易污染；若将全站 240+ 张 `image.tmdb.org` 封面全部强行改写到单节点 `wsrv.nl`，在 48 项并发的动漫列表页会因单主机队列阻塞引发后半段封面（如第 36 项《盗妖行》）超时。
         - `static.dbokutv.com` / `pic.dbokutv.com`（占约 10%）：托管于 Cloudflare，需绕过本地污染 DNS 直连可用 Cloudflare Anycast IP。
@@ -629,7 +629,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
      3. **精准预代理改写（`rewriteChinaImageUrl`）**：在大陆环境下仅对必返 403 的 `iyf.tv` 封面预先改写为 `https://wsrv.nl/?url=`，`image.tmdb.org` 与 `dbokutv.com` 保持高速直连。
      4. **失败自动双镜像回退重试（`executeImageRequest` + `coil/fetch/k.smali`）**：在 Coil 网络执行层注入标准浏览器 `User-Agent` 与 `Referer`，并由 `DubokuCompat.executeImageRequest` 接管请求执行；当任意封面直连发生 `IOException`（超时/重置/握手失败）或非 200/304 状态码时，自动依次回退重试 `https://wsrv.nl/?url=` 与 `https://images.weserv.nl/?url=`，同时通过 `Log.e("DubokuImg", ...)` 记录诊断日志。
 
-- **实机验证与最新产物**：已在苏州海信电视（`192.168.10.5:5555`）实机验证开屏 3 秒直达首页、首页《玫瑰战争》与动漫列表《盗妖行》等全站封面均秒速完整加载。三份通用 APK 最新 SHA-256：`a40c0b8d58c0a3d9609c543834803c604c996a3fe4b8503665a749c83ad4dbbd`。
+- **实机验证与最新产物**：已在苏州海信电视（`<tv-lan-ip>:5555`）实机验证开屏 3 秒直达首页、首页《玫瑰战争》与动漫列表《盗妖行》等全站封面均秒速完整加载。三份通用 APK 最新 SHA-256：`a40c0b8d58c0a3d9609c543834803c604c996a3fe4b8503665a749c83ad4dbbd`。
 
 ### 2026-11-21：Netlify 通用图片反代 + `b0.f(String)` 签名修复 + 失败域名自动记忆
 
