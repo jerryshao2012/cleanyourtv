@@ -416,6 +416,7 @@ export class RegistrationCoordinator {
     }
     if (path === '/merge/mark') {
       if (typeof body.targetFamilyId !== 'string' || !validId(body.targetFamilyId) || !Array.isArray(body.sourceFamilies) || body.sourceFamilies.some(id => typeof id !== 'string' || !validId(id)) || !Array.isArray(body.sourceSnapshotHashes) || body.sourceSnapshotHashes.some(hash => typeof hash !== 'string' || !/^[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9a-f]{64}$/i.test(hash))) return error(400, 'invalid_request');
+      this.sql.exec('DELETE FROM completed_merge_cleanups WHERE expires_at <= ?', Date.now());
       this.sql.exec("INSERT OR REPLACE INTO merge_manifests (target_family_id, source_families, source_fingerprint, deleted_sources) VALUES (?, ?, ?, '[]')", body.targetFamilyId, JSON.stringify(body.sourceFamilies), JSON.stringify(body.sourceSnapshotHashes));
       return json({ saved: true });
     }
@@ -440,6 +441,7 @@ export class RegistrationCoordinator {
     }
     if (path === '/merge/clear') {
       if (typeof body.targetFamilyId !== 'string' || !validId(body.targetFamilyId)) return error(400, 'invalid_request');
+      this.sql.exec('DELETE FROM completed_merge_cleanups WHERE expires_at <= ?', Date.now());
       this.sql.exec('DELETE FROM merge_manifests WHERE target_family_id = ?', body.targetFamilyId);
       return json({ cleared: true });
     }

@@ -1014,6 +1014,48 @@ test('/merge/cleanup-status opportunistically prunes expired completed_merge_cle
   e.database.close();
 });
 
+test('/merge/mark and /merge/clear opportunistically prune expired completed_merge_cleanups rows', async () => {
+  const e = env();
+  const now = Date.now();
+  const expiredMarkKey = 'd'.repeat(64);
+  const expiredClearKey = 'e'.repeat(64);
+  const activeKey = 'f'.repeat(64);
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174069';
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174069';
+  e.database.prepare('INSERT INTO completed_merge_cleanups (cleanup_key, target_family_id, cleaned_families, expires_at) VALUES (?, ?, ?, ?)').run(expiredMarkKey, FAMILY, JSON.stringify([sourceFamily]), now - 1000);
+  e.database.prepare('INSERT INTO completed_merge_cleanups (cleanup_key, target_family_id, cleaned_families, expires_at) VALUES (?, ?, ?, ?)').run(activeKey, FAMILY, JSON.stringify(['323e4567-e89b-42d3-a456-426614174070']), now + 60_000);
+
+  const mark = await e.coordinator.fetch(new Request('https://coordinator/merge/mark', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      targetFamilyId: FAMILY,
+      sourceFamilies: [sourceFamily],
+      sourceSnapshotHashes: [`${sourceFamily}:${sourceDevice}:${'1'.repeat(64)}`]
+    })
+  }));
+  assert.equal(mark.status, 200);
+  assert.deepEqual(await mark.json(), { saved: true });
+  assert.deepEqual(
+    e.database.prepare('SELECT cleanup_key FROM completed_merge_cleanups ORDER BY cleanup_key').all().map(r => r.cleanup_key),
+    [activeKey]
+  );
+
+  e.database.prepare('INSERT INTO completed_merge_cleanups (cleanup_key, target_family_id, cleaned_families, expires_at) VALUES (?, ?, ?, ?)').run(expiredClearKey, FAMILY, JSON.stringify([sourceFamily]), now - 1000);
+  const clear = await e.coordinator.fetch(new Request('https://coordinator/merge/clear', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ targetFamilyId: FAMILY })
+  }));
+  assert.equal(clear.status, 200);
+  assert.deepEqual(await clear.json(), { cleared: true });
+  assert.deepEqual(
+    e.database.prepare('SELECT cleanup_key FROM completed_merge_cleanups ORDER BY cleanup_key').all().map(r => r.cleanup_key),
+    [activeKey]
+  );
+  e.database.close();
+});
+
 test('merge cleanup treats legacy coordinator 404 on /merge/cleanup-status as absent and falls back to /merge/clear while 503 still fails closed', async () => {
   const e = env();
   const sourceFamily = '323e4567-e89b-42d3-a456-426614174061';
