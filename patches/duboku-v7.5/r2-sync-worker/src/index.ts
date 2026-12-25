@@ -731,39 +731,26 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
   const cleanupKey = input.action === 'cleanup'
     ? await hashText(`${targetFamilyId}:${[...normalizedCodes].sort().join(',')}`)
     : undefined;
-  if (cleanupKey) {
+  const completedCleanupResponse = async (): Promise<Response | null> => {
+    if (!cleanupKey) return null;
     try {
       const completed = await lookupCompletedCleanup(env, targetFamilyId, cleanupKey);
-      if (completed) return json({ cleanedFamilies: completed });
+      return completed ? json({ cleanedFamilies: completed }) : null;
     } catch { return error(500, 'merge_cleanup_failed'); }
-  }
+  };
+  const alreadyCompleted = await completedCleanupResponse();
+  if (alreadyCompleted) return alreadyCompleted;
   const sources: { familyId: string; familySecret: string }[] = [];
   for (const code of normalizedCodes) {
     const lookup = await lookupJoinCode(env, code, ip);
-    if (!lookup) {
-      if (cleanupKey) {
-        try {
-          const completed = await lookupCompletedCleanup(env, targetFamilyId, cleanupKey);
-          if (completed) return json({ cleanedFamilies: completed });
-        } catch { return error(500, 'merge_cleanup_failed'); }
-      }
-      return error(404, 'invalid_join_code');
-    }
+    if (!lookup) return (await completedCleanupResponse()) ?? error(404, 'invalid_join_code');
     if ('status' in lookup) return error(429, 'rate_limited');
     const source = lookup;
     if (source.familyId === targetFamilyId || source.familyId < targetFamilyId || sources.some(item => item.familyId === source.familyId)) return error(409, 'invalid_family_order');
     let sourceAuthorized: boolean;
     try { sourceAuthorized = await verifySecret(env, source.familyId, hex(await sha256(decodeSecret(source.familySecret)!))); }
     catch { return error(503, 'authorization_unavailable'); }
-    if (!sourceAuthorized) {
-      if (cleanupKey) {
-        try {
-          const completed = await lookupCompletedCleanup(env, targetFamilyId, cleanupKey);
-          if (completed) return json({ cleanedFamilies: completed });
-        } catch { return error(500, 'merge_cleanup_failed'); }
-      }
-      return error(404, 'invalid_join_code');
-    }
+    if (!sourceAuthorized) return (await completedCleanupResponse()) ?? error(404, 'invalid_join_code');
     sources.push(source);
   }
   sources.sort((a, b) => a.familyId.localeCompare(b.familyId));
@@ -771,7 +758,8 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
   let deletedSources = new Set<string>();
   if (input.action === 'cleanup') {
     const manifestResponse = await coordinator(env, 'merge/get', { targetFamilyId });
-    if (manifestResponse.status !== 200) return error(409, 'merge_copy_required');
+    if (manifestResponse.status === 404) return (await completedCleanupResponse()) ?? error(409, 'merge_copy_required');
+    if (manifestResponse.status !== 200) return error(500, 'merge_cleanup_failed');
     cleanupManifest = await manifestResponse.json() as { sourceFamilies: string[]; sourceSnapshotHashes: string[]; deletedSources?: string[] } as { sourceFamilies: string[]; sourceSnapshotHashes: string[]; deletedSources: string[] };
     deletedSources = new Set(Array.isArray(cleanupManifest.deletedSources) ? cleanupManifest.deletedSources : []);
     if (JSON.stringify(cleanupManifest.sourceFamilies) !== JSON.stringify(sources.map(item => item.familyId))) return error(409, 'source_changed_recopy_required');
@@ -828,6 +816,7 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
       for (const snapshot of loaded.find(item => item.familyId === source.familyId)!.snapshots) await env.R2_BUCKET.delete(`v1/${source.familyId}/${snapshot.deviceId}.json`);
     } catch { return error(500, 'merge_cleanup_failed'); }
     const progress = await coordinator(env, 'merge/mark-deleted', { targetFamilyId, sourceFamilyId: source.familyId });
+    if (progress.status === 404) return (await completedCleanupResponse()) ?? error(500, 'merge_cleanup_failed');
     if (progress.status !== 200) return error(500, 'merge_cleanup_failed');
   }
   const familyIds = sources.map(item => item.familyId);
@@ -839,11 +828,7 @@ async function mergeFamilies(request: Request, env: Env, targetFamilyId: string)
       cleanupKey
     });
   } catch {
-    try {
-      const completed = await lookupCompletedCleanup(env, targetFamilyId, cleanupKey!);
-      if (completed) return json({ cleanedFamilies: completed });
-    } catch { /* fall through to merge_cleanup_failed */ }
-    return error(500, 'merge_cleanup_failed');
+    return (await completedCleanupResponse()) ?? error(500, 'merge_cleanup_failed');
   }
   if (revoked.status !== 200) return error(500, 'merge_cleanup_failed');
   let manifestCleared = false;

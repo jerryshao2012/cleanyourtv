@@ -9,6 +9,7 @@ class PlaybackWriteOrderTest(unittest.TestCase):
         smali = (Path(__file__).resolve().parents[1] / 'smali/androidx/work/impl/model/b.smali').read_text()
         sql = re.search(r'const-string v0, "(INSERT OR REPLACE INTO `records`[^\"]+)"', smali).group(1)
         db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
         db.execute('CREATE TABLE records (id TEXT PRIMARY KEY, name TEXT, episode TEXT, progressInMillis INTEGER, durationInMillis INTEGER, createdAt INTEGER, modifiedAt INTEGER, videoPageUrl TEXT, detailPageUrl TEXT, posterUrl TEXT)')
         row = ('id', 'show', '28', 2000, 10000, 1, 200, '', 'detail', '')
         db.execute(sql, row)
