@@ -767,6 +767,7 @@ test('merge cleanup returns 500 merge_cleanup_failed if revoke-many and status p
   const sourceDevice = '423e4567-e89b-42d3-a456-426614174054';
   const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
 
+  let revokeCommitted = false;
   let failStatusProbeOnce = true;
   const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
   e.REGISTRATION_COORDINATOR = {
@@ -778,9 +779,10 @@ test('merge cleanup returns 500 merge_cleanup_failed if revoke-many and status p
           if (path === '/family/revoke-many') {
             const committed = await stub.fetch(input, init);
             assert.equal(committed.status, 200);
+            revokeCommitted = true;
             throw new Error('simulated post-commit RPC loss');
           }
-          if (path === '/merge/cleanup-status' && failStatusProbeOnce) {
+          if (path === '/merge/cleanup-status' && revokeCommitted && failStatusProbeOnce) {
             failStatusProbeOnce = false;
             throw new Error('simulated transient status probe outage');
           }
@@ -791,6 +793,7 @@ test('merge cleanup returns 500 merge_cleanup_failed if revoke-many and status p
   };
 
   const first = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(revokeCommitted, true);
   assert.equal(first.status, 500);
   assert.equal((await first.json()).error, 'merge_cleanup_failed');
 
@@ -851,5 +854,162 @@ test('merge cleanup rejects bogus never-merged sourceCodes with 404 invalid_join
   const res = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: ['3333-4444-5555-6666'], confirmed: true } });
   assert.equal(res.status, 404);
   assert.equal((await res.json()).error, 'invalid_join_code');
+  e.database.close();
+});
+
+test('merge cleanup retry returns 500 merge_cleanup_failed when /merge/cleanup-status returns 503 Response, then 200 on recovery', async () => {
+  const e = env();
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174056';
+  const sourceSecret = Buffer.alloc(32, 36).toString('base64url');
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174056';
+  const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+  const initial = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(initial.status, 200);
+  assert.deepEqual(await initial.json(), { cleanedFamilies: [sourceFamily] });
+
+  let statusMode = 'prelookup-503';
+  let statusCalls = 0;
+  const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+  e.REGISTRATION_COORDINATOR = {
+    getByName(name) {
+      const stub = origGetByName(name);
+      return {
+        async fetch(input, init) {
+          const path = new URL(String(input)).pathname;
+          if (path === '/merge/cleanup-status') {
+            statusCalls++;
+            if (statusMode === 'prelookup-503') return new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 });
+            if (statusMode === 'fallback-503') {
+              // Simulate concurrent race: pre-lookup misses, lookupJoinCode misses, fallback probe gets 503
+              if (statusCalls === 1) return Response.json({ completed: false });
+              return new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 });
+            }
+          }
+          return stub.fetch(input, init);
+        }
+      };
+    }
+  };
+
+  const prelookupOutage = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(prelookupOutage.status, 500);
+  assert.equal((await prelookupOutage.json()).error, 'merge_cleanup_failed');
+
+  statusMode = 'fallback-503';
+  statusCalls = 0;
+  const fallbackOutage = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(fallbackOutage.status, 500);
+  assert.equal((await fallbackOutage.json()).error, 'merge_cleanup_failed');
+  assert.equal(statusCalls, 2);
+
+  statusMode = 'ok';
+  const recovered = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(await recovered.json(), { cleanedFamilies: [sourceFamily] });
+  e.database.close();
+});
+
+test('merge cleanup returns 500 merge_cleanup_failed when /merge/cleanup-status returns 503 Response during post-revoke-many-throw recovery', async () => {
+  const e = env();
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174057';
+  const sourceSecret = Buffer.alloc(32, 37).toString('base64url');
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174057';
+  const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+  let revokeCommitted = false;
+  let return503AfterRevoke = true;
+  const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+  e.REGISTRATION_COORDINATOR = {
+    getByName(name) {
+      const stub = origGetByName(name);
+      return {
+        async fetch(input, init) {
+          const path = new URL(String(input)).pathname;
+          if (path === '/family/revoke-many') {
+            const committed = await stub.fetch(input, init);
+            assert.equal(committed.status, 200);
+            revokeCommitted = true;
+            throw new Error('simulated post-commit RPC loss');
+          }
+          if (path === '/merge/cleanup-status' && revokeCommitted && return503AfterRevoke) {
+            return503AfterRevoke = false;
+            return new Response(JSON.stringify({ error: 'unavailable' }), { status: 503 });
+          }
+          return stub.fetch(input, init);
+        }
+      };
+    }
+  };
+
+  const first = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(revokeCommitted, true);
+  assert.equal(first.status, 500);
+  assert.equal((await first.json()).error, 'merge_cleanup_failed');
+
+  const retry = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { cleanedFamilies: [sourceFamily] });
+  e.database.close();
+});
+
+test('merge cleanup retry returns 200 idempotently even when IP join-code lookup rate limit is exhausted', async () => {
+  const e = env();
+  const sourceFamily = '323e4567-e89b-42d3-a456-426614174058';
+  const sourceSecret = Buffer.alloc(32, 38).toString('base64url');
+  const sourceDevice = '423e4567-e89b-42d3-a456-426614174058';
+  const sourceCode = await setupCopiedMerge(e, sourceFamily, sourceSecret, sourceDevice);
+
+  const initial = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(initial.status, 200);
+  assert.deepEqual(await initial.json(), { cleanedFamilies: [sourceFamily] });
+
+  // Exhaust the 30/hour IP lookup limit on the same IP
+  for (let i = 0; i < 30; i++) {
+    const res = await call(e, '/v1/families/join', { method: 'POST', body: { joinCode: '2222-2222-2222-2222' }, auth: null });
+    if (res.status === 429) break;
+  }
+  assert.equal((await call(e, '/v1/families/join', { method: 'POST', body: { joinCode: '2222-2222-2222-2222' }, auth: null })).status, 429);
+
+  let lookupCalls = 0;
+  const origGetByName = e.REGISTRATION_COORDINATOR.getByName.bind(e.REGISTRATION_COORDINATOR);
+  e.REGISTRATION_COORDINATOR = {
+    getByName(name) {
+      const stub = origGetByName(name);
+      return {
+        async fetch(input, init) {
+          if (new URL(String(input)).pathname === '/join-code/lookup') lookupCalls++;
+          return stub.fetch(input, init);
+        }
+      };
+    }
+  };
+
+  const retry = await call(e, `/v1/families/${FAMILY}/merge`, { method: 'POST', body: { action: 'cleanup', sourceCodes: [sourceCode], confirmed: true } });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { cleanedFamilies: [sourceFamily] });
+  assert.equal(lookupCalls, 0, 'Completed cleanup retry must not hit /join-code/lookup');
+  e.database.close();
+});
+
+test('/merge/cleanup-status opportunistically prunes expired completed_merge_cleanups rows', async () => {
+  const e = env();
+  const now = Date.now();
+  const expiredKey = 'a'.repeat(64);
+  const activeKey = 'b'.repeat(64);
+  const probeKey = 'c'.repeat(64);
+  e.database.prepare('INSERT INTO completed_merge_cleanups (cleanup_key, target_family_id, cleaned_families, expires_at) VALUES (?, ?, ?, ?)').run(expiredKey, FAMILY, JSON.stringify(['323e4567-e89b-42d3-a456-426614174059']), now - 1000);
+  e.database.prepare('INSERT INTO completed_merge_cleanups (cleanup_key, target_family_id, cleaned_families, expires_at) VALUES (?, ?, ?, ?)').run(activeKey, FAMILY, JSON.stringify(['323e4567-e89b-42d3-a456-426614174060']), now + 60_000);
+
+  const probe = await e.coordinator.fetch(new Request('https://coordinator/merge/cleanup-status', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ targetFamilyId: FAMILY, cleanupKey: probeKey })
+  }));
+  assert.equal(probe.status, 200);
+  assert.deepEqual(await probe.json(), { completed: false });
+
+  const remaining = e.database.prepare('SELECT cleanup_key FROM completed_merge_cleanups ORDER BY cleanup_key').all();
+  assert.deepEqual(remaining.map(r => r.cleanup_key), [activeKey]);
   e.database.close();
 });
