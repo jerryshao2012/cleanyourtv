@@ -2,16 +2,22 @@
 """Build-time Smali-vs-APK DEX ABI verifier.
 
 Parses all DEX files directly from the base APK using pure Python (struct + zipfile),
-overlays all patched smali declarations under patches/duboku-v7.5/smali*/, and audits
-every invoke-* instruction across patched smali files for:
+overlays all patched smali declarations under patches/duboku-v7.5/smali*/ (plus any
+--extra-smali files), and audits every invoke-* and field (iget*/iput*/sget*/sput*)
+instruction across patched and extra smali files for:
   1. invoke-interface targeting a non-interface class
   2. invoke-virtual / invoke-direct / invoke-super targeting an interface
   3. Missing (methodName, descriptor) on known APK/patched classes and their
-     superclass/interface chains.
+     superclass/interface chains
+  4. Missing (fieldName, fieldType) or static-vs-instance mismatch on known
+     APK/patched classes and their superclass/interface chains.
 """
 
+import argparse
 from collections import deque
+import contextlib
 from dataclasses import dataclass, field
+import io
 from pathlib import Path
 import re
 import struct
@@ -23,6 +29,7 @@ import zipfile
 PATCH_DIR = Path(__file__).resolve().parents[1]
 ROOT_DIR = PATCH_DIR.parents[2]
 DEFAULT_BASE_APK = ROOT_DIR / "apks/common/独播库TV_v7.5.apk"
+UPDATED_BASE_APK = ROOT_DIR / "apks/common/Updated独播库TV_v7.5.apk"
 
 ACC_STATIC = 0x0008
 ACC_INTERFACE = 0x0200
@@ -62,9 +69,14 @@ INVOKE_RE = re.compile(
     r"^\s*(invoke-(?:interface|virtual|direct|super|static)(?:/range)?)\s+"
     r"\{[^}]*\},\s*(\S+)->([^\s(]+)(\(\S*\)\S+)"
 )
+FIELD_OP_RE = re.compile(
+    r"^\s*([is](?:get|put)(?:-(?:wide|object|boolean|byte|char|short))?)\s+"
+    r"[^,]+,\s*(?:[^,]+,\s*)?(\S+)->([^\s:]+):([^\s#]+)"
+)
 CLASS_RE = re.compile(r"^\.class\s+(.*)\s+(L[^;]+;)\s*$")
 SUPER_RE = re.compile(r"^\.super\s+(L[^;]+;)\s*$")
 IMPLEMENTS_RE = re.compile(r"^\.implements\s+(L[^;]+;)\s*$")
+FIELD_RE = re.compile(r"^\.field\s+(?:([^:=]+?)\s+)?([^\s:=]+):([^\s=#]+)(?:\s*=.*)?\s*$")
 METHOD_RE = re.compile(r"^\.method\s+(?:(.*)\s+)?([^\s(]+)(\(\S*\)\S+)\s*$")
 
 
@@ -76,6 +88,8 @@ class ClassInfo:
     interfaces: list[str] = field(default_factory=list)
     static_methods: set[tuple[str, str]] = field(default_factory=set)
     instance_methods: set[tuple[str, str]] = field(default_factory=set)
+    static_fields: set[tuple[str, str]] = field(default_factory=set)
+    instance_fields: set[tuple[str, str]] = field(default_factory=set)
 
 
 def _read_uleb128(data: bytes, pos: int) -> tuple[int, int]:
@@ -102,7 +116,7 @@ def _parse_dex_bytes(data: bytes, classes: dict[str, ClassInfo]) -> None:
         string_ids_size, string_ids_off,
         type_ids_size, type_ids_off,
         proto_ids_size, proto_ids_off,
-        _field_ids_size, _field_ids_off,
+        field_ids_size, field_ids_off,
         method_ids_size, method_ids_off,
         class_defs_size, class_defs_off,
     ) = struct.unpack_from("<12I", data, 56)
@@ -145,6 +159,17 @@ def _parse_dex_bytes(data: bytes, classes: dict[str, ClassInfo]) -> None:
         proto_cache[idx] = p
         return p
 
+    field_cache: dict[int, tuple[str, str]] = {}
+
+    def get_field_sig(idx: int) -> tuple[str, str]:
+        sig = field_cache.get(idx)
+        if sig is not None:
+            return sig
+        _c_idx, type_idx, name_idx = struct.unpack_from("<HHI", data, field_ids_off + idx * 8)
+        sig = (get_str(name_idx), get_type(type_idx))
+        field_cache[idx] = sig
+        return sig
+
     method_cache: dict[int, tuple[str, str]] = {}
 
     def get_method_sig(idx: int) -> tuple[str, str]:
@@ -172,6 +197,8 @@ def _parse_dex_bytes(data: bytes, classes: dict[str, ClassInfo]) -> None:
 
         static_methods: set[tuple[str, str]] = set()
         instance_methods: set[tuple[str, str]] = set()
+        static_fields: set[tuple[str, str]] = set()
+        instance_fields: set[tuple[str, str]] = set()
 
         if class_data_off != 0:
             pos = class_data_off
@@ -180,10 +207,27 @@ def _parse_dex_bytes(data: bytes, classes: dict[str, ClassInfo]) -> None:
             direct_methods_sz, pos = _read_uleb128(data, pos)
             virtual_methods_sz, pos = _read_uleb128(data, pos)
 
-            # Skip encoded_field entries (2 ULEB128s each)
-            for _ in range(static_fields_sz + inst_fields_sz):
-                _, pos = _read_uleb128(data, pos)
-                _, pos = _read_uleb128(data, pos)
+            fidx = 0
+            for _ in range(static_fields_sz):
+                diff, pos = _read_uleb128(data, pos)
+                fidx += diff
+                fflags, pos = _read_uleb128(data, pos)
+                sig = get_field_sig(fidx)
+                if fflags & ACC_STATIC:
+                    static_fields.add(sig)
+                else:
+                    instance_fields.add(sig)
+
+            fidx = 0
+            for _ in range(inst_fields_sz):
+                diff, pos = _read_uleb128(data, pos)
+                fidx += diff
+                fflags, pos = _read_uleb128(data, pos)
+                sig = get_field_sig(fidx)
+                if fflags & ACC_STATIC:
+                    static_fields.add(sig)
+                else:
+                    instance_fields.add(sig)
 
             midx = 0
             for _ in range(direct_methods_sz):
@@ -216,6 +260,8 @@ def _parse_dex_bytes(data: bytes, classes: dict[str, ClassInfo]) -> None:
             interfaces=ifaces,
             static_methods=static_methods,
             instance_methods=instance_methods,
+            static_fields=static_fields,
+            instance_fields=instance_fields,
         )
 
 
@@ -237,6 +283,8 @@ def parse_smali_declaration(smali_text: str) -> ClassInfo | None:
     interfaces: list[str] = []
     static_methods: set[tuple[str, str]] = set()
     instance_methods: set[tuple[str, str]] = set()
+    static_fields: set[tuple[str, str]] = set()
+    instance_fields: set[tuple[str, str]] = set()
 
     for line in smali_text.splitlines():
         if line.startswith(".class "):
@@ -253,6 +301,15 @@ def parse_smali_declaration(smali_text: str) -> ClassInfo | None:
             m = IMPLEMENTS_RE.match(line)
             if m:
                 interfaces.append(m.group(1))
+        elif line.startswith(".field "):
+            m = FIELD_RE.match(line)
+            if m:
+                flags = (m.group(1) or "").split()
+                sig = (m.group(2), m.group(3))
+                if "static" in flags:
+                    static_fields.add(sig)
+                else:
+                    instance_fields.add(sig)
         elif line.startswith(".method "):
             m = METHOD_RE.match(line)
             if m:
@@ -272,6 +329,8 @@ def parse_smali_declaration(smali_text: str) -> ClassInfo | None:
         interfaces=interfaces,
         static_methods=static_methods,
         instance_methods=instance_methods,
+        static_fields=static_fields,
+        instance_fields=instance_fields,
     )
 
 
@@ -280,6 +339,18 @@ def collect_smali_files(smali_root: Path) -> list[Path]:
     for d in sorted(smali_root.glob("smali*")):
         if d.is_dir():
             files.extend(sorted(d.rglob("*.smali")))
+    return files
+
+
+def collect_extra_smali_files(extra_paths: list[Path] | tuple[Path, ...]) -> list[Path]:
+    files: list[Path] = []
+    for path in extra_paths:
+        if path.is_file():
+            files.append(path)
+        elif path.is_dir():
+            files.extend(sorted(path.rglob("*.smali")))
+        else:
+            raise FileNotFoundError(f"Extra smali path not found: {path}")
     return files
 
 
@@ -341,85 +412,204 @@ def _method_exists_in_hierarchy(
     return saw_unknown_external
 
 
+def _resolve_field_in_hierarchy(
+    target: str,
+    sig: tuple[str, str],
+    is_static: bool,
+    classes: dict[str, ClassInfo],
+) -> str:
+    """Resolve (field_name, field_type) on target + superinterfaces + superclasses.
+
+    Returns "ok", "wrong_kind", or "missing".
+    """
+    visited: set[str] = set()
+    saw_unknown_external = False
+    saw_wrong_kind = False
+
+    def search(cur: str) -> bool:
+        nonlocal saw_unknown_external, saw_wrong_kind
+        if cur in visited:
+            return False
+        visited.add(cur)
+
+        if cur == "Ljava/lang/Object;":
+            return False
+        if cur == "Ljava/lang/Enum;":
+            return search("Ljava/lang/Object;")
+
+        info = classes.get(cur)
+        if info is None:
+            saw_unknown_external = True
+            return False
+
+        matching = info.static_fields if is_static else info.instance_fields
+        opposite = info.instance_fields if is_static else info.static_fields
+        if sig in matching:
+            return True
+        if sig in opposite:
+            saw_wrong_kind = True
+            return False
+
+        for iface in info.interfaces:
+            if search(iface):
+                return True
+        if info.superclass and search(info.superclass):
+            return True
+        return False
+
+    if search(target):
+        return "ok"
+    if saw_wrong_kind:
+        return "wrong_kind"
+    if saw_unknown_external:
+        return "ok"
+    return "missing"
+
+
 def audit_smali_file(
     smali_path: Path,
     classes: dict[str, ClassInfo],
     display_root: Path | None = None,
 ) -> list[str]:
     errors: list[str] = []
-    rel = str(smali_path.relative_to(display_root)) if display_root else str(smali_path)
+    if display_root:
+        try:
+            rel = str(smali_path.relative_to(display_root))
+        except ValueError:
+            rel = str(smali_path)
+    else:
+        rel = str(smali_path)
     for lineno, line in enumerate(smali_path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-        if "invoke-" not in line:
-            continue
-        m = INVOKE_RE.match(line)
-        if not m:
-            continue
-        opcode, target, method_name, proto = m.groups()
-        # Array types (e.g. [I->clone()Ljava/lang/Object;) inherit java.lang.Object
-        if target.startswith("["):
-            continue
+        stripped = line.lstrip()
+        if stripped.startswith("invoke-"):
+            m = INVOKE_RE.match(line)
+            if not m:
+                continue
+            opcode, target, method_name, proto = m.groups()
+            # Array types (e.g. [I->clone()Ljava/lang/Object;) inherit java.lang.Object
+            if target.startswith("["):
+                continue
 
-        info = classes.get(target)
-        if info is None:
-            continue
+            info = classes.get(target)
+            if info is None:
+                continue
 
-        base_op = opcode.split("/", 1)[0]
-        sig = (method_name, proto)
+            base_op = opcode.split("/", 1)[0]
+            sig = (method_name, proto)
 
-        if base_op == "invoke-interface":
-            if not info.is_interface:
+            if base_op == "invoke-interface":
+                if not info.is_interface:
+                    errors.append(
+                        f"{rel}:{lineno}: {opcode} targets non-interface class {target}->{method_name}{proto}"
+                    )
+                elif not _method_exists_in_hierarchy(target, sig, False, classes):
+                    errors.append(
+                        f"{rel}:{lineno}: {opcode} method not found on {target}: {method_name}{proto}"
+                    )
+            elif base_op in ("invoke-virtual", "invoke-direct", "invoke-super"):
+                if info.is_interface:
+                    errors.append(
+                        f"{rel}:{lineno}: {opcode} targets interface {target}->{method_name}{proto}"
+                    )
+                elif not _method_exists_in_hierarchy(target, sig, False, classes):
+                    errors.append(
+                        f"{rel}:{lineno}: {opcode} method not found on {target}: {method_name}{proto}"
+                    )
+            elif base_op == "invoke-static":
+                if not _method_exists_in_hierarchy(target, sig, True, classes):
+                    errors.append(
+                        f"{rel}:{lineno}: {opcode} static method not found on {target}: {method_name}{proto}"
+                    )
+        elif stripped.startswith(("iget", "iput", "sget", "sput")):
+            m = FIELD_OP_RE.match(line)
+            if not m:
+                continue
+            opcode, target, field_name, field_type = m.groups()
+            if target.startswith("["):
+                continue
+
+            info = classes.get(target)
+            if info is None:
+                continue
+
+            is_static = opcode.startswith("s")
+            sig = (field_name, field_type)
+            if not is_static and info.is_interface:
                 errors.append(
-                    f"{rel}:{lineno}: {opcode} targets non-interface class {target}->{method_name}{proto}"
+                    f"{rel}:{lineno}: {opcode} instance field op targets interface {target}->{field_name}:{field_type}"
                 )
-            elif not _method_exists_in_hierarchy(target, sig, False, classes):
+                continue
+
+            status = _resolve_field_in_hierarchy(target, sig, is_static, classes)
+            if status == "wrong_kind":
+                expected = "static" if is_static else "instance"
+                actual = "instance" if is_static else "static"
                 errors.append(
-                    f"{rel}:{lineno}: {opcode} method not found on {target}: {method_name}{proto}"
+                    f"{rel}:{lineno}: {opcode} requires {expected} field, found {actual} field on {target}: {field_name}:{field_type}"
                 )
-        elif base_op in ("invoke-virtual", "invoke-direct", "invoke-super"):
-            if info.is_interface:
+            elif status == "missing":
+                kind = "static " if is_static else ""
                 errors.append(
-                    f"{rel}:{lineno}: {opcode} targets interface {target}->{method_name}{proto}"
-                )
-            elif not _method_exists_in_hierarchy(target, sig, False, classes):
-                errors.append(
-                    f"{rel}:{lineno}: {opcode} method not found on {target}: {method_name}{proto}"
-                )
-        elif base_op == "invoke-static":
-            if not _method_exists_in_hierarchy(target, sig, True, classes):
-                errors.append(
-                    f"{rel}:{lineno}: {opcode} static method not found on {target}: {method_name}{proto}"
+                    f"{rel}:{lineno}: {opcode} {kind}field not found on {target}: {field_name}:{field_type}"
                 )
 
     return errors
 
 
-def verify_patch_tree(apk_path: Path = DEFAULT_BASE_APK, smali_root: Path = PATCH_DIR) -> tuple[int, int, list[str]]:
+def verify_patch_tree(
+    apk_path: Path = DEFAULT_BASE_APK,
+    smali_root: Path = PATCH_DIR,
+    extra_smali: list[Path] | tuple[Path, ...] = (),
+) -> tuple[int, int, list[str]]:
     classes = load_apk_dex_types(apk_path)
     smali_files = collect_smali_files(smali_root)
+    extra_files = collect_extra_smali_files(extra_smali)
     overlay_smali_types(classes, smali_files)
+    overlay_smali_types(classes, extra_files)
+    audit_files: list[Path] = []
+    seen: set[Path] = set()
+    for path in (*smali_files, *extra_files):
+        resolved = path.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            audit_files.append(path)
     errors: list[str] = []
-    for path in smali_files:
+    for path in audit_files:
         errors.extend(audit_smali_file(path, classes, display_root=smali_root))
-    return len(classes), len(smali_files), errors
+    return len(classes), len(audit_files), errors
 
 
 class SmaliInvokeAbiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not DEFAULT_BASE_APK.is_file():
-            raise unittest.SkipTest(f"Base APK not found: {DEFAULT_BASE_APK}")
-        cls.classes = load_apk_dex_types(DEFAULT_BASE_APK)
+        for candidate in (DEFAULT_BASE_APK, UPDATED_BASE_APK):
+            if candidate.is_file():
+                cls.base_apk = candidate
+                break
+        else:
+            raise unittest.SkipTest(f"Base APK not found: {DEFAULT_BASE_APK} or {UPDATED_BASE_APK}")
+        cls.classes = load_apk_dex_types(cls.base_apk)
         cls.smali_files = collect_smali_files(PATCH_DIR)
         overlay_smali_types(cls.classes, cls.smali_files)
 
     def test_all_patched_smali_invokes_match_apk_dex_abi(self):
-        errors: list[str] = []
-        for path in self.smali_files:
-            errors.extend(audit_smali_file(path, self.classes, display_root=PATCH_DIR))
+        if not DEFAULT_BASE_APK.is_file():
+            self.skipTest(f"Base APK not found: {DEFAULT_BASE_APK}")
+        _types, _files, errors = verify_patch_tree(DEFAULT_BASE_APK, PATCH_DIR)
         self.assertEqual(
             errors,
             [],
-            "Smali-vs-APK ABI mismatches detected:\n" + "\n".join(errors),
+            f"Smali-vs-APK ABI mismatches against {DEFAULT_BASE_APK.name}:\n" + "\n".join(errors),
+        )
+
+    def test_all_patched_smali_matches_updated_apk_dex_abi(self):
+        if not UPDATED_BASE_APK.is_file():
+            self.skipTest(f"Updated APK not found: {UPDATED_BASE_APK}")
+        _types, _files, errors = verify_patch_tree(UPDATED_BASE_APK, PATCH_DIR)
+        self.assertEqual(
+            errors,
+            [],
+            f"Smali-vs-APK ABI mismatches against {UPDATED_BASE_APK.name}:\n" + "\n".join(errors),
         )
 
     def test_gate_rejects_invoke_interface_on_concrete_class(self):
@@ -459,12 +649,81 @@ class SmaliInvokeAbiTest(unittest.TestCase):
             self.assertIn("invoke-virtual targets interface Lrb/k;->invoke", errors[0])
             self.assertIn("method not found on Landroidx/media3/exoplayer/h0;: noSuchMethod()V", errors[1])
 
+    def test_extra_smali_flag_catches_bad_invoke(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_root = Path(tmp) / "empty_patch"
+            empty_root.mkdir()
+            bad_extra = Path(tmp) / "GeneratedBad.smali"
+            bad_extra.write_text(
+                ".class public LGeneratedBad;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static run(Landroidx/media3/exoplayer/h0;)V\n"
+                "    .locals 0\n"
+                "    invoke-interface {p0}, Landroidx/media3/exoplayer/h0;->S()Z\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                rc = main([
+                    "test_smali_invoke_abi.py",
+                    "--check",
+                    str(self.base_apk),
+                    str(empty_root),
+                    "--extra-smali",
+                    str(bad_extra),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn(
+                "invoke-interface targets non-interface class Landroidx/media3/exoplayer/h0;->S()Z",
+                stderr.getvalue(),
+            )
+
+    def test_gate_rejects_missing_field_and_static_instance_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target_smali = Path(tmp) / "FieldTarget.smali"
+            target_smali.write_text(
+                ".class public LFieldTarget;\n"
+                ".super Ljava/lang/Object;\n"
+                ".field public static sCount:I\n"
+                ".field public instLabel:Ljava/lang/String;\n",
+                encoding="utf-8",
+            )
+            bad_fields = Path(tmp) / "BadFields.smali"
+            bad_fields.write_text(
+                ".class public LBadFields;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static run(LFieldTarget;Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;)V\n"
+                "    .locals 2\n"
+                "    iget-object v0, p1, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->noSuchField:Ljava/lang/Object;\n"
+                "    sget-object v0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->y:Landroidx/media3/exoplayer/ExoPlayer;\n"
+                "    iget v1, p0, LFieldTarget;->sCount:I\n"
+                "    sput-object v0, LFieldTarget;->instLabel:Ljava/lang/String;\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            test_classes = dict(self.classes)
+            overlay_smali_types(test_classes, [target_smali, bad_fields])
+            errors = audit_smali_file(bad_fields, test_classes)
+            self.assertEqual(len(errors), 4, errors)
+            self.assertIn("field not found on Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;: noSuchField:Ljava/lang/Object;", errors[0])
+            self.assertIn("requires static field, found instance field on Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;: y:Landroidx/media3/exoplayer/ExoPlayer;", errors[1])
+            self.assertIn("requires instance field, found static field on LFieldTarget;: sCount:I", errors[2])
+            self.assertIn("requires static field, found instance field on LFieldTarget;: instLabel:Ljava/lang/String;", errors[3])
+
 
 def main(argv: list[str]) -> int:
     if len(argv) >= 2 and argv[1] == "--check":
-        apk = Path(argv[2]) if len(argv) >= 3 else DEFAULT_BASE_APK
-        smali_root = Path(argv[3]) if len(argv) >= 4 else PATCH_DIR
-        type_count, file_count, errors = verify_patch_tree(apk, smali_root)
+        parser = argparse.ArgumentParser(prog=f"{argv[0]} --check")
+        parser.add_argument("apk", nargs="?", type=Path, default=DEFAULT_BASE_APK)
+        parser.add_argument("smali_root", nargs="?", type=Path, default=PATCH_DIR)
+        parser.add_argument("--extra-smali", action="append", type=Path, default=[])
+        args = parser.parse_args(argv[2:])
+        type_count, file_count, errors = verify_patch_tree(
+            args.apk, args.smali_root, extra_smali=args.extra_smali
+        )
         if errors:
             print(f"ABI GATE FAILED: {len(errors)} mismatch(es) across {file_count} smali files ({type_count} DEX/smali types):", file=sys.stderr)
             for err in errors:

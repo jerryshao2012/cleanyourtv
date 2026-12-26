@@ -21,6 +21,29 @@ class UniversalApkBuildTest(unittest.TestCase):
         self.assertNotIn('cp "$WORK/release.apk" "$ROOT/apks/common/独播库TV_v7.5.apk"', source)
         self.assertIn('"$PATCH_DIR"/tests/test_*.py', source)
 
+    def test_release_builder_runs_dual_baseline_and_post_patch_abi_gates(self):
+        source = SCRIPT.read_text()
+        base_gate = 'python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$BASE" "$PATCH_DIR"'
+        orig_gate = 'python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$ORIG_APK" "$PATCH_DIR"'
+        pause_patch = 'python3 "$PATCH_DIR/patch_player_pause.py" "$PLAYER_LISTENER"'
+        post_patch_gate = (
+            'python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" '
+            '--check "$BASE" "$PATCH_DIR" --extra-smali "$PLAYER_LISTENER"'
+        )
+        apktool_build = '"$APKTOOL" b "$SRC" -o "$WORK/unsigned.apk"'
+
+        self.assertIn('ORIG_APK="$ROOT/apks/common/独播库TV_v7.5.apk"', source)
+        self.assertIn(base_gate, source)
+        self.assertIn('if [ -f "$ORIG_APK" ] && [ ! "$ORIG_APK" -ef "$BASE" ]; then', source)
+        self.assertIn(orig_gate, source)
+        self.assertIn(post_patch_gate, source)
+
+        pause_idx = source.index(pause_patch)
+        post_gate_idx = source.index(post_patch_gate)
+        build_idx = source.index(apktool_build)
+        self.assertLess(pause_idx, post_gate_idx)
+        self.assertLess(post_gate_idx, build_idx)
+
 
 if __name__ == "__main__":
     unittest.main()

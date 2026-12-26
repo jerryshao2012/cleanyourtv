@@ -77,7 +77,9 @@ python3 "$PATCH_DIR/patch_player_pause.py" "$PLAYER_LISTENER"
 mkdir -p "$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer"
 if [[ "$PLAYER_LISTENER" == "$SRC/smali_classes3/"* ]]; then
     mv "$PLAYER_LISTENER" "$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"
+    PLAYER_LISTENER="$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"
 fi
+python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$BASE" "$PATCH_DIR" --extra-smali "$PLAYER_LISTENER"
 # ProgressSnapshot is only referenced by CloudSyncClient in classes4; keep one
 # definition there to free method IDs in the API-22 base's nearly full classes3.
 rm -f "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSnapshot.smali"
