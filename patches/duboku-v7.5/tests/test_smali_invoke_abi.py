@@ -9,8 +9,8 @@ instruction across patched and extra smali files for:
   2. invoke-virtual / invoke-direct / invoke-super targeting an interface
   3. Missing (methodName, descriptor) on known APK/patched classes and their
      superclass/interface chains
-  4. Missing (fieldName, fieldType) or static-vs-instance mismatch on known
-     APK/patched classes and their superclass/interface chains.
+  4. Missing (fieldName, fieldType), static-vs-instance mismatch, or field
+     opcode/type-width mismatch on APK/patched classes and their hierarchy.
 """
 
 import argparse
@@ -73,11 +73,19 @@ FIELD_OP_RE = re.compile(
     r"^\s*([is](?:get|put)(?:-(?:wide|object|boolean|byte|char|short))?)\s+"
     r"[^,]+,\s*(?:[^,]+,\s*)?(\S+)->([^\s:]+):([^\s#]+)"
 )
-CLASS_RE = re.compile(r"^\.class\s+(.*)\s+(L[^;]+;)\s*$")
+CLASS_RE = re.compile(r"^\.class\s+(?:(.*)\s+)?(L[^;]+;)\s*$")
 SUPER_RE = re.compile(r"^\.super\s+(L[^;]+;)\s*$")
 IMPLEMENTS_RE = re.compile(r"^\.implements\s+(L[^;]+;)\s*$")
-FIELD_RE = re.compile(r"^\.field\s+(?:([^:=]+?)\s+)?([^\s:=]+):([^\s=#]+)(?:\s*=.*)?\s*$")
+FIELD_RE = re.compile(r"^\.field\s+(?:([^:=]+?)\s+)?([^\s:=]+):([^\s=#]+)(?:\s*(?:=|#).*)?\s*$")
 METHOD_RE = re.compile(r"^\.method\s+(?:(.*)\s+)?([^\s(]+)(\(\S*\)\S+)\s*$")
+
+FIELD_OPCODE_TYPES = {
+    "wide": ("J", "D"),
+    "boolean": ("Z",),
+    "byte": ("B",),
+    "char": ("C",),
+    "short": ("S",),
+}
 
 
 @dataclass
@@ -276,7 +284,7 @@ def load_apk_dex_types(apk_path: Path) -> dict[str, ClassInfo]:
     return classes
 
 
-def parse_smali_declaration(smali_text: str) -> ClassInfo | None:
+def parse_smali_declaration(smali_text: str, source: str | Path | None = None) -> ClassInfo:
     desc = None
     is_interface = False
     superclass = None
@@ -290,7 +298,7 @@ def parse_smali_declaration(smali_text: str) -> ClassInfo | None:
         if line.startswith(".class "):
             m = CLASS_RE.match(line)
             if m:
-                flags = m.group(1).split()
+                flags = (m.group(1) or "").split()
                 is_interface = "interface" in flags
                 desc = m.group(2)
         elif line.startswith(".super "):
@@ -321,7 +329,8 @@ def parse_smali_declaration(smali_text: str) -> ClassInfo | None:
                     instance_methods.add(sig)
 
     if desc is None:
-        return None
+        loc = f" in {source}" if source is not None else ""
+        raise ValueError(f"Missing or unparseable .class declaration{loc}")
     return ClassInfo(
         descriptor=desc,
         is_interface=is_interface,
@@ -356,9 +365,11 @@ def collect_extra_smali_files(extra_paths: list[Path] | tuple[Path, ...]) -> lis
 
 def overlay_smali_types(classes: dict[str, ClassInfo], smali_files: list[Path]) -> None:
     for path in smali_files:
-        info = parse_smali_declaration(path.read_text(encoding="utf-8", errors="replace"))
-        if info is not None:
-            classes[info.descriptor] = info
+        info = parse_smali_declaration(
+            path.read_text(encoding="utf-8", errors="replace"),
+            source=path,
+        )
+        classes[info.descriptor] = info
 
 
 def _method_exists_in_hierarchy(
@@ -412,6 +423,15 @@ def _method_exists_in_hierarchy(
     return saw_unknown_external
 
 
+def _field_opcode_matches_type(opcode: str, field_type: str) -> bool:
+    if "-" not in opcode:
+        return field_type in ("I", "F")
+    suffix = opcode.split("-", 1)[1]
+    if suffix == "object":
+        return (field_type.startswith("L") and field_type.endswith(";")) or field_type.startswith("[")
+    return field_type in FIELD_OPCODE_TYPES[suffix]
+
+
 def _resolve_field_in_hierarchy(
     target: str,
     sig: tuple[str, str],
@@ -420,50 +440,50 @@ def _resolve_field_in_hierarchy(
 ) -> str:
     """Resolve (field_name, field_type) on target + superinterfaces + superclasses.
 
+    Stops at the first (name, type) match so a closer wrong-kind field cannot be
+    masked by a matching field further up the hierarchy.
     Returns "ok", "wrong_kind", or "missing".
     """
     visited: set[str] = set()
     saw_unknown_external = False
-    saw_wrong_kind = False
 
-    def search(cur: str) -> bool:
-        nonlocal saw_unknown_external, saw_wrong_kind
+    def search(cur: str) -> str | None:
+        nonlocal saw_unknown_external
         if cur in visited:
-            return False
+            return None
         visited.add(cur)
 
         if cur == "Ljava/lang/Object;":
-            return False
+            return None
         if cur == "Ljava/lang/Enum;":
             return search("Ljava/lang/Object;")
 
         info = classes.get(cur)
         if info is None:
             saw_unknown_external = True
-            return False
+            return None
 
         matching = info.static_fields if is_static else info.instance_fields
         opposite = info.instance_fields if is_static else info.static_fields
         if sig in matching:
-            return True
+            return "ok"
         if sig in opposite:
-            saw_wrong_kind = True
-            return False
+            return "wrong_kind"
 
         for iface in info.interfaces:
-            if search(iface):
-                return True
-        if info.superclass and search(info.superclass):
-            return True
-        return False
+            res = search(iface)
+            if res is not None:
+                return res
+        if info.superclass:
+            res = search(info.superclass)
+            if res is not None:
+                return res
+        return None
 
-    if search(target):
-        return "ok"
-    if saw_wrong_kind:
-        return "wrong_kind"
-    if saw_unknown_external:
-        return "ok"
-    return "missing"
+    res = search(target)
+    if res is not None:
+        return res
+    return "ok" if saw_unknown_external else "missing"
 
 
 def audit_smali_file(
@@ -527,6 +547,11 @@ def audit_smali_file(
             opcode, target, field_name, field_type = m.groups()
             if target.startswith("["):
                 continue
+
+            if not _field_opcode_matches_type(opcode, field_type):
+                errors.append(
+                    f"{rel}:{lineno}: {opcode} opcode incompatible with field type {field_type} on {target}->{field_name}:{field_type}"
+                )
 
             info = classes.get(target)
             if info is None:
@@ -712,6 +737,167 @@ class SmaliInvokeAbiTest(unittest.TestCase):
             self.assertIn("requires static field, found instance field on Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;: y:Landroidx/media3/exoplayer/ExoPlayer;", errors[1])
             self.assertIn("requires instance field, found static field on LFieldTarget;: sCount:I", errors[2])
             self.assertIn("requires static field, found instance field on LFieldTarget;: instLabel:Ljava/lang/String;", errors[3])
+
+    def test_no_access_flag_class_is_overlaid_and_audited(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inner_smali = Path(tmp) / "Bar$1.smali"
+            inner_smali.write_text(
+                ".class Lfoo/Bar$1;\n"
+                ".super Ljava/lang/Object;\n"
+                ".field count:I\n"
+                ".method run()V\n"
+                "    .locals 0\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            valid_caller = Path(tmp) / "ValidCaller.smali"
+            valid_caller.write_text(
+                ".class public Lfoo/ValidCaller;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static call(Lfoo/Bar$1;)I\n"
+                "    .locals 1\n"
+                "    invoke-virtual {p0}, Lfoo/Bar$1;->run()V\n"
+                "    iget v0, p0, Lfoo/Bar$1;->count:I\n"
+                "    return v0\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            broken_caller = Path(tmp) / "BrokenCaller.smali"
+            broken_caller.write_text(
+                ".class public Lfoo/BrokenCaller;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static call(Lfoo/Bar$1;)I\n"
+                "    .locals 1\n"
+                "    invoke-virtual {p0}, Lfoo/Bar$1;->missing()V\n"
+                "    iget v0, p0, Lfoo/Bar$1;->missingField:I\n"
+                "    return v0\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            test_classes = dict(self.classes)
+            overlay_smali_types(test_classes, [inner_smali, valid_caller, broken_caller])
+            self.assertIn("Lfoo/Bar$1;", test_classes)
+            self.assertEqual(audit_smali_file(valid_caller, test_classes), [])
+            errors = audit_smali_file(broken_caller, test_classes)
+            self.assertEqual(len(errors), 2, errors)
+            self.assertIn("method not found on Lfoo/Bar$1;: missing()V", errors[0])
+            self.assertIn("field not found on Lfoo/Bar$1;: missingField:I", errors[1])
+
+    def test_malformed_smali_missing_class_raises_value_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_smali = Path(tmp) / "MissingClass.smali"
+            bad_smali.write_text(
+                ".super Ljava/lang/Object;\n"
+                ".method public run()V\n"
+                "    .locals 0\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                overlay_smali_types({}, [bad_smali])
+
+    def test_wrong_kind_field_in_subclass_or_interface_not_masked_by_superclass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base_smali = Path(tmp) / "Base.smali"
+            base_smali.write_text(
+                ".class public Lfoo/Base;\n"
+                ".super Ljava/lang/Object;\n"
+                ".field public value:I\n",
+                encoding="utf-8",
+            )
+            sub_smali = Path(tmp) / "Sub.smali"
+            sub_smali.write_text(
+                ".class public Lfoo/Sub;\n"
+                ".super Lfoo/Base;\n"
+                ".field public static value:I\n",
+                encoding="utf-8",
+            )
+            iface_smali = Path(tmp) / "Iface.smali"
+            iface_smali.write_text(
+                ".class public interface abstract Lfoo/Iface;\n"
+                ".super Ljava/lang/Object;\n"
+                ".field public static final value:I = 0x1\n",
+                encoding="utf-8",
+            )
+            impl_smali = Path(tmp) / "Impl.smali"
+            impl_smali.write_text(
+                ".class public Lfoo/Impl;\n"
+                ".super Lfoo/Base;\n"
+                ".implements Lfoo/Iface;\n",
+                encoding="utf-8",
+            )
+            caller_smali = Path(tmp) / "Caller.smali"
+            caller_smali.write_text(
+                ".class public Lfoo/Caller;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static read(Lfoo/Sub;Lfoo/Impl;)I\n"
+                "    .locals 2\n"
+                "    iget v0, p0, Lfoo/Sub;->value:I\n"
+                "    iget v1, p1, Lfoo/Impl;->value:I\n"
+                "    return v0\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            test_classes = dict(self.classes)
+            overlay_smali_types(test_classes, [base_smali, sub_smali, iface_smali, impl_smali, caller_smali])
+            errors = audit_smali_file(caller_smali, test_classes)
+            self.assertEqual(len(errors), 2, errors)
+            self.assertIn("requires instance field, found static field on Lfoo/Sub;: value:I", errors[0])
+            self.assertIn("requires instance field, found static field on Lfoo/Impl;: value:I", errors[1])
+
+    def test_gate_rejects_field_opcode_type_width_mismatches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            holder_smali = Path(tmp) / "Holder.smali"
+            holder_smali.write_text(
+                ".class public Lfoo/Holder;\n"
+                ".super Ljava/lang/Object;\n"
+                ".field public intVal:I\n"
+                ".field public longVal:J\n"
+                ".field public boolVal:Z\n"
+                ".field public objVal:Ljava/lang/String;\n"
+                ".field public arrVal:[I\n",
+                encoding="utf-8",
+            )
+            good_ops = Path(tmp) / "GoodOps.smali"
+            good_ops.write_text(
+                ".class public Lfoo/GoodOps;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static run(Lfoo/Holder;)V\n"
+                "    .locals 2\n"
+                "    iget v0, p0, Lfoo/Holder;->intVal:I\n"
+                "    iget-wide v0, p0, Lfoo/Holder;->longVal:J\n"
+                "    iget-boolean v0, p0, Lfoo/Holder;->boolVal:Z\n"
+                "    iget-object v0, p0, Lfoo/Holder;->objVal:Ljava/lang/String;\n"
+                "    iget-object v0, p0, Lfoo/Holder;->arrVal:[I\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            bad_ops = Path(tmp) / "BadOps.smali"
+            bad_ops.write_text(
+                ".class public Lfoo/BadOps;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static run(Lfoo/Holder;)V\n"
+                "    .locals 2\n"
+                "    iget-object v0, p0, Lfoo/Holder;->intVal:I\n"
+                "    iget-wide v0, p0, Lfoo/Holder;->intVal:I\n"
+                "    iget v0, p0, Lfoo/Holder;->boolVal:Z\n"
+                "    iget v0, p0, Lfoo/Holder;->objVal:Ljava/lang/String;\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            test_classes = dict(self.classes)
+            overlay_smali_types(test_classes, [holder_smali, good_ops, bad_ops])
+            self.assertEqual(audit_smali_file(good_ops, test_classes), [])
+            errors = audit_smali_file(bad_ops, test_classes)
+            self.assertEqual(len(errors), 4, errors)
+            self.assertIn("iget-object opcode incompatible with field type I", errors[0])
+            self.assertIn("iget-wide opcode incompatible with field type I", errors[1])
+            self.assertIn("iget opcode incompatible with field type Z", errors[2])
+            self.assertIn("iget opcode incompatible with field type Ljava/lang/String;", errors[3])
 
 
 def main(argv: list[str]) -> int:
