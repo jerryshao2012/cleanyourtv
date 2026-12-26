@@ -620,9 +620,7 @@
     sput-boolean v0, Lcom/supertws/dubokutv/LanSyncManager;->sCloudMergeChanged:Z
 
     .line 93
-    invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->access$400()Lcom/supertws/dubokutv/HandoffProgress;
-
-    move-result-object v1
+    sget-object v1, Lcom/supertws/dubokutv/LanSyncManager;->sHandoff:Lcom/supertws/dubokutv/HandoffProgress;
 
     move-object/from16 v2, p1
 
