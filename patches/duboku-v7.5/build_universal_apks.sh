@@ -42,7 +42,11 @@ for file in \
     test -f "$file" || { echo "Missing required compatibility patch: $file" >&2; exit 1; }
 done
 
-python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$ROOT/apks/common/独播库TV_v7.5.apk" "$PATCH_DIR"
+ORIG_APK="$ROOT/apks/common/独播库TV_v7.5.apk"
+python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$BASE" "$PATCH_DIR"
+if [ -f "$ORIG_APK" ] && [ ! "$ORIG_APK" -ef "$BASE" ]; then
+    python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$ORIG_APK" "$PATCH_DIR"
+fi
 
 for test_file in "$PATCH_DIR"/tests/test_*.py; do
     python3 "$test_file"
