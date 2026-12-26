@@ -25,13 +25,13 @@
 .method constructor <init>(Landroid/content/Context;)V
     .locals 0
 
-    .line 378
+    .line 379
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 379
+    .line 380
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$AnnounceRunnable;->context:Landroid/content/Context;
 
-    .line 380
+    .line 381
     return-void
 .end method
 
@@ -40,11 +40,11 @@
 .method public run()V
     .locals 1
 
-    .line 383
+    .line 384
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$AnnounceRunnable;->context:Landroid/content/Context;
 
     invoke-static {v0}, Lcom/supertws/dubokutv/LanSyncManager;->announceFamilyAndSyncNow(Landroid/content/Context;)V
 
-    .line 384
+    .line 385
     return-void
 .end method

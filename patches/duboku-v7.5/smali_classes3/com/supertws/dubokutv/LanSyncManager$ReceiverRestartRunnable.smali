@@ -27,16 +27,16 @@
 .method constructor <init>(Lcom/supertws/dubokutv/LanSyncManager;J)V
     .locals 0
 
-    .line 167
+    .line 168
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 168
+    .line 169
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$ReceiverRestartRunnable;->manager:Lcom/supertws/dubokutv/LanSyncManager;
 
-    .line 169
+    .line 170
     iput-wide p2, p0, Lcom/supertws/dubokutv/LanSyncManager$ReceiverRestartRunnable;->expectedGeneration:J
 
-    .line 170
+    .line 171
     return-void
 .end method
 
@@ -45,12 +45,12 @@
 .method public run()V
     .locals 6
 
-    .line 173
+    .line 174
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$ReceiverRestartRunnable;->manager:Lcom/supertws/dubokutv/LanSyncManager;
 
     monitor-enter v0
 
-    .line 174
+    .line 175
     :try_start_0
     iget-object v1, p0, Lcom/supertws/dubokutv/LanSyncManager$ReceiverRestartRunnable;->manager:Lcom/supertws/dubokutv/LanSyncManager;
 
@@ -70,7 +70,7 @@
 
     goto :goto_0
 
-    .line 175
+    .line 176
     :cond_0
     iget-object v1, p0, Lcom/supertws/dubokutv/LanSyncManager$ReceiverRestartRunnable;->manager:Lcom/supertws/dubokutv/LanSyncManager;
 
@@ -78,7 +78,7 @@
 
     iput-object v2, v1, Lcom/supertws/dubokutv/LanSyncManager;->mReceiverRestart:Ljava/util/concurrent/ScheduledFuture;
 
-    .line 176
+    .line 177
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
 
     move-result v1
@@ -89,26 +89,26 @@
 
     return-void
 
-    .line 177
+    .line 178
     :cond_1
     iget-object v1, p0, Lcom/supertws/dubokutv/LanSyncManager$ReceiverRestartRunnable;->manager:Lcom/supertws/dubokutv/LanSyncManager;
 
     invoke-virtual {v1}, Lcom/supertws/dubokutv/LanSyncManager;->startReceiver()V
 
-    .line 178
+    .line 179
     monitor-exit v0
 
-    .line 179
+    .line 180
     return-void
 
-    .line 174
+    .line 175
     :cond_2
     :goto_0
     monitor-exit v0
 
     return-void
 
-    .line 178
+    .line 179
     :catchall_0
     move-exception v1
 

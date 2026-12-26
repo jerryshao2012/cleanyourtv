@@ -161,6 +161,8 @@ COMMON_JSON_STUBS = {
             public static int i(String t, String m) { return 0; }
             public static int w(String t, String m) { return 0; }
             public static int w(String t, String m, Throwable e) { return 0; }
+            public static int e(String t, String m) { return 0; }
+            public static int e(String t, String m, Throwable e) { return 0; }
         }
     """,
 }
@@ -933,10 +935,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             "qa/p.java": "package qa; public class p { public String b, f; }",
             "qa/s.java": "package qa; public class s { public String a, b; }",
             "rb/k.java": "package rb; public interface k { Object invoke(Object a); }",
-            "androidx/compose/foundation/layout/s0.java": "package androidx.compose.foundation.layout; public interface s0 { boolean m(); void s(int a, long b); }",
-            "androidx/media3/exoplayer/h0.java": "package androidx.media3.exoplayer; public interface h0 extends androidx.compose.foundation.layout.s0 { long M(); long R(); int T(); }",
-            "kotlinx/coroutines/flow/r2.java": "package kotlinx.coroutines.flow; public interface r2 { Object getValue(); void j(Object v); }",
-            "kotlinx/coroutines/flow/j.java": "package kotlinx.coroutines.flow; public class j { public static r2 b(Object init) { return new r2() { Object v = init; public Object getValue() { return v; } public void j(Object nv) { v = nv; } }; } }",
+            "androidx/compose/foundation/layout/s0.java": "package androidx.compose.foundation.layout; public abstract class s0 { public boolean m() { return false; } public void s(int a, long b) {} }",
+            "androidx/media3/exoplayer/h0.java": "package androidx.media3.exoplayer; public class h0 extends androidx.compose.foundation.layout.s0 { public long M() { return 0L; } public long R() { return 0L; } public int T() { return 0; } }",
+            "kotlinx/coroutines/flow/r2.java": "package kotlinx.coroutines.flow; public class r2 { private Object val; public r2() {} public r2(Object v) { this.val = v; } public Object getValue() { return val; } public void j(Object v) { this.val = v; } }",
+            "kotlinx/coroutines/flow/j.java": "package kotlinx.coroutines.flow; public final class j { public static r2 b(Object init) { return new r2(init); } }",
             "com/supertws/dubokutv/CloudSyncClient.java": """
                 package com.supertws.dubokutv;
                 import android.content.Context;

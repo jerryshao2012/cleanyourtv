@@ -169,6 +169,7 @@ JSON_STUBS = {
             public static int w(String t, String m) { return 0; }
             public static int w(String t, String m, Throwable e) { return 0; }
             public static int e(String t, String m) { return 0; }
+            public static int e(String t, String m, Throwable e) { return 0; }
         }
     """,
 }
@@ -229,10 +230,10 @@ class DubokuAuditFixesTest(unittest.TestCase):
             "qa/p.java": "package qa; public class p { public String b, f; }",
             "qa/s.java": "package qa; public class s { public String a, b; }",
             "rb/k.java": "package rb; public interface k { Object invoke(Object a); }",
-            "androidx/compose/foundation/layout/s0.java": "package androidx.compose.foundation.layout; public interface s0 { boolean m(); void s(int a, long b); }",
-            "androidx/media3/exoplayer/h0.java": "package androidx.media3.exoplayer; public interface h0 extends androidx.compose.foundation.layout.s0 { long M(); long R(); int T(); }",
-            "kotlinx/coroutines/flow/r2.java": "package kotlinx.coroutines.flow; public interface r2 { Object getValue(); void j(Object v); }",
-            "kotlinx/coroutines/flow/j.java": "package kotlinx.coroutines.flow; public class j { public static r2 b(Object init) { return null; } }",
+            "androidx/compose/foundation/layout/s0.java": "package androidx.compose.foundation.layout; public abstract class s0 { public boolean m() { return false; } public void s(int a, long b) {} }",
+            "androidx/media3/exoplayer/h0.java": "package androidx.media3.exoplayer; public class h0 extends androidx.compose.foundation.layout.s0 { public long M() { return 0L; } public long R() { return 0L; } public int T() { return 0; } }",
+            "kotlinx/coroutines/flow/r2.java": "package kotlinx.coroutines.flow; public class r2 { private Object val; public r2() {} public r2(Object v) { this.val = v; } public Object getValue() { return val; } public void j(Object v) { this.val = v; } }",
+            "kotlinx/coroutines/flow/j.java": "package kotlinx.coroutines.flow; public final class j { public static r2 b(Object init) { return new r2(init); } }",
             "com/supertws/dubokutv/CloudSyncClient.java": "package com.supertws.dubokutv; import android.content.Context; public final class CloudSyncClient { public static void initialize(Context c) {} public static void cancelPendingCloudSync() {} public static void fetchKnownPeers(Context c) {} public static void fetchOnStartup(Context c) {} public static void fetchOnResume(Context c) {} public static void fetchOnHistory(Context c) {} public static void markCloudDirty(Context c) {} public static void markPauseUrgent() {} public static void onActivityPause() {} public static void onCommittedSave() {} public static void onCommittedSave(boolean i) {} public static void onNetworkAvailable(Context c) {} public static boolean registerFamily(String f, String s) { return true; } }",
             "com/supertws/dubokutv/FamilyClock.java": "package com.supertws.dubokutv; import android.content.Context; public final class FamilyClock { public static long now(Context c) { return 1L; } public static long uncertainty(Context c) { return 1L; } public static boolean isTrusted(Context c) { return true; } public static void observeLanTime(Context c, String p, long a, long b, long cc, long d, long u, boolean t) {} }",
             "com/supertws/dubokutv/PlaybackSaveGuard.java": "package com.supertws.dubokutv; import android.content.Context; public enum PlaybackSaveGuard { INSTANCE; public void initialize(Context c) {} public void onUserPlay(String n) {} public void committed(String n, String e, long p) {} public boolean shouldSkip(String n, String e, long p, boolean pl) { return false; } public void remoteUpdated(String n, long m) {} public boolean isNewPlaybackEvent(String n, String e) { return false; } public boolean committedIfCurrent(String n, String e, long p, long m) { return true; } }",

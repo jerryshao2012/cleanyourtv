@@ -287,17 +287,17 @@ class AuditRound2FixesTest(unittest.TestCase):
             "android/os/Looper.java": "package android.os; public class Looper { public static Looper getMainLooper() { return new Looper(); } }",
             "android/os/SystemClock.java": "package android.os; public class SystemClock { public static volatile long now = 10_000L; public static long elapsedRealtime() { return now; } }",
             "android/util/Base64.java": "package android.util; public class Base64 { public static final int URL_SAFE=8, NO_WRAP=2, NO_PADDING=1; public static String encodeToString(byte[] b, int f) { return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b); } public static byte[] decode(String s, int f) { return java.util.Base64.getUrlDecoder().decode(s); } }",
-            "android/util/Log.java": "package android.util; public class Log { public static int i(String t, String m) { return 0; } public static int w(String t, String m) { return 0; } public static int w(String t, String m, Throwable e) { return 0; } public static int d(String t, String m) { return 0; } }",
+            "android/util/Log.java": "package android.util; public class Log { public static int i(String t, String m) { return 0; } public static int w(String t, String m) { return 0; } public static int w(String t, String m, Throwable e) { return 0; } public static int e(String t, String m) { return 0; } public static int e(String t, String m, Throwable e) { return 0; } public static int d(String t, String m) { return 0; } }",
             "android/widget/Toast.java": "package android.widget; import android.content.Context; public class Toast { public static final int LENGTH_SHORT = 0; public static Toast makeText(Context c, CharSequence s, int d) { return new Toast(); } public void show() {} }",
             "pa/c.java": "package pa; public class c { public String a,b,c,h,i,j; public long d,e,f,g; public c(String a,String b,String c,long d,long e,long f,long g,String h,String i,String j){this.a=a;this.b=b;this.c=c;this.d=d;this.e=e;this.f=f;this.g=g;this.h=h;this.i=i;this.j=j;} }",
             "qa/f0.java": "package qa; import java.util.List; public class f0 { public String b,c,k; public List n; }",
             "qa/p.java": "package qa; public class p { public String a,b,f; }",
             "qa/s.java": "package qa; public class s { public String a,b; }",
             "rb/k.java": "package rb; public interface k { Object invoke(Object a); }",
-            "androidx/compose/foundation/layout/s0.java": "package androidx.compose.foundation.layout; public interface s0 { boolean m(); void s(int a, long b); }",
-            "androidx/media3/exoplayer/h0.java": "package androidx.media3.exoplayer; public interface h0 extends androidx.compose.foundation.layout.s0 { long M(); long R(); int T(); }",
-            "kotlinx/coroutines/flow/r2.java": "package kotlinx.coroutines.flow; public interface r2 { Object getValue(); void j(Object v); }",
-            "kotlinx/coroutines/flow/j.java": "package kotlinx.coroutines.flow; public final class j { public static r2 b(Object v) { return new r2() { Object val=v; public Object getValue(){return val;} public void j(Object n){val=n;} }; } }",
+            "androidx/compose/foundation/layout/s0.java": "package androidx.compose.foundation.layout; public abstract class s0 { public boolean m() { return false; } public void s(int a, long b) {} }",
+            "androidx/media3/exoplayer/h0.java": "package androidx.media3.exoplayer; public class h0 extends androidx.compose.foundation.layout.s0 { public long M() { return 0L; } public long R() { return 0L; } public int T() { return 0; } }",
+            "kotlinx/coroutines/flow/r2.java": "package kotlinx.coroutines.flow; public class r2 { private Object val; public r2() {} public r2(Object v) { this.val = v; } public Object getValue() { return val; } public void j(Object v) { this.val = v; } }",
+            "kotlinx/coroutines/flow/j.java": "package kotlinx.coroutines.flow; public final class j { public static r2 b(Object v) { return new r2(v); } }",
             "com/supertws/dubokutv/CloudSyncClient.java": """
                 package com.supertws.dubokutv;
                 import android.content.Context;

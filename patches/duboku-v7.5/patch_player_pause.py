@@ -53,15 +53,25 @@ state_body_start = state_start + len(state_marker)
 state_body = updated[state_body_start:state_end]
 resume_pattern = re.compile(
     r"(?ms)^    const/4 v0, 0x3\n"
-    r".*?^    if-ne p1, v0, (?P<done>:cond_[\w$]+)\n"
+    r"(?:(?:[ \t]*\n)*^    if-eq p1, v0, (?P<check>:cond_[\w$]+)\n"
+    r"(?:[ \t]*\n)*^    const/4 v0, 0x4\n"
+    r"(?:[ \t]*\n)*^    if-ne p1, v0, (?P<done>:cond_[\w$]+)\n"
+    r"(?:[ \t]*\n)*^    (?P=check)\n"
     r".*?^    invoke-static \{v0, v1, v2, v3\}, Lcom/supertws/dubokutv/LanSyncManager;->maybeAutoNextOnResume\(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;\)Z\n"
     r".*?^    return-void\n"
     r"(?:(?:[ \t]*\n)*(?:    \.line \d+\n(?:[ \t]*\n)*)?    (?P=done)\n)?"
+    r"|(?:[ \t]*\n)*^    if-ne p1, v0, (?P<done_legacy>:cond_[\w$]+)\n"
+    r".*?^    invoke-static \{v0, v1, v2, v3\}, Lcom/supertws/dubokutv/LanSyncManager;->maybeAutoNextOnResume\(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;\)Z\n"
+    r".*?^    return-void\n"
+    r"(?:(?:[ \t]*\n)*(?:    \.line \d+\n(?:[ \t]*\n)*)?    (?P=done_legacy)\n)?)"
 )
 resume_hook = """.method public final i(I)V
     .locals 6
     const/4 v0, 0x3
+    if-eq p1, v0, :cond_sync_resume_check
+    const/4 v0, 0x4
     if-ne p1, v0, :cond_sync_resume_done
+    :cond_sync_resume_check
     iget-object v0, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->y:Landroidx/media3/exoplayer/ExoPlayer;
     iget-object v1, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->c:Lqa/f0;
     iget-object v2, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;->b:Lcom/supertws/dubokutv/data/models/PlayModeSelection;
