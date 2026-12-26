@@ -30,7 +30,7 @@
         }
     .end annotation
 
-    .line 1374
+    .line 1412
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -43,7 +43,7 @@
 .method public run()V
     .locals 4
 
-    .line 1376
+    .line 1414
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
     iget-object v0, v0, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
@@ -56,7 +56,7 @@
 
     if-eqz v0, :cond_0
 
-    .line 1377
+    .line 1415
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
@@ -82,7 +82,7 @@
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 1378
+    .line 1416
     goto :goto_0
 
     :catch_0
@@ -118,7 +118,7 @@
 
     invoke-static {v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 1379
+    .line 1417
     :cond_0
     :goto_0
     const-wide/16 v2, 0x7d0
@@ -139,7 +139,7 @@
 
     invoke-virtual {v0}, Ljava/lang/Thread;->interrupt()V
 
-    .line 1380
+    .line 1418
     :goto_1
     iget-object v0, p0, Lcom/supertws/dubokutv/LanSyncManager$7;->val$manager:Lcom/supertws/dubokutv/LanSyncManager;
 
@@ -149,7 +149,7 @@
 
     move-result-object v0
 
-    .line 1381
+    .line 1419
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
 
     move-result-object v2
@@ -160,14 +160,14 @@
 
     invoke-static {v2, v3}, Lcom/supertws/dubokutv/CloudSyncClient;->registerFamily(Ljava/lang/String;Ljava/lang/String;)Z
 
-    .line 1382
+    .line 1420
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->isLanSyncEnabled()Z
 
     move-result v2
 
     if-eqz v2, :cond_1
 
-    .line 1383
+    .line 1421
     :try_start_2
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->registerDiscoveryNonce()Ljava/lang/String;
 
@@ -187,14 +187,14 @@
 
     goto :goto_2
 
-    .line 1384
+    .line 1422
     :catch_2
     move-exception v0
 
     :goto_2
     nop
 
-    .line 1386
+    .line 1424
     :cond_1
     return-void
 .end method

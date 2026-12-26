@@ -25,7 +25,7 @@
 .method constructor <init>(Ljava/lang/String;)V
     .locals 0
 
-    .line 84
+    .line 85
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$IncomingTask;->claimKey:Ljava/lang/String;

@@ -64,6 +64,7 @@ public class LanSyncManager {
     private static volatile String sLastResumeKey = null;
     private static volatile String sResumeSyncHoldKey = null;
     private static volatile long sPendingResumeOffset = 0L;
+    private static volatile long sResumeStartedAtMs = 0L;
     private static volatile long sResumeSyncHoldUntilMs = 0L;
     private static final long RESUME_SYNC_HOLD_MS = 4_000L;
     private static final long RESUME_AUTO_NEXT_THRESHOLD_MS = 100_000L;
@@ -766,6 +767,7 @@ public class LanSyncManager {
                             if (shouldBumpUi) {
                                 bumpSyncVersion();
                             }
+                            applyLiveHandoffIfActive();
                             Log.i(TAG, "Synced newer remote progress for: " + name + " " + episode + " @" + (progressInMillis/1000) + "s from " + fromDevice + " (bumpUi=" + shouldBumpUi + ")");
                         }
                     } catch (Exception e) {
@@ -1049,7 +1051,22 @@ public class LanSyncManager {
                 qa.f0 va = (qa.f0) videoAddress;
                 Log.i(TAG, "registerActivePlayer: drama=" + va.b + ", ep=" + va.c + ", callback=" + (sActiveRefreshCallback != null));
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            if (t instanceof LinkageError) Log.e(TAG, "LinkageError in registerActivePlayer", t);
+        }
+    }
+
+    public static void unregisterActivePlayer(Object player) {
+        if (player == null || player == sActiveExoPlayer) {
+            sActiveExoPlayer = null;
+            sActiveVideoAddress = null;
+            sActiveRefreshCallback = null;
+            sLastResumeKey = null;
+            sPendingResumeOffset = 0L;
+            sResumeStartedAtMs = 0L;
+            sResumeSyncHoldKey = null;
+            sResumeSyncHoldUntilMs = 0L;
+        }
     }
 
     public static void registerActiveVideo(Object videoAddress, Object refreshCallback) {
@@ -1103,10 +1120,13 @@ public class LanSyncManager {
             String key = (va.b != null ? va.b : "") + "\0" + (va.c != null ? va.c : "");
             if (key.equals(sLastResumeKey)) return;
             sLastResumeKey = key;
+            sResumeStartedAtMs = android.os.SystemClock.elapsedRealtime();
             long resolved = startOffset > 0L ? startOffset : querySavedProgress(va.b, va.c);
             sPendingResumeOffset = resolved > 0L ? resolved : 0L;
             Log.i(TAG, "recordResumeStartOffset: " + va.b + " " + va.c + " offset=" + (sPendingResumeOffset / 1000) + "s");
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            if (t instanceof LinkageError) Log.e(TAG, "LinkageError in recordResumeStartOffset", t);
+        }
     }
 
     private static long querySavedProgress(String dramaName, String episode) {
@@ -1152,33 +1172,47 @@ public class LanSyncManager {
     static boolean shouldAutoNextOnResume(long startOffset, long durationMs, boolean autoNextMode, String nextUrl) {
         if (!autoNextMode || startOffset <= 0L || durationMs <= 0L) return false;
         if (nextUrl == null || nextUrl.isEmpty()) return false;
-        return durationMs - startOffset <= RESUME_AUTO_NEXT_THRESHOLD_MS;
+        return durationMs - startOffset <= RESUME_AUTO_NEXT_THRESHOLD_MS
+                || startOffset * 100L >= durationMs * 99L;
     }
 
     public static boolean maybeAutoNextOnResume(Object playerObj, Object videoAddress, Object playModeObj, Object refreshCallback) {
         try {
             long offset = sPendingResumeOffset;
             if (offset <= 0L) return false;
-            if (playerObj == null || videoAddress == null || refreshCallback == null) return false;
+            if (playerObj == null || videoAddress == null) return false;
             qa.f0 va = (qa.f0) videoAddress;
-            long duration = ((androidx.media3.exoplayer.h0) playerObj).R();
+            androidx.media3.exoplayer.h0 exo = (androidx.media3.exoplayer.h0) playerObj;
+            long duration = exo.R();
             if (duration <= 0L) duration = querySavedDuration(va.b, va.c);
             if (duration <= 0L) return false;
             sPendingResumeOffset = 0L;
             boolean autoNext = playModeObj instanceof Enum && "AutoNext".equals(((Enum<?>) playModeObj).name());
             Log.i(TAG, "maybeAutoNextOnResume: " + va.b + " " + va.c + " (" + (offset / 1000) + "s/" + (duration / 1000) + "s, autoNext=" + autoNext + ", hasNext=" + (va.k != null && !va.k.isEmpty()) + ")");
-            if (!shouldAutoNextOnResume(offset, duration, autoNext, va.k)) {
-                if (offset > 5_000L && ((androidx.media3.exoplayer.h0) playerObj).M() < 5_000L) {
-                    ((androidx.compose.foundation.layout.s0) playerObj).s(5, offset);
-                    Log.i(TAG, "Seek on resume fallback: " + va.b + " " + va.c + " @" + (offset / 1000) + "s");
-                }
-                return false;
+            if (refreshCallback != null && shouldAutoNextOnResume(offset, duration, autoNext, va.k)) {
+                Log.i(TAG, "Auto-next on resume: " + va.b + " " + va.c + " -> next=" + va.k);
+                showToast("\u81ea\u52a8\u64ad\u653e\u4e0b\u4e00\u96c6");
+                ((rb.k) refreshCallback).invoke(va.k);
+                return true;
             }
-            Log.i(TAG, "Auto-next on resume: " + va.b + " " + va.c + " -> next=" + va.k);
-            ((rb.k) refreshCallback).invoke(va.k);
-            return true;
+            boolean nearEnd = duration - offset <= RESUME_AUTO_NEXT_THRESHOLD_MS
+                    || offset * 100L >= duration * 99L;
+            long tailFloor = Math.max(0L, duration - 15_000L);
+            int state = exo.T();
+            if (nearEnd && offset > tailFloor) {
+                ((androidx.compose.foundation.layout.s0) exo).s(5, tailFloor);
+                Log.i(TAG, "Near-end resume rewind: " + va.b + " " + va.c + " @" + (tailFloor / 1000) + "s");
+                return state == 4;
+            }
+            if (offset > 0L && exo.M() + 3_000L < offset) {
+                ((androidx.compose.foundation.layout.s0) exo).s(5, offset);
+                Log.i(TAG, "Seek on resume fallback: " + va.b + " " + va.c + " @" + (offset / 1000) + "s");
+                return state == 4;
+            }
+            return false;
         } catch (Throwable t) {
-            Log.w(TAG, "maybeAutoNextOnResume error: " + t.getMessage());
+            if (t instanceof LinkageError) Log.e(TAG, "LinkageError in maybeAutoNextOnResume", t);
+            else Log.w(TAG, "maybeAutoNextOnResume error: " + t.getMessage());
             return false;
         }
     }
@@ -1210,7 +1244,8 @@ public class LanSyncManager {
             }
             checkSyncOnPlay(playerObj);
         } catch (Throwable t) {
-            Log.w(TAG, "applyLiveHandoffOnMain error: " + t.getMessage());
+            if (t instanceof LinkageError) Log.e(TAG, "LinkageError in applyLiveHandoffOnMain", t);
+            else Log.w(TAG, "applyLiveHandoffOnMain error: " + t.getMessage());
         }
     }
 
@@ -1224,7 +1259,7 @@ public class LanSyncManager {
             HandoffProgress.Record remote = sHandoff.select(current.b, current.c, player.M());
             if (remote == null) return false;
             if (remote.episode.equals(current.c)) {
-                player.s(5, remote.position);
+                ((androidx.compose.foundation.layout.s0) player).s(5, remote.position);
                 showToast("已同步到 " + (remote.position / 1000) + "秒");
                 return false;
             }
@@ -1248,7 +1283,8 @@ public class LanSyncManager {
             }
             return true;
         } catch (Throwable t) {
-            Log.w(TAG, "checkSyncOnPlay error: " + t.getMessage(), t);
+            if (t instanceof LinkageError) Log.e(TAG, "LinkageError in checkSyncOnPlay", t);
+            else Log.w(TAG, "checkSyncOnPlay error: " + t.getMessage(), t);
             return false;
         }
     }
@@ -1265,7 +1301,8 @@ public class LanSyncManager {
             sPendingHandoffName = null;
             showToast("已同步到 " + pending.episode + " " + (pending.position / 1000) + "秒");
         } catch (Throwable t) {
-            Log.w(TAG, "applyPendingHandoff error: " + t.getMessage(), t);
+            if (t instanceof LinkageError) Log.e(TAG, "LinkageError in applyPendingHandoff", t);
+            else Log.w(TAG, "applyPendingHandoff error: " + t.getMessage(), t);
         }
     }
 
@@ -1349,12 +1386,13 @@ public class LanSyncManager {
 
     private static void showToast(final String msg) {
         try {
-            if (sActiveActivity != null) {
+            if (sActiveActivity != null || getAppContext() != null) {
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
                     @Override
                     public void run() {
                         try {
-                            Toast.makeText(sActiveActivity, msg, Toast.LENGTH_SHORT).show();
+                            Context ctx = sActiveActivity != null ? sActiveActivity : getAppContext();
+                            if (ctx != null) Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show();
                         } catch (Throwable ignored) {}
                     }
                 });
@@ -1426,6 +1464,7 @@ public class LanSyncManager {
 
     public static void onActivityPause(Activity activity) {
         sLastResumeKey = null;
+        sResumeStartedAtMs = 0L;
         sResumeSyncHoldKey = null;
         sResumeSyncHoldUntilMs = 0L;
         CloudSyncClient.markPauseUrgent();
@@ -1493,7 +1532,8 @@ public class LanSyncManager {
             Log.i(TAG, "Flushed final playback position before pause");
             return true;
         } catch (Throwable e) {
-            Log.w(TAG, "Final playback flush deferred: " + e.getClass().getSimpleName());
+            if (e instanceof LinkageError) Log.e(TAG, "LinkageError in flushActivePlayback", e);
+            else Log.w(TAG, "Final playback flush deferred: " + e.getClass().getSimpleName());
             return false;
         } finally {
             if (cursor != null) cursor.close();
@@ -1531,10 +1571,26 @@ public class LanSyncManager {
             sResumeSyncHoldKey = null;
             sResumeSyncHoldUntilMs = 0L;
         }
+        if (rec.d < 15_000L && sResumeStartedAtMs > 0L
+                && isResumeHoldMatch(sLastResumeKey, rec.b, rec.c)) {
+            long sinceResume = android.os.SystemClock.elapsedRealtime() - sResumeStartedAtMs;
+            if (sinceResume >= 0L && sinceResume < 10_000L) {
+                long savedProg = querySavedProgress(rec.b, rec.c);
+                long effDur = rec.e > 0L ? rec.e : querySavedDuration(rec.b, rec.c);
+                if (effDur > 0L && savedProg > rec.d
+                        && (effDur - savedProg <= RESUME_AUTO_NEXT_THRESHOLD_MS || savedProg * 100L >= effDur * 99L)) {
+                    Log.w(TAG, "Skipped early <15s overwrite of near-end record: " + rec.b + " " + rec.c
+                            + " (rec=" + (rec.d / 1000) + "s, saved=" + (savedProg / 1000) + "s/" + (effDur / 1000) + "s)");
+                    return true;
+                }
+            }
+        }
         PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
         boolean playing = false;
         try { playing = sActiveExoPlayer != null && ((androidx.compose.foundation.layout.s0) sActiveExoPlayer).m(); }
-        catch (Throwable ignored) { }
+        catch (Throwable t) {
+            if (t instanceof LinkageError) Log.e(TAG, "LinkageError in skipUnchangedPlaybackSave", t);
+        }
         boolean skip = PlaybackSaveGuard.INSTANCE.shouldSkip(rec.b, rec.c, rec.d, playing);
         if (!skip) dedupeOtherEpisodes(rec.b, rec.i, rec.a);
         return skip;
@@ -1640,7 +1696,9 @@ public class LanSyncManager {
                 int next = ((Integer) sSyncVersionFlow.getValue()) + 1;
                 sSyncVersionFlow.j(next);
                 Log.i(TAG, "bumpSyncVersion to " + next);
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                if (t instanceof LinkageError) Log.e(TAG, "LinkageError in bumpSyncVersion", t);
+            }
         }
     }
 
