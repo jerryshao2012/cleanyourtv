@@ -26,6 +26,14 @@ class UniversalApkBuildTest(unittest.TestCase):
         base_gate = 'python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$BASE" "$PATCH_DIR"'
         orig_gate = 'python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$ORIG_APK" "$PATCH_DIR"'
         pause_patch = 'python3 "$PATCH_DIR/patch_player_pause.py" "$PLAYER_LISTENER"'
+        move_listener = (
+            'mv "$PLAYER_LISTENER" '
+            '"$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"'
+        )
+        reassign_listener = (
+            'PLAYER_LISTENER='
+            '"$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"'
+        )
         post_patch_gate = (
             'python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" '
             '--check "$BASE" "$PATCH_DIR" --extra-smali "$PLAYER_LISTENER"'
@@ -36,12 +44,17 @@ class UniversalApkBuildTest(unittest.TestCase):
         self.assertIn(base_gate, source)
         self.assertIn('if [ -f "$ORIG_APK" ] && [ ! "$ORIG_APK" -ef "$BASE" ]; then', source)
         self.assertIn(orig_gate, source)
+        self.assertIn(move_listener, source)
         self.assertIn(post_patch_gate, source)
 
         pause_idx = source.index(pause_patch)
+        move_idx = source.index(move_listener)
+        reassign_idx = source.index(reassign_listener, move_idx)
         post_gate_idx = source.index(post_patch_gate)
         build_idx = source.index(apktool_build)
-        self.assertLess(pause_idx, post_gate_idx)
+        self.assertLess(pause_idx, move_idx)
+        self.assertLess(move_idx, reassign_idx)
+        self.assertLess(reassign_idx, post_gate_idx)
         self.assertLess(post_gate_idx, build_idx)
 
 
