@@ -152,8 +152,6 @@ cmp "$PATCH_DIR/shim/libdubokushim.v7a.so" <(unzip -p "$WORK/release.apk" "lib/a
     exit 1
 }
 
-cp "$WORK/release.apk" "$ROOT/apks/common/Updated独播库TV_v7.5.apk"
-cp "$WORK/release.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
-cmp "$ROOT/apks/common/Updated独播库TV_v7.5.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
-shasum -a 256 "$ROOT/apks/common/Updated独播库TV_v7.5.apk" \
-    "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
+OUT_APK="$ROOT/apks/common/Updated独播库TV_v7.5-china.apk"
+cp "$WORK/release.apk" "$OUT_APK"
+shasum -a 256 "$OUT_APK"
