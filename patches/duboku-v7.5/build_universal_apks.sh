@@ -43,9 +43,9 @@ for file in \
 done
 
 ORIG_APK="$ROOT/apks/common/独播库TV_v7.5.apk"
-python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$BASE" "$PATCH_DIR"
+python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check --require-android-jar "$BASE" "$PATCH_DIR"
 if [ -f "$ORIG_APK" ] && [ ! "$ORIG_APK" -ef "$BASE" ]; then
-    python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$ORIG_APK" "$PATCH_DIR"
+    python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check --require-android-jar "$ORIG_APK" "$PATCH_DIR"
 fi
 
 for test_file in "$PATCH_DIR"/tests/test_*.py; do
@@ -79,7 +79,10 @@ if [[ "$PLAYER_LISTENER" == "$SRC/smali_classes3/"* ]]; then
     mv "$PLAYER_LISTENER" "$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"
     PLAYER_LISTENER="$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"
 fi
-python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check "$BASE" "$PATCH_DIR" --extra-smali "$PLAYER_LISTENER"
+python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check --require-android-jar "$BASE" "$PATCH_DIR" --extra-smali "$PLAYER_LISTENER"
+if [ -f "$ORIG_APK" ] && [ ! "$ORIG_APK" -ef "$BASE" ]; then
+    python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check --require-android-jar "$ORIG_APK" "$PATCH_DIR" --extra-smali "$PLAYER_LISTENER"
+fi
 # ProgressSnapshot is only referenced by CloudSyncClient in classes4; keep one
 # definition there to free method IDs in the API-22 base's nearly full classes3.
 rm -f "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSnapshot.smali"

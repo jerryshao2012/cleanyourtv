@@ -26,6 +26,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 PATCH_DIR = Path(__file__).resolve().parents[1]
@@ -71,7 +72,11 @@ OBJECT_METHODS = frozenset({
     ("finalize", "()V"),
 })
 
-ENUM_METHODS = frozenset({
+ENUM_STATIC_METHODS = frozenset({
+    ("valueOf", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;"),
+})
+
+ENUM_INSTANCE_METHODS = frozenset({
     ("<init>", "(Ljava/lang/String;I)V"),
     ("name", "()Ljava/lang/String;"),
     ("ordinal", "()I"),
@@ -82,7 +87,6 @@ ENUM_METHODS = frozenset({
     ("compareTo", "(Ljava/lang/Enum;)I"),
     ("compareTo", "(Ljava/lang/Object;)I"),
     ("getDeclaringClass", "()Ljava/lang/Class;"),
-    ("valueOf", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;"),
     ("finalize", "()V"),
 })
 
@@ -304,6 +308,14 @@ def _builtin_jdk_types() -> dict[str, ClassInfo]:
             interfaces=[],
             instance_methods=set(OBJECT_METHODS),
         ),
+        "Ljava/lang/Enum;": ClassInfo(
+            descriptor="Ljava/lang/Enum;",
+            is_interface=False,
+            superclass="Ljava/lang/Object;",
+            interfaces=["Ljava/io/Serializable;"],
+            static_methods=set(ENUM_STATIC_METHODS),
+            instance_methods=set(ENUM_INSTANCE_METHODS),
+        ),
         "Ljava/lang/AutoCloseable;": ClassInfo(
             descriptor="Ljava/lang/AutoCloseable;",
             is_interface=True,
@@ -480,11 +492,19 @@ def load_android_jar_types(jar_path: Path) -> dict[str, ClassInfo]:
 def load_apk_dex_types(
     apk_path: Path,
     android_jar: Path | None | object = _AUTO_ANDROID_JAR,
+    require_android_jar: bool = False,
 ) -> dict[str, ClassInfo]:
     classes: dict[str, ClassInfo] = _builtin_jdk_types()
     resolved_jar = find_android_jar() if android_jar is _AUTO_ANDROID_JAR else android_jar
     if resolved_jar is not None:
-        classes.update(load_android_jar_types(Path(resolved_jar)))
+        resolved_jar = Path(resolved_jar)
+        if not resolved_jar.is_file():
+            raise FileNotFoundError(f"android.jar not found: {resolved_jar}")
+        classes.update(load_android_jar_types(resolved_jar))
+    elif require_android_jar:
+        raise FileNotFoundError(
+            "android.jar not found (required by --require-android-jar); set ANDROID_JAR or ANDROID_HOME"
+        )
     with zipfile.ZipFile(apk_path) as zf:
         dex_names = sorted(n for n in zf.namelist() if re.fullmatch(r"classes\d*\.dex", n))
         if not dex_names:
@@ -573,66 +593,105 @@ def collect_extra_smali_files(extra_paths: list[Path] | tuple[Path, ...]) -> lis
     return files
 
 
-def overlay_smali_types(classes: dict[str, ClassInfo], smali_files: list[Path]) -> None:
+def overlay_smali_types(classes: dict[str, ClassInfo], smali_files: list[Path]) -> dict[Path, str]:
+    overlaid: dict[Path, str] = {}
     for path in smali_files:
         info = parse_smali_declaration(
             path.read_text(encoding="utf-8", errors="replace"),
             source=path,
         )
         classes[info.descriptor] = info
+        overlaid[path] = info.descriptor
+    return overlaid
 
 
-def _method_exists_in_hierarchy(
+def _resolve_method_in_hierarchy(
     target: str,
     sig: tuple[str, str],
     is_static: bool,
     classes: dict[str, ClassInfo],
-) -> bool:
-    """Walk target class + superclasses + interfaces.
+) -> str:
+    """Resolve (method_name, descriptor) on target + hierarchy.
 
-    Returns True if sig is found or if a non-Object/non-Enum external framework
-    ancestor is reached (when android.jar is absent or lacks a hidden class).
+    - Stops at the first (name, descriptor) match in the class/superclass chain
+      so a closer wrong-kind method cannot be masked by a superclass, while
+      overloads with different descriptors never false-positive.
+    - Does not search superinterfaces for invoke-static on a concrete class
+      (avoiding both illegal interface-static inheritance and unknown-external
+      interface noise).
+    Returns "ok", "wrong_kind", or "missing".
     """
-    visited: set[str] = set()
-    queue: deque[str] = deque([target])
+    visited_classes: set[str] = set()
+    collected_ifaces: list[str] = []
     saw_unknown_external = False
 
-    while queue:
-        cur = queue.popleft()
-        if cur in visited:
-            continue
-        visited.add(cur)
-
+    cur: str | None = target
+    while cur is not None and cur not in visited_classes:
+        visited_classes.add(cur)
         info = classes.get(cur)
+
         if cur == "Ljava/lang/Object;":
-            if not is_static and sig in (info.instance_methods if info else OBJECT_METHODS):
-                return True
-            continue
+            obj_inst = info.instance_methods if info else OBJECT_METHODS
+            obj_stat = info.static_methods if info else frozenset()
+            if sig in (obj_stat if is_static else obj_inst):
+                return "ok"
+            if sig in (obj_inst if is_static else obj_stat):
+                return "wrong_kind"
+            break
+
         if cur == "Ljava/lang/Enum;" and info is None:
-            if sig in ENUM_METHODS:
-                return True
-            queue.append("Ljava/lang/Object;")
+            if sig in (ENUM_STATIC_METHODS if is_static else ENUM_INSTANCE_METHODS):
+                return "ok"
+            if sig in (ENUM_INSTANCE_METHODS if is_static else ENUM_STATIC_METHODS):
+                return "wrong_kind"
+            cur = "Ljava/lang/Object;"
             continue
 
         if info is None:
             saw_unknown_external = True
-            continue
+            break
+
+        matching = info.static_methods if is_static else info.instance_methods
+        opposite = info.instance_methods if is_static else info.static_methods
+        if sig in matching:
+            return "ok"
+        if sig in opposite:
+            return "wrong_kind"
 
         if is_static:
-            if sig in info.static_methods:
-                return True
+            if info.is_interface:
+                break
+            cur = info.superclass
         else:
+            collected_ifaces.extend(info.interfaces)
+            cur = info.superclass
+
+    if not is_static and collected_ifaces:
+        visited_ifaces: set[str] = set()
+        queue: deque[str] = deque(collected_ifaces)
+        while queue:
+            iface = queue.popleft()
+            if iface in visited_ifaces:
+                continue
+            visited_ifaces.add(iface)
+            info = classes.get(iface)
+            if iface == "Ljava/lang/Object;":
+                obj_inst = info.instance_methods if info else OBJECT_METHODS
+                obj_stat = info.static_methods if info else frozenset()
+                if sig in obj_inst:
+                    return "ok"
+                if sig in obj_stat:
+                    return "wrong_kind"
+                continue
+            if info is None:
+                saw_unknown_external = True
+                continue
             if sig in info.instance_methods:
-                return True
+                return "ok"
+            for parent_iface in info.interfaces:
+                queue.append(parent_iface)
 
-        if info.superclass:
-            queue.append(info.superclass)
-        # Static methods are not inherited from superinterfaces on concrete classes.
-        if not is_static:
-            for iface in info.interfaces:
-                queue.append(iface)
-
-    return saw_unknown_external
+    return "ok" if saw_unknown_external else "missing"
 
 
 def _field_opcode_matches_type(opcode: str, field_type: str) -> bool:
@@ -769,21 +828,38 @@ def audit_smali_file(
                     errors.append(
                         f"{rel}:{lineno}: {opcode} targets non-interface class {target}->{method_name}{proto}"
                     )
-                elif not _method_exists_in_hierarchy(target, sig, False, classes):
-                    errors.append(
-                        f"{rel}:{lineno}: {opcode} method not found on {target}: {method_name}{proto}"
-                    )
+                else:
+                    status = _resolve_method_in_hierarchy(target, sig, False, classes)
+                    if status == "wrong_kind":
+                        errors.append(
+                            f"{rel}:{lineno}: {opcode} requires instance method, found static method on {target}: {method_name}{proto}"
+                        )
+                    elif status == "missing":
+                        errors.append(
+                            f"{rel}:{lineno}: {opcode} method not found on {target}: {method_name}{proto}"
+                        )
             elif base_op in ("invoke-virtual", "invoke-direct", "invoke-super"):
                 if info.is_interface:
                     errors.append(
                         f"{rel}:{lineno}: {opcode} targets interface {target}->{method_name}{proto}"
                     )
-                elif not _method_exists_in_hierarchy(target, sig, False, classes):
-                    errors.append(
-                        f"{rel}:{lineno}: {opcode} method not found on {target}: {method_name}{proto}"
-                    )
+                else:
+                    status = _resolve_method_in_hierarchy(target, sig, False, classes)
+                    if status == "wrong_kind":
+                        errors.append(
+                            f"{rel}:{lineno}: {opcode} requires instance method, found static method on {target}: {method_name}{proto}"
+                        )
+                    elif status == "missing":
+                        errors.append(
+                            f"{rel}:{lineno}: {opcode} method not found on {target}: {method_name}{proto}"
+                        )
             elif base_op == "invoke-static":
-                if not _method_exists_in_hierarchy(target, sig, True, classes):
+                status = _resolve_method_in_hierarchy(target, sig, True, classes)
+                if status == "wrong_kind":
+                    errors.append(
+                        f"{rel}:{lineno}: {opcode} requires static method, found instance method on {target}: {method_name}{proto}"
+                    )
+                elif status == "missing":
                     errors.append(
                         f"{rel}:{lineno}: {opcode} static method not found on {target}: {method_name}{proto}"
                     )
@@ -838,15 +914,28 @@ def verify_patch_tree(
     smali_root: Path = PATCH_DIR,
     extra_smali: list[Path] | tuple[Path, ...] = (),
     android_jar: Path | None | object = _AUTO_ANDROID_JAR,
+    require_android_jar: bool = False,
 ) -> tuple[int, int, list[str]]:
-    classes = load_apk_dex_types(apk_path, android_jar=android_jar)
+    classes = load_apk_dex_types(
+        apk_path,
+        android_jar=android_jar,
+        require_android_jar=require_android_jar,
+    )
     smali_files = collect_smali_files(smali_root)
     extra_files = collect_extra_smali_files(extra_smali)
-    overlay_smali_types(classes, smali_files)
-    overlay_smali_types(classes, extra_files)
+    smali_descs = overlay_smali_types(classes, smali_files)
+    extra_descs = overlay_smali_types(classes, extra_files)
+    superseded_descs = set(extra_descs.values())
     audit_files: list[Path] = []
     seen: set[Path] = set()
-    for path in (*smali_files, *extra_files):
+    for path in smali_files:
+        if smali_descs.get(path) in superseded_descs:
+            continue
+        resolved = path.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            audit_files.append(path)
+    for path in extra_files:
         resolved = path.resolve()
         if resolved not in seen:
             seen.add(resolved)
@@ -1218,6 +1307,108 @@ class SmaliInvokeAbiTest(unittest.TestCase):
                 errors[1],
             )
 
+    def test_gate_rejects_static_instance_method_kind_mismatches_and_subclass_shadowing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base_smali = Path(tmp) / "Base.smali"
+            base_smali.write_text(
+                ".class public Lfoo/MBase;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public instMethod()V\n"
+                "    .locals 0\n"
+                "    return-void\n"
+                ".end method\n"
+                ".method public static statMethod()V\n"
+                "    .locals 0\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            sub_smali = Path(tmp) / "Sub.smali"
+            sub_smali.write_text(
+                ".class public Lfoo/MSub;\n"
+                ".super Lfoo/MBase;\n"
+                ".implements Lexternal/UnknownInterface;\n"
+                ".method public static instMethod()V\n"
+                "    .locals 0\n"
+                "    return-void\n"
+                ".end method\n"
+                ".method public statMethod()V\n"
+                "    .locals 0\n"
+                "    return-void\n"
+                ".end method\n"
+                ".method public static instMethod(I)V\n"
+                "    .locals 0\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            sub_overload = Path(tmp) / "SubOverload.smali"
+            sub_overload.write_text(
+                ".class public Lfoo/MSubOverload;\n"
+                ".super Lfoo/MBase;\n"
+                ".method public static instMethod(I)V\n"
+                "    .locals 0\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            valid_overload = Path(tmp) / "OverloadOk.smali"
+            valid_overload.write_text(
+                ".class public Lfoo/OverloadOk;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static call(Lfoo/MBase;Lfoo/MSubOverload;I)V\n"
+                "    .locals 0\n"
+                "    invoke-virtual {p0}, Lfoo/MBase;->instMethod()V\n"
+                "    invoke-static {}, Lfoo/MBase;->statMethod()V\n"
+                "    invoke-virtual {p1}, Lfoo/MSubOverload;->instMethod()V\n"
+                "    invoke-static {p2}, Lfoo/MSubOverload;->instMethod(I)V\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            bad_caller = Path(tmp) / "BadMethodKinds.smali"
+            bad_caller.write_text(
+                ".class public Lfoo/BadMethodKinds;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static run(Lfoo/MBase;Lfoo/MSub;)V\n"
+                "    .locals 0\n"
+                "    invoke-static {}, Lfoo/MBase;->instMethod()V\n"
+                "    invoke-virtual {p0}, Lfoo/MBase;->statMethod()V\n"
+                "    invoke-virtual {p1}, Lfoo/MSub;->instMethod()V\n"
+                "    invoke-static {}, Lfoo/MSub;->statMethod()V\n"
+                "    invoke-static {}, Lfoo/MSub;->missingStatic()V\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            test_classes = _builtin_jdk_types()
+            overlay_smali_types(test_classes, [base_smali, sub_smali, sub_overload, valid_overload, bad_caller])
+            self.assertEqual(audit_smali_file(valid_overload, test_classes), [])
+            errors = audit_smali_file(bad_caller, test_classes)
+            self.assertEqual(len(errors), 5, errors)
+            self.assertIn("requires static method, found instance method on Lfoo/MBase;: instMethod()V", errors[0])
+            self.assertIn("requires instance method, found static method on Lfoo/MBase;: statMethod()V", errors[1])
+            self.assertIn("requires instance method, found static method on Lfoo/MSub;: instMethod()V", errors[2])
+            self.assertIn("requires static method, found instance method on Lfoo/MSub;: statMethod()V", errors[3])
+            self.assertIn("static method not found on Lfoo/MSub;: missingStatic()V", errors[4])
+
+    def test_require_android_jar_fails_nonzero_when_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_root = Path(tmp) / "empty_patch"
+            empty_root.mkdir()
+            stderr = io.StringIO()
+            with mock.patch.object(sys.modules[__name__], "find_android_jar", return_value=None):
+                with contextlib.redirect_stderr(stderr):
+                    rc = main([
+                        "test_smali_invoke_abi.py",
+                        "--check",
+                        "--require-android-jar",
+                        str(self.base_apk),
+                        str(empty_root),
+                    ])
+            self.assertNotEqual(rc, 0)
+            self.assertIn("android.jar", stderr.getvalue())
+
 
 def main(argv: list[str]) -> int:
     if len(argv) >= 2 and argv[1] == "--check":
@@ -1226,11 +1417,20 @@ def main(argv: list[str]) -> int:
         parser.add_argument("smali_root", nargs="?", type=Path, default=PATCH_DIR)
         parser.add_argument("--extra-smali", action="append", type=Path, default=[])
         parser.add_argument("--android-jar", type=Path, default=None)
+        parser.add_argument("--require-android-jar", action="store_true")
         args = parser.parse_args(argv[2:])
         android_jar = args.android_jar if args.android_jar is not None else _AUTO_ANDROID_JAR
-        type_count, file_count, errors = verify_patch_tree(
-            args.apk, args.smali_root, extra_smali=args.extra_smali, android_jar=android_jar
-        )
+        try:
+            type_count, file_count, errors = verify_patch_tree(
+                args.apk,
+                args.smali_root,
+                extra_smali=args.extra_smali,
+                android_jar=android_jar,
+                require_android_jar=args.require_android_jar,
+            )
+        except FileNotFoundError as exc:
+            print(f"ABI GATE FAILED: {exc}", file=sys.stderr)
+            return 1
         if errors:
             print(f"ABI GATE FAILED: {len(errors)} mismatch(es) across {file_count} smali files ({type_count} DEX/smali types):", file=sys.stderr)
             for err in errors:

@@ -355,6 +355,36 @@ public final class DubokuCompat {
         return url;
     }
 
+    private static String resolveRedirectUrl(String baseUrl, String location) {
+        if (baseUrl == null || location == null) return null;
+        String loc = location.trim();
+        if (loc.isEmpty()) return null;
+        for (int i = 0; i < loc.length(); i++) {
+            char c = loc.charAt(i);
+            if (c == '/' || c == '?' || c == '#') break;
+            if (c == ':') {
+                String scheme = loc.substring(0, i);
+                if ((!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                        || loc.length() <= i + 2 || loc.charAt(i + 1) != '/' || loc.charAt(i + 2) != '/') {
+                    return null;
+                }
+                break;
+            }
+        }
+        try {
+            URL resolved = new URL(new URL(baseUrl), loc);
+            String proto = resolved.getProtocol();
+            String host = resolved.getHost();
+            if ((!"http".equalsIgnoreCase(proto) && !"https".equalsIgnoreCase(proto))
+                    || host == null || host.isEmpty()) {
+                return null;
+            }
+            return resolved.toString();
+        } catch (java.net.MalformedURLException e) {
+            return null;
+        }
+    }
+
     public static okhttp3.i0 executeImageRequest(okhttp3.z client, okhttp3.c0 request, String url) throws java.io.IOException {
         java.io.IOException lastEx = null;
         okhttp3.i0 lastResp = null;
@@ -362,13 +392,13 @@ public final class DubokuCompat {
 
         // Try direct request with redirect following (up to 3 hops)
         for (int hop = 0; hop < 3; hop++) {
-            okhttp3.c0 curReq = request;
-            if (!curUrl.equals(url)) {
-                okhttp3.b0 b = request.b();
-                b.f(curUrl);
-                curReq = b.b();
-            }
             try {
+                okhttp3.c0 curReq = request;
+                if (curUrl != null && !curUrl.equals(url)) {
+                    okhttp3.b0 b = request.b();
+                    b.f(curUrl);
+                    curReq = b.b();
+                }
                 okhttp3.i0 resp = com.google.firebase.perf.network.FirebasePerfOkHttpClient.execute(client.a(curReq));
                 if (resp.i() || resp.d == 304) {
                     return resp;
@@ -376,12 +406,13 @@ public final class DubokuCompat {
                 // Handle 301, 302, 307, 308 redirects
                 if (resp.d == 301 || resp.d == 302 || resp.d == 307 || resp.d == 308) {
                     String loc = resp.g != null ? resp.g.a("Location") : null;
-                    if (loc != null && !loc.isEmpty()) {
+                    String nextUrl = resolveRedirectUrl(curUrl, loc);
+                    if (nextUrl != null) {
                         logImageHttpCode(curUrl, resp.d);
                         if (resp.i != null) {
                             try { resp.i.close(); } catch (Throwable ignored) {}
                         }
-                        curUrl = applySchemeCompat(loc);
+                        curUrl = applySchemeCompat(nextUrl);
                         continue;
                     }
                 }
@@ -402,6 +433,10 @@ public final class DubokuCompat {
                 if (h != null) {
                     evictHost(h);
                 }
+                break;
+            } catch (IllegalArgumentException e) {
+                logImageError(curUrl, e);
+                lastEx = new java.io.IOException(e);
                 break;
             }
         }
@@ -471,6 +506,9 @@ public final class DubokuCompat {
                 } catch (java.io.IOException e2) {
                     logImageError(target, e2);
                     lastEx = e2;
+                } catch (IllegalArgumentException e2) {
+                    logImageError(target, e2);
+                    lastEx = new java.io.IOException(e2);
                 }
             }
         }
