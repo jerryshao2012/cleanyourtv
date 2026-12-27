@@ -16,13 +16,22 @@ def build():
             with open(os.path.join(p, cls + ".java"), "w") as f:
                 f.write(f"package {pkg};\n{code}\n")
 
-        write_src("okhttp3", "i", "public interface i {}")
-        write_src("okhttp3", "j0", "public class j0 { public void close() {} }")
-        write_src("okhttp3", "i0", "public class i0 { public int d; public j0 i; public String g(String n) { return null; } public boolean i() { return false; } }")
-        write_src("okhttp3", "b0", "public class b0 { public void f(String s) {} public c0 b() { return null; } }")
-        write_src("okhttp3", "c0", "public class c0 { public b0 b() { return null; } }")
-        write_src("okhttp3.internal.connection", "i", "public class i implements okhttp3.i {}")
-        write_src("okhttp3", "z", "public class z { public okhttp3.internal.connection.i a(c0 c) { return null; } }")
+        write_src("okhttp3", "i", "public interface i extends Cloneable {}")
+        write_src("okhttp3", "l0", "public abstract class l0 implements java.io.Closeable { public void close() {} }")
+        write_src("okhttp3", "s", "public final class s { public final String a(String name) { return null; } }")
+        write_src(
+            "okhttp3",
+            "i0",
+            "public final class i0 implements java.io.Closeable { public final int d; public final s g; public final l0 i; "
+            "public i0() { this.d = 0; this.g = null; this.i = null; } "
+            "public final boolean i() { return false; } "
+            "public final void close() {} "
+            "public static String g(String name, i0 resp) { return null; } }",
+        )
+        write_src("okhttp3", "b0", "public final class b0 { public final void f(String s) {} public final c0 b() { return null; } }")
+        write_src("okhttp3", "c0", "public final class c0 { public final b0 b() { return null; } }")
+        write_src("okhttp3.internal.connection", "i", "public final class i implements okhttp3.i {}")
+        write_src("okhttp3", "z", "public final class z implements Cloneable { public final okhttp3.internal.connection.i a(c0 c) { return null; } }")
         write_src("com.google.firebase.perf.network", "FirebasePerfOkHttpClient", "public class FirebasePerfOkHttpClient { public static okhttp3.i0 execute(okhttp3.i i) throws java.io.IOException { return null; } }")
 
         java_files = []

@@ -375,7 +375,7 @@ public final class DubokuCompat {
                 }
                 // Handle 301, 302, 307, 308 redirects
                 if (resp.d == 301 || resp.d == 302 || resp.d == 307 || resp.d == 308) {
-                    String loc = resp.g("Location");
+                    String loc = resp.g != null ? resp.g.a("Location") : null;
                     if (loc != null && !loc.isEmpty()) {
                         logImageHttpCode(curUrl, resp.d);
                         if (resp.i != null) {
