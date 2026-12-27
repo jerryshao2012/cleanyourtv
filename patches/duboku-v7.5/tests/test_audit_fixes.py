@@ -450,195 +450,40 @@ class DubokuAuditFixesTest(unittest.TestCase):
         c6 = (PATCH / "smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali").read_bytes()
         self.assertEqual(c3, c6, "classes3 and classes6 FamilyIdentity.smali must be byte-identical")
 
-    def test_item5_netlify_artifacts_untracked_and_ignored(self):
-        netlify_dir = PATCH / "netlify-img-proxy"
-        self.assertFalse((netlify_dir / ".netlify").exists(), ".netlify build directory must not exist")
-        gitignore = (netlify_dir / ".gitignore").read_text()
-        self.assertIn(".netlify/", gitignore)
-
-    def test_item6_duboku_compat_url_encoding_and_host_parsing(self):
-        stubs = {
-            "android/content/Context.java": "package android.content; import java.io.File; public class Context { public File getFilesDir() { return null; } }",
-            "android/content/res/Resources.java": "package android.content.res; import android.graphics.drawable.Drawable; public class Resources { public static class Theme {} public Drawable getDrawable(int i) { return null; } public Drawable getDrawable(int i, Theme t) { return null; } public int getColor(int i) { return 0; } public int getColor(int i, Theme t) { return 0; } }",
-            "android/graphics/Point.java": "package android.graphics; public class Point { public Point() {} public Point(int x, int y) {} }",
-            "android/graphics/drawable/Drawable.java": "package android.graphics.drawable; public class Drawable {}",
-            "android/media/AudioAttributes.java": "package android.media; public class AudioAttributes { public static final int USAGE_MEDIA=1, USAGE_ALARM=4, USAGE_NOTIFICATION_RINGTONE=6, USAGE_NOTIFICATION=5, USAGE_VOICE_COMMUNICATION=2; public int getUsage() { return USAGE_MEDIA; } }",
-            "android/media/AudioFormat.java": "package android.media; public class AudioFormat { public static class Builder { public Builder setSampleRate(int v) { return this; } public Builder setChannelMask(int v) { return this; } public Builder setEncoding(int v) { return this; } public AudioFormat build() { return new AudioFormat(); } } }",
-            "android/media/AudioManager.java": "package android.media; public class AudioManager { public static final int STREAM_MUSIC=3, STREAM_ALARM=4, STREAM_RING=2, STREAM_NOTIFICATION=5, STREAM_VOICE_CALL=0; }",
-            "android/media/AudioTrack.java": "package android.media; import java.nio.ByteBuffer; public class AudioTrack { public AudioTrack(int a,int b,int c,int d,int e,int f,int g) {} public static class Builder { public Builder setAudioAttributes(AudioAttributes a){return this;} public Builder setAudioFormat(AudioFormat f){return this;} public Builder setTransferMode(int m){return this;} public Builder setBufferSizeInBytes(int s){return this;} public Builder setSessionId(int i){return this;} public AudioTrack build(){return new AudioTrack(0,0,0,0,0,0,0);} } public int write(ByteBuffer b, int s, int m) { return s; } }",
-            "android/net/ConnectivityManager.java": "package android.net; public class ConnectivityManager { public Network getActiveNetwork() { return null; } }",
-            "android/net/Network.java": "package android.net; public class Network {}",
-            "android/os/Build.java": "package android.os; public class Build { public static class VERSION { public static int SDK_INT = 30; } }",
-            "android/util/Log.java": "package android.util; public class Log { public static int e(String t, String m) { return 0; } public static int w(String t, String m) { return 0; } }",
-            "android/view/Display.java": "package android.view; import android.graphics.Point; public class Display { public static class Mode { public int getPhysicalWidth() { return 0; } public int getPhysicalHeight() { return 0; } } public Mode getMode() { return new Mode(); } public void getRealSize(Point p) {} }",
-            "okhttp3/i.java": "package okhttp3; public interface i extends Cloneable { String url(); }",
-            "okhttp3/l0.java": "package okhttp3; public abstract class l0 implements java.io.Closeable { public boolean closed; public void close() { closed = true; } }",
-            "okhttp3/s.java": "package okhttp3; public final class s { public final java.util.Map<String, String> map = new java.util.HashMap<>(); public s put(String k, String v) { map.put(k.toLowerCase(java.util.Locale.US), v); return this; } public final String a(String n) { return n == null ? null : map.get(n.toLowerCase(java.util.Locale.US)); } }",
-            "okhttp3/i0.java": "package okhttp3; public final class i0 implements java.io.Closeable { public int d; public s g; public l0 i; public final boolean i() { return d >= 200 && d < 300; } public final void close() { if (i != null) i.close(); } public static String g(String n, i0 r) { return r.g.a(n); } }",
-            "okhttp3/b0.java": "package okhttp3; public final class b0 { public String url; public final void f(String s) { if (s == null || s.indexOf(' ') >= 0 || !(s.startsWith(\"http://\") || s.startsWith(\"https://\"))) throw new IllegalArgumentException(\"Bad URL: \" + s); java.net.URI.create(s); url = s; } public final c0 b() { return new c0(url); } }",
-            "okhttp3/c0.java": "package okhttp3; public final class c0 { public final String url; public c0(String u) { url = u; } public final b0 b() { b0 x = new b0(); x.url = url; return x; } }",
-            "okhttp3/internal/connection/i.java": "package okhttp3.internal.connection; public final class i implements okhttp3.i { public final String url; public i(String u) { url = u; } public String url() { return url; } }",
-            "okhttp3/z.java": "package okhttp3; public final class z implements Cloneable { public final okhttp3.internal.connection.i a(c0 c) { return new okhttp3.internal.connection.i(c.url); } }",
-            "com/google/firebase/perf/network/FirebasePerfOkHttpClient.java": """
-                package com.google.firebase.perf.network;
-                import java.util.*;
-                public class FirebasePerfOkHttpClient {
-                    public static final List<String> URLS = new ArrayList<>();
-                    public static final List<okhttp3.l0> BODIES = new ArrayList<>();
-                    public static int succeedOnAttempt = 99;
-                    public static String redirectFirstTo = null;
-                    public static okhttp3.i0 execute(okhttp3.i call) throws java.io.IOException {
-                        URLS.add(call.url());
-                        okhttp3.i0 r = new okhttp3.i0();
-                        okhttp3.l0 body = new okhttp3.l0() {};
-                        BODIES.add(body);
-                        r.i = body;
-                        if (redirectFirstTo != null && URLS.size() == 1) {
-                            r.d = 302;
-                            r.g = new okhttp3.s().put("Location", redirectFirstTo);
-                            return r;
-                        }
-                        r.d = URLS.size() >= succeedOnAttempt ? 200 : 502;
-                        return r;
-                    }
-                }
-            """,
-            "com/supertws/dubokutv/CompatUrlHarness.java": """
-                package com.supertws.dubokutv;
-                import com.google.firebase.perf.network.FirebasePerfOkHttpClient;
-                import java.net.URLDecoder;
-                import java.util.*;
-
-                public final class CompatUrlHarness {
-                    public static void main(String[] args) throws Exception {
-                        // Host suffix checks (not raw substring)
-                        if (!DubokuCompat.isProxyHost("image.tmdb.org")) throw new AssertionError("tmdb should be proxy host");
-                        if (!DubokuCompat.isProxyHost("static.iyf.tv")) throw new AssertionError("iyf should be proxy host");
-                        if (DubokuCompat.isProxyHost("evil-tmdb.org")) throw new AssertionError("evil-tmdb.org matched!");
-                        if (DubokuCompat.isProxyHost("tmdb.org.evil.com")) throw new AssertionError("tmdb.org.evil.com matched!");
-
-                        TimeZone origTz = TimeZone.getDefault();
-                        Locale origLoc = Locale.getDefault();
-                        try {
-                            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
-                            String target = "https://image.tmdb.org/t/p/w500/p.jpg?a=1&b=2";
-                            String rewritten = DubokuCompat.rewriteChinaImageUrl(target);
-                            if (!rewritten.startsWith("https://cleanyourtv-img-proxy.netlify.app/img?url=https%3A%2F%2F")) {
-                                throw new AssertionError("Expected URL-encoded proxy URL, got: " + rewritten);
-                            }
-                            if (rewritten.contains("&b=2")) throw new AssertionError("Unencoded & leaked into proxy URL: " + rewritten);
-                            String decoded = URLDecoder.decode(rewritten.substring(rewritten.indexOf("?url=") + 5), "UTF-8");
-                            if (!target.equals(decoded)) throw new AssertionError("Roundtrip decode mismatch: " + decoded);
-
-                            // Already proxied -> must not double-wrap
-                            if (!rewritten.equals(DubokuCompat.rewriteChinaImageUrl(rewritten))) {
-                                throw new AssertionError("Double-wrapped already-proxied URL");
-                            }
-
-                            // Path containing 'wsrv.nl' on tmdb host must still be rewritten (host parsed, not substring)
-                            String tricky = "https://image.tmdb.org/wsrv.nl/poster.jpg";
-                            String trickyRewritten = DubokuCompat.rewriteChinaImageUrl(tricky);
-                            if (!trickyRewritten.startsWith("https://cleanyourtv-img-proxy.netlify.app/img?url=")) {
-                                throw new AssertionError("Substring path prevented proxy rewrite: " + trickyRewritten);
-                            }
-
-                            // executeImageRequest fallback decodes existing proxy ?url= and re-encodes for next proxy
-                            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
-                            Locale.setDefault(Locale.US);
-                            FirebasePerfOkHttpClient.URLS.clear();
-                            FirebasePerfOkHttpClient.BODIES.clear();
-                            FirebasePerfOkHttpClient.redirectFirstTo = null;
-                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
-                            okhttp3.z client = new okhttp3.z();
-                            okhttp3.c0 req = new okhttp3.c0(rewritten);
-                            okhttp3.i0 resp = DubokuCompat.executeImageRequest(client, req, rewritten);
-                            if (resp.d != 200) throw new AssertionError("Expected fallback 200");
-                            if (FirebasePerfOkHttpClient.URLS.size() != 2) throw new AssertionError("Expected 2 attempts: " + FirebasePerfOkHttpClient.URLS);
-                            if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Failed response body was not closed via l0.close()");
-                            String fallbackUrl = FirebasePerfOkHttpClient.URLS.get(1);
-                            if (!fallbackUrl.startsWith("https://wsrv.nl/?url=https%3A%2F%2Fimage.tmdb.org")) {
-                                throw new AssertionError("Fallback proxy URL was not decoded & re-encoded: " + fallbackUrl);
-                            }
-
-                            // executeImageRequest follows 302 Location via i0.g (okhttp3.s)->a("Location") and closes redirect body via l0.close()
-                            FirebasePerfOkHttpClient.URLS.clear();
-                            FirebasePerfOkHttpClient.BODIES.clear();
-                            FirebasePerfOkHttpClient.redirectFirstTo = "https://cdn.example.com/final.jpg";
-                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
-                            okhttp3.c0 redirReq = new okhttp3.c0("https://cdn.example.com/start.jpg");
-                            okhttp3.i0 redirResp = DubokuCompat.executeImageRequest(client, redirReq, "https://cdn.example.com/start.jpg");
-                            if (redirResp.d != 200) throw new AssertionError("Expected redirect 200");
-                            if (FirebasePerfOkHttpClient.URLS.size() != 2 || !"https://cdn.example.com/final.jpg".equals(FirebasePerfOkHttpClient.URLS.get(1))) {
-                                throw new AssertionError("Redirect Location not followed: " + FirebasePerfOkHttpClient.URLS);
-                            }
-                            if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Redirect body was not closed via l0.close()");
-
-                            // Root-relative redirect (/cdn/final.jpg) resolved against current URL
-                            FirebasePerfOkHttpClient.URLS.clear();
-                            FirebasePerfOkHttpClient.BODIES.clear();
-                            FirebasePerfOkHttpClient.redirectFirstTo = "/cdn/final.jpg";
-                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
-                            okhttp3.c0 relRootReq = new okhttp3.c0("https://cdn.example.com/dir/start.jpg");
-                            okhttp3.i0 relRootResp = DubokuCompat.executeImageRequest(client, relRootReq, "https://cdn.example.com/dir/start.jpg");
-                            if (relRootResp.d != 200) throw new AssertionError("Expected root-relative redirect 200");
-                            if (FirebasePerfOkHttpClient.URLS.size() != 2 || !"https://cdn.example.com/cdn/final.jpg".equals(FirebasePerfOkHttpClient.URLS.get(1))) {
-                                throw new AssertionError("Root-relative redirect mismatch: " + FirebasePerfOkHttpClient.URLS);
-                            }
-                            if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Root-relative redirect body was not closed");
-
-                            // Scheme-relative redirect (//cdn2.example/final.jpg) resolved against current URL
-                            FirebasePerfOkHttpClient.URLS.clear();
-                            FirebasePerfOkHttpClient.BODIES.clear();
-                            FirebasePerfOkHttpClient.redirectFirstTo = "//cdn2.example/final.jpg";
-                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
-                            okhttp3.i0 schemeRelResp = DubokuCompat.executeImageRequest(client, relRootReq, "https://cdn.example.com/dir/start.jpg");
-                            if (schemeRelResp.d != 200) throw new AssertionError("Expected scheme-relative redirect 200");
-                            if (FirebasePerfOkHttpClient.URLS.size() != 2 || !"https://cdn2.example/final.jpg".equals(FirebasePerfOkHttpClient.URLS.get(1))) {
-                                throw new AssertionError("Scheme-relative redirect mismatch: " + FirebasePerfOkHttpClient.URLS);
-                            }
-                            if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Scheme-relative redirect body was not closed");
-
-                            // Path-relative redirect (next.jpg) resolved against current URL
-                            FirebasePerfOkHttpClient.URLS.clear();
-                            FirebasePerfOkHttpClient.BODIES.clear();
-                            FirebasePerfOkHttpClient.redirectFirstTo = "next.jpg";
-                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
-                            okhttp3.i0 pathRelResp = DubokuCompat.executeImageRequest(client, relRootReq, "https://cdn.example.com/dir/start.jpg");
-                            if (pathRelResp.d != 200) throw new AssertionError("Expected path-relative redirect 200");
-                            if (FirebasePerfOkHttpClient.URLS.size() != 2 || !"https://cdn.example.com/dir/next.jpg".equals(FirebasePerfOkHttpClient.URLS.get(1))) {
-                                throw new AssertionError("Path-relative redirect mismatch: " + FirebasePerfOkHttpClient.URLS);
-                            }
-
-                            // Malformed or non-HTTP Location (://bad, javascript:alert(1), file:///etc/passwd) falls back cleanly without throwing
-                            for (String badLoc : new String[] { "://bad", "javascript:alert(1)", "file:///etc/passwd", "https://bad host/a.jpg" }) {
-                                FirebasePerfOkHttpClient.URLS.clear();
-                                FirebasePerfOkHttpClient.BODIES.clear();
-                                FirebasePerfOkHttpClient.redirectFirstTo = badLoc;
-                                FirebasePerfOkHttpClient.succeedOnAttempt = 2;
-                                okhttp3.i0 fbResp = DubokuCompat.executeImageRequest(client, relRootReq, "https://cdn.example.com/dir/start.jpg");
-                                if (fbResp.d != 200) throw new AssertionError("Expected proxy fallback 200 for " + badLoc);
-                                if (FirebasePerfOkHttpClient.URLS.size() != 2) {
-                                    throw new AssertionError("Unexpected attempts for " + badLoc + ": " + FirebasePerfOkHttpClient.URLS);
-                                }
-                                if (!FirebasePerfOkHttpClient.URLS.get(1).startsWith("https://cleanyourtv-img-proxy.netlify.app/img?url=")) {
-                                    throw new AssertionError("Expected proxy fallback for " + badLoc + ", got: " + FirebasePerfOkHttpClient.URLS);
-                                }
-                                if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) {
-                                    throw new AssertionError("302 response body was not closed for " + badLoc);
-                                }
-                            }
-                        } finally {
-                            TimeZone.setDefault(origTz);
-                            Locale.setDefault(origLoc);
-                        }
-                    }
-                }
-            """,
-        }
-        compile_and_run_jvm(self, ["shim/DubokuCompat.java"], stubs, "com.supertws.dubokutv.CompatUrlHarness")
-        smali = (PATCH / "smali_classes3/com/supertws/dubokutv/DubokuCompat.smali").read_text()
-        self.assertIn("Ljava/net/URLEncoder;->encode(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", smali)
-        self.assertIn("Ljava/net/URLDecoder;->decode(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", smali)
+    def test_non_china_branch_has_no_image_proxy_or_china_redirect_logic(self):
+        self.assertFalse((PATCH / "netlify-img-proxy").exists(), "netlify-img-proxy must live only on hisense-suzhou")
+        self.assertFalse((PATCH / "res/xml/network_security_config.xml").exists(), "cleartext network_security_config must live only on hisense-suzhou")
+        self.assertFalse((PATCH / "smali/androidx/appcompat/widget/s.smali").exists(), "OkHttp DNS override s.smali must live only on hisense-suzhou")
+        self.assertFalse(
+            (PATCH / "smali_classes3/com/supertws/dubokutv/presentation/update/UpdateScreenViewModel$checkUpdate$1.smali").exists(),
+            "China update suppression must live only on hisense-suzhou",
+        )
+        self.assertFalse((PATCH / "tests/test_image_dns_fallback.py").exists(), "China DNS/proxy test must live only on hisense-suzhou")
+        forbidden = (
+            "cleanyourtv-img-proxy",
+            "wsrv.nl",
+            "weserv.nl",
+            "119.29.29.29",
+            "executeImageRequest",
+            "resolveHost",
+            "isChinaEnvironment",
+            "rewriteChinaImageUrl",
+            "duboku_net_cache.properties",
+            "DubokuCompat;->init",
+        )
+        source_exts = {".java", ".smali", ".py", ".ts", ".js", ".mjs", ".xml", ".toml"}
+        offenders = []
+        for path in sorted(PATCH.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(PATCH).as_posix()
+            if rel.startswith("tests/") or rel == "build_universal_apks.sh" or path.suffix not in source_exts:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for token in forbidden:
+                if token in text:
+                    offenders.append(f"{rel}: {token}")
+        self.assertEqual(offenders, [], "Forbidden China image proxy/redirect tokens found:\n" + "\n".join(offenders))
 
     def test_item7_legacy_family_sync_activity_removed_and_docs_updated(self):
         self.assertFalse((PATCH / "FamilySyncActivity.java").exists())
