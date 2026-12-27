@@ -475,7 +475,7 @@ class DubokuAuditFixesTest(unittest.TestCase):
             "okhttp3/l0.java": "package okhttp3; public abstract class l0 implements java.io.Closeable { public boolean closed; public void close() { closed = true; } }",
             "okhttp3/s.java": "package okhttp3; public final class s { public final java.util.Map<String, String> map = new java.util.HashMap<>(); public s put(String k, String v) { map.put(k.toLowerCase(java.util.Locale.US), v); return this; } public final String a(String n) { return n == null ? null : map.get(n.toLowerCase(java.util.Locale.US)); } }",
             "okhttp3/i0.java": "package okhttp3; public final class i0 implements java.io.Closeable { public int d; public s g; public l0 i; public final boolean i() { return d >= 200 && d < 300; } public final void close() { if (i != null) i.close(); } public static String g(String n, i0 r) { return r.g.a(n); } }",
-            "okhttp3/b0.java": "package okhttp3; public final class b0 { public String url; public final void f(String s) { url = s; } public final c0 b() { return new c0(url); } }",
+            "okhttp3/b0.java": "package okhttp3; public final class b0 { public String url; public final void f(String s) { if (s == null || s.indexOf(' ') >= 0 || !(s.startsWith(\"http://\") || s.startsWith(\"https://\"))) throw new IllegalArgumentException(\"Bad URL: \" + s); java.net.URI.create(s); url = s; } public final c0 b() { return new c0(url); } }",
             "okhttp3/c0.java": "package okhttp3; public final class c0 { public final String url; public c0(String u) { url = u; } public final b0 b() { b0 x = new b0(); x.url = url; return x; } }",
             "okhttp3/internal/connection/i.java": "package okhttp3.internal.connection; public final class i implements okhttp3.i { public final String url; public i(String u) { url = u; } public String url() { return url; } }",
             "okhttp3/z.java": "package okhttp3; public final class z implements Cloneable { public final okhttp3.internal.connection.i a(c0 c) { return new okhttp3.internal.connection.i(c.url); } }",
@@ -572,6 +572,61 @@ class DubokuAuditFixesTest(unittest.TestCase):
                                 throw new AssertionError("Redirect Location not followed: " + FirebasePerfOkHttpClient.URLS);
                             }
                             if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Redirect body was not closed via l0.close()");
+
+                            // Root-relative redirect (/cdn/final.jpg) resolved against current URL
+                            FirebasePerfOkHttpClient.URLS.clear();
+                            FirebasePerfOkHttpClient.BODIES.clear();
+                            FirebasePerfOkHttpClient.redirectFirstTo = "/cdn/final.jpg";
+                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
+                            okhttp3.c0 relRootReq = new okhttp3.c0("https://cdn.example.com/dir/start.jpg");
+                            okhttp3.i0 relRootResp = DubokuCompat.executeImageRequest(client, relRootReq, "https://cdn.example.com/dir/start.jpg");
+                            if (relRootResp.d != 200) throw new AssertionError("Expected root-relative redirect 200");
+                            if (FirebasePerfOkHttpClient.URLS.size() != 2 || !"https://cdn.example.com/cdn/final.jpg".equals(FirebasePerfOkHttpClient.URLS.get(1))) {
+                                throw new AssertionError("Root-relative redirect mismatch: " + FirebasePerfOkHttpClient.URLS);
+                            }
+                            if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Root-relative redirect body was not closed");
+
+                            // Scheme-relative redirect (//cdn2.example/final.jpg) resolved against current URL
+                            FirebasePerfOkHttpClient.URLS.clear();
+                            FirebasePerfOkHttpClient.BODIES.clear();
+                            FirebasePerfOkHttpClient.redirectFirstTo = "//cdn2.example/final.jpg";
+                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
+                            okhttp3.i0 schemeRelResp = DubokuCompat.executeImageRequest(client, relRootReq, "https://cdn.example.com/dir/start.jpg");
+                            if (schemeRelResp.d != 200) throw new AssertionError("Expected scheme-relative redirect 200");
+                            if (FirebasePerfOkHttpClient.URLS.size() != 2 || !"https://cdn2.example/final.jpg".equals(FirebasePerfOkHttpClient.URLS.get(1))) {
+                                throw new AssertionError("Scheme-relative redirect mismatch: " + FirebasePerfOkHttpClient.URLS);
+                            }
+                            if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Scheme-relative redirect body was not closed");
+
+                            // Path-relative redirect (next.jpg) resolved against current URL
+                            FirebasePerfOkHttpClient.URLS.clear();
+                            FirebasePerfOkHttpClient.BODIES.clear();
+                            FirebasePerfOkHttpClient.redirectFirstTo = "next.jpg";
+                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
+                            okhttp3.i0 pathRelResp = DubokuCompat.executeImageRequest(client, relRootReq, "https://cdn.example.com/dir/start.jpg");
+                            if (pathRelResp.d != 200) throw new AssertionError("Expected path-relative redirect 200");
+                            if (FirebasePerfOkHttpClient.URLS.size() != 2 || !"https://cdn.example.com/dir/next.jpg".equals(FirebasePerfOkHttpClient.URLS.get(1))) {
+                                throw new AssertionError("Path-relative redirect mismatch: " + FirebasePerfOkHttpClient.URLS);
+                            }
+
+                            // Malformed or non-HTTP Location (://bad, javascript:alert(1), file:///etc/passwd) falls back cleanly without throwing
+                            for (String badLoc : new String[] { "://bad", "javascript:alert(1)", "file:///etc/passwd", "https://bad host/a.jpg" }) {
+                                FirebasePerfOkHttpClient.URLS.clear();
+                                FirebasePerfOkHttpClient.BODIES.clear();
+                                FirebasePerfOkHttpClient.redirectFirstTo = badLoc;
+                                FirebasePerfOkHttpClient.succeedOnAttempt = 2;
+                                okhttp3.i0 fbResp = DubokuCompat.executeImageRequest(client, relRootReq, "https://cdn.example.com/dir/start.jpg");
+                                if (fbResp.d != 200) throw new AssertionError("Expected proxy fallback 200 for " + badLoc);
+                                if (FirebasePerfOkHttpClient.URLS.size() != 2) {
+                                    throw new AssertionError("Unexpected attempts for " + badLoc + ": " + FirebasePerfOkHttpClient.URLS);
+                                }
+                                if (!FirebasePerfOkHttpClient.URLS.get(1).startsWith("https://cleanyourtv-img-proxy.netlify.app/img?url=")) {
+                                    throw new AssertionError("Expected proxy fallback for " + badLoc + ", got: " + FirebasePerfOkHttpClient.URLS);
+                                }
+                                if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) {
+                                    throw new AssertionError("302 response body was not closed for " + badLoc);
+                                }
+                            }
                         } finally {
                             TimeZone.setDefault(origTz);
                             Locale.setDefault(origLoc);
