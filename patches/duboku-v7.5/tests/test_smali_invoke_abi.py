@@ -17,7 +17,9 @@ import argparse
 from collections import deque
 import contextlib
 from dataclasses import dataclass, field
+import functools
 import io
+import os
 from pathlib import Path
 import re
 import struct
@@ -33,7 +35,26 @@ UPDATED_BASE_APK = ROOT_DIR / "apks/common/Updated独播库TV_v7.5.apk"
 
 ACC_STATIC = 0x0008
 ACC_INTERFACE = 0x0200
+ACC_MODULE = 0x8000
 NO_INDEX = 0xFFFFFFFF
+
+_AUTO_ANDROID_JAR = object()
+
+JVM_CP_SKIP = {
+    3: 4,   # Integer
+    4: 4,   # Float
+    8: 2,   # String
+    9: 4,   # Fieldref
+    10: 4,  # Methodref
+    11: 4,  # InterfaceMethodref
+    12: 4,  # NameAndType
+    15: 3,  # MethodHandle
+    16: 2,  # MethodType
+    17: 4,  # Dynamic
+    18: 4,  # InvokeDynamic
+    19: 2,  # Module
+    20: 2,  # Package
+}
 
 OBJECT_METHODS = frozenset({
     ("<init>", "()V"),
@@ -273,8 +294,197 @@ def _parse_dex_bytes(data: bytes, classes: dict[str, ClassInfo]) -> None:
         )
 
 
-def load_apk_dex_types(apk_path: Path) -> dict[str, ClassInfo]:
+def _builtin_jdk_types() -> dict[str, ClassInfo]:
+    """Minimal exact JDK declarations used when android.jar is unavailable."""
+    return {
+        "Ljava/lang/Object;": ClassInfo(
+            descriptor="Ljava/lang/Object;",
+            is_interface=False,
+            superclass=None,
+            interfaces=[],
+            instance_methods=set(OBJECT_METHODS),
+        ),
+        "Ljava/lang/AutoCloseable;": ClassInfo(
+            descriptor="Ljava/lang/AutoCloseable;",
+            is_interface=True,
+            superclass="Ljava/lang/Object;",
+            interfaces=[],
+            instance_methods={("close", "()V")},
+        ),
+        "Ljava/io/Closeable;": ClassInfo(
+            descriptor="Ljava/io/Closeable;",
+            is_interface=True,
+            superclass="Ljava/lang/Object;",
+            interfaces=["Ljava/lang/AutoCloseable;"],
+            instance_methods={("close", "()V")},
+        ),
+        "Ljava/io/Serializable;": ClassInfo(
+            descriptor="Ljava/io/Serializable;",
+            is_interface=True,
+            superclass="Ljava/lang/Object;",
+            interfaces=[],
+        ),
+        "Ljava/lang/Runnable;": ClassInfo(
+            descriptor="Ljava/lang/Runnable;",
+            is_interface=True,
+            superclass="Ljava/lang/Object;",
+            interfaces=[],
+            instance_methods={("run", "()V")},
+        ),
+        "Ljava/lang/Cloneable;": ClassInfo(
+            descriptor="Ljava/lang/Cloneable;",
+            is_interface=True,
+            superclass="Ljava/lang/Object;",
+            interfaces=[],
+        ),
+    }
+
+
+def _android_api_sort_key(jar_path: Path) -> tuple[int, int, str]:
+    name = jar_path.parent.name
+    if name == "android-34":
+        return (2, 34, name)
+    m = re.fullmatch(r"android-(\d+)", name)
+    if m:
+        return (1, int(m.group(1)), name)
+    return (0, 0, name)
+
+
+def find_android_jar() -> Path | None:
+    env_jar = os.environ.get("ANDROID_JAR")
+    if env_jar:
+        p = Path(env_jar).expanduser()
+        if p.is_file():
+            return p
+
+    sdk_roots: list[Path] = []
+    for var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        val = os.environ.get(var)
+        if val:
+            sdk_roots.append(Path(val).expanduser())
+    sdk_roots.extend([
+        Path.home() / "Library/Android/sdk",
+        Path("/opt/homebrew/share/android-commandlinetools"),
+    ])
+
+    candidates: list[Path] = []
+    seen: set[Path] = set()
+    for root in sdk_roots:
+        platforms = root / "platforms"
+        if not platforms.is_dir():
+            continue
+        for jar in platforms.glob("android-*/android.jar"):
+            if jar.is_file():
+                resolved = jar.resolve()
+                if resolved not in seen:
+                    seen.add(resolved)
+                    candidates.append(jar)
+    if not candidates:
+        return None
+    candidates.sort(key=_android_api_sort_key, reverse=True)
+    return candidates[0]
+
+
+def _parse_jvm_class_bytes(data: bytes) -> ClassInfo | None:
+    if len(data) < 10 or data[:4] != b"\xca\xfe\xba\xbe":
+        return None
+    cp_count = struct.unpack_from(">H", data, 8)[0]
+    pos = 10
+    utf8: dict[int, str] = {}
+    cls_name_idx: dict[int, int] = {}
+    i = 1
+    while i < cp_count:
+        tag = data[pos]
+        pos += 1
+        if tag == 1:
+            n = struct.unpack_from(">H", data, pos)[0]
+            pos += 2
+            utf8[i] = data[pos:pos + n].decode("utf-8", errors="replace")
+            pos += n
+        elif tag == 7:
+            cls_name_idx[i] = struct.unpack_from(">H", data, pos)[0]
+            pos += 2
+        elif tag in (5, 6):
+            pos += 8
+            i += 1
+        else:
+            skip = JVM_CP_SKIP.get(tag)
+            if skip is None:
+                raise ValueError(f"Unsupported JVM constant pool tag: {tag}")
+            pos += skip
+        i += 1
+
+    access_flags, this_cls, super_cls, iface_cnt = struct.unpack_from(">4H", data, pos)
+    pos += 8
+    if access_flags & ACC_MODULE:
+        return None
+
+    def cls_desc(idx: int) -> str:
+        name = utf8[cls_name_idx[idx]]
+        return name if name.startswith("[") else f"L{name};"
+
+    desc = cls_desc(this_cls)
+    super_desc = None if super_cls == 0 else cls_desc(super_cls)
+    ifaces = [cls_desc(x) for x in struct.unpack_from(f">{iface_cnt}H", data, pos)] if iface_cnt else []
+    pos += iface_cnt * 2
+
+    static_fields: set[tuple[str, str]] = set()
+    instance_fields: set[tuple[str, str]] = set()
+    static_methods: set[tuple[str, str]] = set()
+    instance_methods: set[tuple[str, str]] = set()
+
+    for is_method in (False, True):
+        cnt = struct.unpack_from(">H", data, pos)[0]
+        pos += 2
+        for _ in range(cnt):
+            fl, ni, di, ac = struct.unpack_from(">4H", data, pos)
+            pos += 8
+            for _ in range(ac):
+                alen = struct.unpack_from(">I", data, pos + 2)[0]
+                pos += 6 + alen
+            sig = (utf8[ni], utf8[di])
+            if is_method:
+                (static_methods if fl & ACC_STATIC else instance_methods).add(sig)
+            else:
+                (static_fields if fl & ACC_STATIC else instance_fields).add(sig)
+
+    return ClassInfo(
+        descriptor=desc,
+        is_interface=bool(access_flags & ACC_INTERFACE),
+        superclass=super_desc,
+        interfaces=ifaces,
+        static_methods=static_methods,
+        instance_methods=instance_methods,
+        static_fields=static_fields,
+        instance_fields=instance_fields,
+    )
+
+
+@functools.lru_cache(maxsize=4)
+def _load_android_jar_types_cached(resolved_path: str) -> dict[str, ClassInfo]:
     classes: dict[str, ClassInfo] = {}
+    with zipfile.ZipFile(resolved_path) as zf:
+        for name in zf.namelist():
+            if not name.endswith(".class") or name.endswith(("module-info.class", "package-info.class")):
+                continue
+            info = _parse_jvm_class_bytes(zf.read(name))
+            if info is not None:
+                classes[info.descriptor] = info
+    return classes
+
+
+def load_android_jar_types(jar_path: Path) -> dict[str, ClassInfo]:
+    return dict(_load_android_jar_types_cached(str(jar_path.resolve())))
+
+
+def load_apk_dex_types(
+    apk_path: Path,
+    android_jar: Path | None | object = _AUTO_ANDROID_JAR,
+) -> dict[str, ClassInfo]:
+    classes: dict[str, ClassInfo] = _builtin_jdk_types()
+    resolved_jar = find_android_jar() if android_jar is _AUTO_ANDROID_JAR else android_jar
+    if resolved_jar is not None:
+        classes.update(load_android_jar_types(Path(resolved_jar)))
     with zipfile.ZipFile(apk_path) as zf:
         dex_names = sorted(n for n in zf.namelist() if re.fullmatch(r"classes\d*\.dex", n))
         if not dex_names:
@@ -381,7 +591,7 @@ def _method_exists_in_hierarchy(
     """Walk target class + superclasses + interfaces.
 
     Returns True if sig is found or if a non-Object/non-Enum external framework
-    ancestor is reached (since framework jars are outside the APK DEX).
+    ancestor is reached (when android.jar is absent or lacks a hidden class).
     """
     visited: set[str] = set()
     queue: deque[str] = deque([target])
@@ -393,17 +603,17 @@ def _method_exists_in_hierarchy(
             continue
         visited.add(cur)
 
+        info = classes.get(cur)
         if cur == "Ljava/lang/Object;":
-            if not is_static and sig in OBJECT_METHODS:
+            if not is_static and sig in (info.instance_methods if info else OBJECT_METHODS):
                 return True
             continue
-        if cur == "Ljava/lang/Enum;":
+        if cur == "Ljava/lang/Enum;" and info is None:
             if sig in ENUM_METHODS:
                 return True
             queue.append("Ljava/lang/Object;")
             continue
 
-        info = classes.get(cur)
         if info is None:
             saw_unknown_external = True
             continue
@@ -417,8 +627,10 @@ def _method_exists_in_hierarchy(
 
         if info.superclass:
             queue.append(info.superclass)
-        for iface in info.interfaces:
-            queue.append(iface)
+        # Static methods are not inherited from superinterfaces on concrete classes.
+        if not is_static:
+            for iface in info.interfaces:
+                queue.append(iface)
 
     return saw_unknown_external
 
@@ -437,30 +649,51 @@ def _resolve_field_in_hierarchy(
     sig: tuple[str, str],
     is_static: bool,
     classes: dict[str, ClassInfo],
-) -> str:
-    """Resolve (field_name, field_type) on target + superinterfaces + superclasses.
+) -> tuple[str, str | None]:
+    """Resolve (field_name, field_type) on target + hierarchy.
 
-    Stops at the first (name, type) match so a closer wrong-kind field cannot be
-    masked by a matching field further up the hierarchy.
-    Returns "ok", "wrong_kind", or "missing".
+    - Stops at the first (name, type) match so a closer wrong-kind field cannot
+      be masked by a matching field further up the hierarchy.
+    - For instance fields (not is_static), interfaces can never declare instance
+      fields, so unknown interfaces never set saw_unknown_external (known
+      interfaces are still checked for static-field shadowing -> wrong_kind).
+    - If no exact (name, type) match is found, a same-name field with a
+      different type on any known class in the searched hierarchy is reported
+      immediately instead of being masked by saw_unknown_external.
+    Returns (status, detail) where status is "ok", "wrong_kind",
+    "type_mismatch", or "missing".
     """
     visited: set[str] = set()
     saw_unknown_external = False
+    same_name_mismatch: tuple[str, str] | None = None
+    field_name, field_type = sig
 
-    def search(cur: str) -> str | None:
-        nonlocal saw_unknown_external
+    def search(cur: str, in_interface: bool = False) -> str | None:
+        nonlocal saw_unknown_external, same_name_mismatch
         if cur in visited:
             return None
         visited.add(cur)
 
         if cur == "Ljava/lang/Object;":
             return None
-        if cur == "Ljava/lang/Enum;":
-            return search("Ljava/lang/Object;")
-
         info = classes.get(cur)
+        if cur == "Ljava/lang/Enum;" and info is None:
+            return search("Ljava/lang/Object;", in_interface=False)
+
         if info is None:
-            saw_unknown_external = True
+            if is_static or not in_interface:
+                saw_unknown_external = True
+            return None
+
+        if not is_static and in_interface:
+            # Interfaces cannot declare instance fields, only static fields that
+            # can shadow a superclass instance field with wrong_kind (ICCE).
+            if sig in info.static_fields:
+                return "wrong_kind"
+            for iface in info.interfaces:
+                res = search(iface, in_interface=True)
+                if res is not None:
+                    return res
             return None
 
         matching = info.static_fields if is_static else info.instance_fields
@@ -470,20 +703,34 @@ def _resolve_field_in_hierarchy(
         if sig in opposite:
             return "wrong_kind"
 
+        if same_name_mismatch is None:
+            for fname, ftype in matching:
+                if fname == field_name and ftype != field_type:
+                    same_name_mismatch = (cur, ftype)
+                    break
+            if same_name_mismatch is None:
+                for fname, ftype in opposite:
+                    if fname == field_name and ftype != field_type:
+                        same_name_mismatch = (cur, ftype)
+                        break
+
         for iface in info.interfaces:
-            res = search(iface)
+            res = search(iface, in_interface=True)
             if res is not None:
                 return res
         if info.superclass:
-            res = search(info.superclass)
+            res = search(info.superclass, in_interface=False)
             if res is not None:
                 return res
         return None
 
-    res = search(target)
+    res = search(target, in_interface=False)
     if res is not None:
-        return res
-    return "ok" if saw_unknown_external else "missing"
+        return res, None
+    if same_name_mismatch is not None:
+        decl_cls, actual_type = same_name_mismatch
+        return "type_mismatch", f"found {field_name}:{actual_type} on {decl_cls}"
+    return ("ok", None) if saw_unknown_external else ("missing", None)
 
 
 def audit_smali_file(
@@ -565,12 +812,17 @@ def audit_smali_file(
                 )
                 continue
 
-            status = _resolve_field_in_hierarchy(target, sig, is_static, classes)
+            status, detail = _resolve_field_in_hierarchy(target, sig, is_static, classes)
             if status == "wrong_kind":
                 expected = "static" if is_static else "instance"
                 actual = "instance" if is_static else "static"
                 errors.append(
                     f"{rel}:{lineno}: {opcode} requires {expected} field, found {actual} field on {target}: {field_name}:{field_type}"
+                )
+            elif status == "type_mismatch":
+                kind = "static " if is_static else ""
+                errors.append(
+                    f"{rel}:{lineno}: {opcode} {kind}field type mismatch on {target}: requested {field_name}:{field_type} ({detail})"
                 )
             elif status == "missing":
                 kind = "static " if is_static else ""
@@ -585,8 +837,9 @@ def verify_patch_tree(
     apk_path: Path = DEFAULT_BASE_APK,
     smali_root: Path = PATCH_DIR,
     extra_smali: list[Path] | tuple[Path, ...] = (),
+    android_jar: Path | None | object = _AUTO_ANDROID_JAR,
 ) -> tuple[int, int, list[str]]:
-    classes = load_apk_dex_types(apk_path)
+    classes = load_apk_dex_types(apk_path, android_jar=android_jar)
     smali_files = collect_smali_files(smali_root)
     extra_files = collect_extra_smali_files(extra_smali)
     overlay_smali_types(classes, smali_files)
@@ -900,15 +1153,83 @@ class SmaliInvokeAbiTest(unittest.TestCase):
             self.assertIn("iget opcode incompatible with field type Ljava/lang/String;", errors[3])
 
 
+    def test_gate_rejects_okhttp3_response_abi_mismatches_with_and_without_android_jar(self):
+        bad_text = (
+            ".class public LBadOkHttpCaller;\n"
+            ".super Ljava/lang/Object;\n"
+            ".method public static run(Lokhttp3/i0;)V\n"
+            "    .locals 2\n"
+            "    const-string v0, \"Location\"\n"
+            "    invoke-virtual {p0, v0}, Lokhttp3/i0;->g(Ljava/lang/String;)Ljava/lang/String;\n"
+            "    move-result-object v0\n"
+            "    iget-object v1, p0, Lokhttp3/i0;->i:Lokhttp3/j0;\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+        modes = [("fallback", load_apk_dex_types(self.base_apk, android_jar=None))]
+        jar = find_android_jar()
+        if jar is not None:
+            modes.append(("android_jar", load_apk_dex_types(self.base_apk, android_jar=jar)))
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_smali = Path(tmp) / "BadOkHttpCaller.smali"
+            bad_smali.write_text(bad_text, encoding="utf-8")
+            for mode_name, class_map in modes:
+                with self.subTest(mode=mode_name):
+                    errors = audit_smali_file(bad_smali, class_map)
+                    self.assertEqual(len(errors), 2, f"{mode_name}: {errors}")
+                    self.assertIn(
+                        "method not found on Lokhttp3/i0;: g(Ljava/lang/String;)Ljava/lang/String;",
+                        errors[0],
+                    )
+                    self.assertIn(
+                        "field type mismatch on Lokhttp3/i0;: requested i:Lokhttp3/j0; (found i:Lokhttp3/l0; on Lokhttp3/i0;)",
+                        errors[1],
+                    )
+
+    def test_unknown_external_interface_does_not_mask_missing_instance_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target_smali = Path(tmp) / "HasUnknownIface.smali"
+            target_smali.write_text(
+                ".class public Lfoo/HasUnknownIface;\n"
+                ".super Ljava/lang/Object;\n"
+                ".implements Lexternal/UnknownInterface;\n"
+                ".field public realField:Ljava/lang/String;\n",
+                encoding="utf-8",
+            )
+            caller_smali = Path(tmp) / "Caller.smali"
+            caller_smali.write_text(
+                ".class public Lfoo/Caller;\n"
+                ".super Ljava/lang/Object;\n"
+                ".method public static read(Lfoo/HasUnknownIface;)V\n"
+                "    .locals 1\n"
+                "    iget-object v0, p0, Lfoo/HasUnknownIface;->missingField:Ljava/lang/String;\n"
+                "    iget-object v0, p0, Lfoo/HasUnknownIface;->realField:Ljava/lang/Integer;\n"
+                "    return-void\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            test_classes = _builtin_jdk_types()
+            overlay_smali_types(test_classes, [target_smali, caller_smali])
+            errors = audit_smali_file(caller_smali, test_classes)
+            self.assertEqual(len(errors), 2, errors)
+            self.assertIn("field not found on Lfoo/HasUnknownIface;: missingField:Ljava/lang/String;", errors[0])
+            self.assertIn(
+                "field type mismatch on Lfoo/HasUnknownIface;: requested realField:Ljava/lang/Integer; (found realField:Ljava/lang/String; on Lfoo/HasUnknownIface;)",
+                errors[1],
+            )
+
+
 def main(argv: list[str]) -> int:
     if len(argv) >= 2 and argv[1] == "--check":
         parser = argparse.ArgumentParser(prog=f"{argv[0]} --check")
         parser.add_argument("apk", nargs="?", type=Path, default=DEFAULT_BASE_APK)
         parser.add_argument("smali_root", nargs="?", type=Path, default=PATCH_DIR)
         parser.add_argument("--extra-smali", action="append", type=Path, default=[])
+        parser.add_argument("--android-jar", type=Path, default=None)
         args = parser.parse_args(argv[2:])
+        android_jar = args.android_jar if args.android_jar is not None else _AUTO_ANDROID_JAR
         type_count, file_count, errors = verify_patch_tree(
-            args.apk, args.smali_root, extra_smali=args.extra_smali
+            args.apk, args.smali_root, extra_smali=args.extra_smali, android_jar=android_jar
         )
         if errors:
             print(f"ABI GATE FAILED: {len(errors)} mismatch(es) across {file_count} smali files ({type_count} DEX/smali types):", file=sys.stderr)
