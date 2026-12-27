@@ -20,6 +20,21 @@ class UniversalApkBuildTest(unittest.TestCase):
         self.assertIn("apks/common/Updated独播库TV_v7.5.apk", source)
         self.assertNotIn('cp "$WORK/release.apk" "$ROOT/apks/common/独播库TV_v7.5.apk"', source)
         self.assertIn('"$PATCH_DIR"/tests/test_*.py', source)
+        self.assertIn("smali/androidx/appcompat/widget/s.smali", source)
+        self.assertIn("UpdateScreenViewModel", source)
+        self.assertIn("res/xml/network_security_config.xml", source)
+        for token in (
+            'b"cleanyourtv-img-proxy"',
+            'b"wsrv.nl"',
+            'b"weserv.nl"',
+            'b"119.29.29.29"',
+            'b"executeImageRequest"',
+            'b"resolveHost"',
+            'b"isChinaEnvironment"',
+            'b"duboku_net_cache.properties"',
+            'DubokuCompat;->init',
+        ):
+            self.assertIn(token, source)
 
     def test_release_builder_runs_dual_baseline_and_post_patch_abi_gates(self):
         source = SCRIPT.read_text()

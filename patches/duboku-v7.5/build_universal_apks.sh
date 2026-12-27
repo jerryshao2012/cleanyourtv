@@ -56,6 +56,21 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/duboku-universal.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 SRC="$WORK/source"
 "$APKTOOL" d -f "$BASE" -o "$SRC"
+# Restore vanilla non-China files from original APK whenever not overridden by patches
+if [ -f "$ORIG_APK" ]; then
+    ORIG_SRC="$WORK/orig"
+    "$APKTOOL" d -f "$ORIG_APK" -o "$ORIG_SRC"
+    for vanilla in \
+        "smali/androidx/appcompat/widget/s.smali" \
+        "smali_classes3/com/supertws/dubokutv/presentation/update/UpdateScreenViewModel\$checkUpdate\$1.smali" \
+        "res/xml/network_security_config.xml"; do
+        if [ ! -f "$PATCH_DIR/$vanilla" ]; then
+            test -f "$ORIG_SRC/$vanilla" || { echo "Missing vanilla file in original APK: $vanilla" >&2; exit 1; }
+            mkdir -p "$(dirname "$SRC/$vanilla")"
+            cp "$ORIG_SRC/$vanilla" "$SRC/$vanilla"
+        fi
+    done
+fi
 FAMILY_PANEL_CLASSES="$SRC/smali_classes5/com/supertws/dubokutv"
 mkdir -p "$FAMILY_PANEL_CLASSES"
 find "$FAMILY_PANEL_CLASSES" -maxdepth 1 -type f \
@@ -126,15 +141,30 @@ grep -Fq "sdkVersion:'22'" <<<"$RELEASE_BADGING"
 SIGNER="$($BT/apksigner verify --print-certs "$WORK/release.apk")"
 grep -Fq "ab5e76e770923e99d6ee84686fa96ba159013941d674456ef2330a9829cbc7ae" <<<"$SIGNER"
 
-python3 - "$WORK/release.apk" <<'PY'
+python3 - "$WORK/release.apk" "$SRC/smali_classes3/com/supertws/dubokutv/DubokuTvApplication.smali" <<'PY'
 import sys, zipfile
+app_smali = open(sys.argv[2], encoding="utf-8").read()
+if "DubokuCompat;->init" in app_smali:
+    raise SystemExit("Forbidden DubokuCompat;->init call found in DubokuTvApplication.smali")
+forbidden_dex = (
+    b"Dbg$",
+    b"192.168.87.39",
+    b"cleanyourtv-img-proxy",
+    b"wsrv.nl",
+    b"weserv.nl",
+    b"119.29.29.29",
+    b"executeImageRequest",
+    b"resolveHost",
+    b"isChinaEnvironment",
+    b"rewriteChinaImageUrl",
+    b"duboku_net_cache.properties",
+)
 with zipfile.ZipFile(sys.argv[1]) as zf:
     for name in sorted(n for n in zf.namelist() if n.endswith(".dex")):
         data = zf.read(name)
-        if b"Dbg$" in data:
-            raise SystemExit(f"Forbidden Dbg$ class descriptor found in {name}")
-        if b"192.168.87.39" in data:
-            raise SystemExit(f"Forbidden debug beacon string 192.168.87.39 found in {name}")
+        for token in forbidden_dex:
+            if token in data:
+                raise SystemExit(f"Forbidden token {token.decode()!r} found in {name}")
 PY
 
 for path in lib/arm64-v8a/libdubokutv.so lib/armeabi-v7a/libdubokutv.so; do

@@ -609,6 +609,8 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 
 ## 2026-11-16 中国大陆网络环境（苏州海信 VIDAA_TV / HZ55U7E）启动卡顿与全站海报加载专项修复
 
+> **分支隔离说明（2026-12-27）**：中国大陆网络专项逻辑（`DubokuCompat` 图片重定向 / Netlify & wsrv 图片反代回退 / HTTPDNS `119.29.29.29` 与磁盘缓存、`coil/fetch/k.smali` 代理执行与防盗链请求头、`androidx/appcompat/widget/s.smali` DNS 覆盖、`UpdateScreenViewModel$checkUpdate$1.smali` 国内更新抑制、`res/xml/network_security_config.xml` 明文流量覆盖以及 `netlify-img-proxy/`）仅维护在 **`hisense-suzhou`** 分支，并单独构建为 `apks/common/Updated独播库TV_v7.5-china.apk`。`main` 与 `sony-ur3` 分支仅保留通用非中国构建（包含 `SplashActivity.smali` 开屏 UMP 弹窗跳过与 Android 5.1 / API 22–25 通用兼容补丁），产出干净的 `apks/common/Updated独播库TV_v7.5.apk` 与 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`。
+
 针对国内网络环境（苏州电信 `<wifi-ssid>`，海信电视 `HZ55U7E` / `VIDAA_TV` / `MSD6A848`，Android 8.1.0 API 27，局域网 IP `<tv-lan-ip>`）出现的两个核心问题完成根因定位与通用包补丁修复：
 
 1. **问题一：启动开屏页（SplashActivity）卡顿 2 分钟才进入首页**
