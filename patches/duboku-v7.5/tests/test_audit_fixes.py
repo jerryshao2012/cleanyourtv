@@ -471,22 +471,33 @@ class DubokuAuditFixesTest(unittest.TestCase):
             "android/os/Build.java": "package android.os; public class Build { public static class VERSION { public static int SDK_INT = 30; } }",
             "android/util/Log.java": "package android.util; public class Log { public static int e(String t, String m) { return 0; } public static int w(String t, String m) { return 0; } }",
             "android/view/Display.java": "package android.view; import android.graphics.Point; public class Display { public static class Mode { public int getPhysicalWidth() { return 0; } public int getPhysicalHeight() { return 0; } } public Mode getMode() { return new Mode(); } public void getRealSize(Point p) {} }",
-            "okhttp3/i.java": "package okhttp3; public interface i { String url(); }",
-            "okhttp3/j0.java": "package okhttp3; public class j0 { public void close() {} }",
-            "okhttp3/i0.java": "package okhttp3; public class i0 { public int d; public j0 i; public String g(String n) { return null; } public boolean i() { return d >= 200 && d < 300; } }",
-            "okhttp3/b0.java": "package okhttp3; public class b0 { public String url; public void f(String s) { url = s; } public c0 b() { return new c0(url); } }",
-            "okhttp3/c0.java": "package okhttp3; public class c0 { public final String url; public c0(String u) { url = u; } public b0 b() { b0 x = new b0(); x.url = url; return x; } }",
-            "okhttp3/internal/connection/i.java": "package okhttp3.internal.connection; public class i implements okhttp3.i { public final String url; public i(String u) { url = u; } public String url() { return url; } }",
-            "okhttp3/z.java": "package okhttp3; public class z { public okhttp3.internal.connection.i a(c0 c) { return new okhttp3.internal.connection.i(c.url); } }",
+            "okhttp3/i.java": "package okhttp3; public interface i extends Cloneable { String url(); }",
+            "okhttp3/l0.java": "package okhttp3; public abstract class l0 implements java.io.Closeable { public boolean closed; public void close() { closed = true; } }",
+            "okhttp3/s.java": "package okhttp3; public final class s { public final java.util.Map<String, String> map = new java.util.HashMap<>(); public s put(String k, String v) { map.put(k.toLowerCase(java.util.Locale.US), v); return this; } public final String a(String n) { return n == null ? null : map.get(n.toLowerCase(java.util.Locale.US)); } }",
+            "okhttp3/i0.java": "package okhttp3; public final class i0 implements java.io.Closeable { public int d; public s g; public l0 i; public final boolean i() { return d >= 200 && d < 300; } public final void close() { if (i != null) i.close(); } public static String g(String n, i0 r) { return r.g.a(n); } }",
+            "okhttp3/b0.java": "package okhttp3; public final class b0 { public String url; public final void f(String s) { url = s; } public final c0 b() { return new c0(url); } }",
+            "okhttp3/c0.java": "package okhttp3; public final class c0 { public final String url; public c0(String u) { url = u; } public final b0 b() { b0 x = new b0(); x.url = url; return x; } }",
+            "okhttp3/internal/connection/i.java": "package okhttp3.internal.connection; public final class i implements okhttp3.i { public final String url; public i(String u) { url = u; } public String url() { return url; } }",
+            "okhttp3/z.java": "package okhttp3; public final class z implements Cloneable { public final okhttp3.internal.connection.i a(c0 c) { return new okhttp3.internal.connection.i(c.url); } }",
             "com/google/firebase/perf/network/FirebasePerfOkHttpClient.java": """
                 package com.google.firebase.perf.network;
                 import java.util.*;
                 public class FirebasePerfOkHttpClient {
                     public static final List<String> URLS = new ArrayList<>();
+                    public static final List<okhttp3.l0> BODIES = new ArrayList<>();
                     public static int succeedOnAttempt = 99;
+                    public static String redirectFirstTo = null;
                     public static okhttp3.i0 execute(okhttp3.i call) throws java.io.IOException {
                         URLS.add(call.url());
                         okhttp3.i0 r = new okhttp3.i0();
+                        okhttp3.l0 body = new okhttp3.l0() {};
+                        BODIES.add(body);
+                        r.i = body;
+                        if (redirectFirstTo != null && URLS.size() == 1) {
+                            r.d = 302;
+                            r.g = new okhttp3.s().put("Location", redirectFirstTo);
+                            return r;
+                        }
                         r.d = URLS.size() >= succeedOnAttempt ? 200 : 502;
                         return r;
                     }
@@ -535,16 +546,32 @@ class DubokuAuditFixesTest(unittest.TestCase):
                             TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
                             Locale.setDefault(Locale.US);
                             FirebasePerfOkHttpClient.URLS.clear();
+                            FirebasePerfOkHttpClient.BODIES.clear();
+                            FirebasePerfOkHttpClient.redirectFirstTo = null;
                             FirebasePerfOkHttpClient.succeedOnAttempt = 2;
                             okhttp3.z client = new okhttp3.z();
                             okhttp3.c0 req = new okhttp3.c0(rewritten);
                             okhttp3.i0 resp = DubokuCompat.executeImageRequest(client, req, rewritten);
                             if (resp.d != 200) throw new AssertionError("Expected fallback 200");
                             if (FirebasePerfOkHttpClient.URLS.size() != 2) throw new AssertionError("Expected 2 attempts: " + FirebasePerfOkHttpClient.URLS);
+                            if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Failed response body was not closed via l0.close()");
                             String fallbackUrl = FirebasePerfOkHttpClient.URLS.get(1);
                             if (!fallbackUrl.startsWith("https://wsrv.nl/?url=https%3A%2F%2Fimage.tmdb.org")) {
                                 throw new AssertionError("Fallback proxy URL was not decoded & re-encoded: " + fallbackUrl);
                             }
+
+                            // executeImageRequest follows 302 Location via i0.g (okhttp3.s)->a("Location") and closes redirect body via l0.close()
+                            FirebasePerfOkHttpClient.URLS.clear();
+                            FirebasePerfOkHttpClient.BODIES.clear();
+                            FirebasePerfOkHttpClient.redirectFirstTo = "https://cdn.example.com/final.jpg";
+                            FirebasePerfOkHttpClient.succeedOnAttempt = 2;
+                            okhttp3.c0 redirReq = new okhttp3.c0("https://cdn.example.com/start.jpg");
+                            okhttp3.i0 redirResp = DubokuCompat.executeImageRequest(client, redirReq, "https://cdn.example.com/start.jpg");
+                            if (redirResp.d != 200) throw new AssertionError("Expected redirect 200");
+                            if (FirebasePerfOkHttpClient.URLS.size() != 2 || !"https://cdn.example.com/final.jpg".equals(FirebasePerfOkHttpClient.URLS.get(1))) {
+                                throw new AssertionError("Redirect Location not followed: " + FirebasePerfOkHttpClient.URLS);
+                            }
+                            if (!FirebasePerfOkHttpClient.BODIES.get(0).closed) throw new AssertionError("Redirect body was not closed via l0.close()");
                         } finally {
                             TimeZone.setDefault(origTz);
                             Locale.setDefault(origLoc);
