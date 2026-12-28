@@ -166,6 +166,9 @@ class CompileCompatFreshnessTest(unittest.TestCase):
             0,
             f"compile_compat.py --check failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
         )
+        self.assertIn("Toolchain: d8=", proc.stdout)
+        self.assertIn("apktool=", proc.stdout)
+        self.assertIn("android.jar=", proc.stdout)
         self.assertIn("OK:", proc.stdout)
 
         # 2. Stale/mismatched smali file must fail non-zero without being modified

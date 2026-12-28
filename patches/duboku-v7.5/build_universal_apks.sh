@@ -9,6 +9,9 @@ ORIG_APK="$ROOT/apks/common/独播库TV_v7.5.apk"
 ORIG_APK_EXPECTED_SHA256="28b8e7ade8bd6958e3e80f8f3fa520ceb541f51f67a13e7cfcf26bdd9651fbee"
 BT="${ANDROID_BUILD_TOOLS:-/opt/homebrew/share/android-commandlinetools/build-tools/34.0.0}"
 APKTOOL="${APKTOOL_BIN:-apktool}"
+EXPECTED_APKTOOL_VERSION="3.0.3"
+EXPECTED_BUILD_TOOLS_VERSION="34.0.0"
+REQUIRE_EXPECTED_TOOLCHAIN="${REQUIRE_EXPECTED_TOOLCHAIN:-0}"
 AAPT="$BT/aapt"
 KEYSTORE="$ROOT/apks/debug.keystore"
 
@@ -25,6 +28,28 @@ fi
 for file in "$BASE" "$KEYSTORE" "$AAPT" "$BT/apksigner" "$BT/zipalign"; do
     test -f "$file" || { echo "Missing build input: $file" >&2; exit 1; }
 done
+check_toolchain_versions() {
+    local apktool_ver bt_ver apksigner_ver py_ver java_ver mismatch=0
+    apktool_ver="$("$APKTOOL" --version 2>/dev/null | head -n 1 | tr -d '\r' || true)"
+    bt_ver="$(basename "$BT")"
+    apksigner_ver="$("$BT/apksigner" version 2>/dev/null | head -n 1 | tr -d '\r' || true)"
+    py_ver="$(python3 --version 2>&1 | head -n 1 | tr -d '\r' || true)"
+    java_ver="$(java -version 2>&1 | head -n 1 | tr -d '\r' || true)"
+    echo "Toolchain: apktool=${apktool_ver:-unknown} build-tools=${bt_ver} (apksigner=${apksigner_ver:-unknown}) python=${py_ver:-unknown} java=${java_ver:-unknown}"
+    if [ "$apktool_ver" != "$EXPECTED_APKTOOL_VERSION" ]; then
+        echo "WARNING: apktool version mismatch: expected $EXPECTED_APKTOOL_VERSION, got ${apktool_ver:-unknown}" >&2
+        mismatch=1
+    fi
+    if [ "$bt_ver" != "$EXPECTED_BUILD_TOOLS_VERSION" ]; then
+        echo "WARNING: build-tools version mismatch: expected $EXPECTED_BUILD_TOOLS_VERSION, got ${bt_ver:-unknown}" >&2
+        mismatch=1
+    fi
+    if [ "$mismatch" -ne 0 ] && [ "$REQUIRE_EXPECTED_TOOLCHAIN" = "1" ]; then
+        echo "Refusing build due to toolchain version mismatch (REQUIRE_EXPECTED_TOOLCHAIN=1)" >&2
+        exit 1
+    fi
+}
+check_toolchain_versions
 cmp "$PATCH_DIR/smali_classes3/com/supertws/dubokutv/FamilyIdentity.smali" \
     "$PATCH_DIR/smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali" || {
     echo "FamilyIdentity dex copies differ; sync classes3 and classes6 before building" >&2
@@ -73,33 +98,149 @@ EXPECTED_LIBDUBOKUTV_SHA256 = {
     "lib/x86/libdubokutv.so": "15ae5f2016cb3337aec2a6cf88a592133f07928de5f8f6760adbf3f43db88984",
     "lib/x86_64/libdubokutv.so": "b74557317923ba09d3ac00e0d6e6fc0f46652cbdf769a0905dff3cccc185c89f",
 }
-# Exact verified legacy carry-over classes present in tracked Updated独播库TV_v7.5.apk:
+# Exact verified legacy carry-over class present in tracked Updated独播库TV_v7.5.apk:
 # - LambdaMethod: D8 runtime annotation referenced by SyncVersionStore$0.smali
-# - FamilyPanelFocusListener: unreferenced legacy class from an earlier build
 ALLOWED_BASE_LEGACY_CLASSES = {
     "Lcom/android/tools/r8/annotations/LambdaMethod;",
-    "Lcom/supertws/dubokutv/presentation/screens/profile/FamilyPanelFocusListener;",
 }
+ALLOWED_DUPLICATE_CLASSES = {
+    "Lcom/supertws/dubokutv/FamilyIdentity;": ["classes3.dex", "classes6.dex"],
+}
+DEX_RE = re.compile(r"^classes\d*\.dex$")
+V1_SIG_RE = re.compile(r"^META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))$")
 
-def read_dex_class_defs(zf: zipfile.ZipFile) -> set[str]:
-    classes: set[str] = set()
-    dex_names = sorted(n for n in zf.namelist() if re.fullmatch(r"classes\d*\.dex", n))
+def read_uleb128(data: bytes, pos: int) -> tuple[int, int]:
+    res = 0
+    shift = 0
+    while True:
+        b = data[pos]
+        pos += 1
+        res |= (b & 0x7F) << shift
+        if (b & 0x80) == 0:
+            return res, pos
+        shift += 7
+
+def read_other_entries(zf: zipfile.ZipFile) -> tuple[dict[str, str], dict[str, str]]:
+    non_meta: dict[str, str] = {}
+    meta_non_sig: dict[str, str] = {}
+    for name in zf.namelist():
+        if name.endswith("/"):
+            continue
+        if (
+            DEX_RE.match(name)
+            or name.startswith("lib/")
+            or name.startswith("res/")
+            or name in ("resources.arsc", "AndroidManifest.xml")
+            or V1_SIG_RE.match(name)
+        ):
+            continue
+        digest = hashlib.sha256(zf.read(name)).hexdigest()
+        if name.startswith("META-INF/"):
+            meta_non_sig[name] = digest
+        else:
+            non_meta[name] = digest
+    return non_meta, meta_non_sig
+
+def read_dex_classes(zf: zipfile.ZipFile) -> dict[str, list[tuple[str, bytes, bytes]]]:
+    """Map class_desc -> list[(dex_name, struct_sig_sha256, code_sig_sha256)] across all classes*.dex."""
+    classes: dict[str, list[tuple[str, bytes, bytes]]] = {}
+    dex_names = sorted(n for n in zf.namelist() if DEX_RE.match(n))
     if not dex_names:
         raise SystemExit(f"No classes*.dex entries found in {zf.filename}")
     for name in dex_names:
         data = zf.read(name)
         if len(data) < 112 or data[:4] != b"dex\n":
             raise SystemExit(f"Invalid DEX header in {zf.filename}:{name}")
-        s_sz, s_off, t_sz, t_off, _, _, _, _, _, _, c_sz, c_off = struct.unpack_from("<12I", data, 56)
+        (
+            s_sz, s_off,
+            t_sz, t_off,
+            p_sz, p_off,
+            f_sz, f_off,
+            m_sz, m_off,
+            c_sz, c_off,
+        ) = struct.unpack_from("<12I", data, 56)
         s_offs = struct.unpack_from(f"<{s_sz}I", data, s_off)
         t_idxs = struct.unpack_from(f"<{t_sz}I", data, t_off)
-        for i in range(c_sz):
-            c_idx = struct.unpack_from("<I", data, c_off + i * 32)[0]
-            pos = s_offs[t_idxs[c_idx]]
+        str_cache: dict[int, str] = {}
+
+        def get_str(idx: int) -> str:
+            val = str_cache.get(idx)
+            if val is not None:
+                return val
+            pos = s_offs[idx]
             while data[pos] >= 0x80:
                 pos += 1
             pos += 1
-            classes.add(data[pos:data.index(0, pos)].decode("utf-8", errors="replace"))
+            val = data[pos:data.index(0, pos)].decode("utf-8", errors="replace")
+            str_cache[idx] = val
+            return val
+
+        def get_type(idx: int) -> str:
+            return get_str(t_idxs[idx])
+
+        proto_cache: dict[int, str] = {}
+
+        def get_proto(idx: int) -> str:
+            val = proto_cache.get(idx)
+            if val is not None:
+                return val
+            _, ret_idx, params_off = struct.unpack_from("<III", data, p_off + idx * 12)
+            if params_off == 0:
+                params = ""
+            else:
+                psz = struct.unpack_from("<I", data, params_off)[0]
+                params = "".join(get_type(ti) for ti in struct.unpack_from(f"<{psz}H", data, params_off + 4))
+            val = f"({params}){get_type(ret_idx)}"
+            proto_cache[idx] = val
+            return val
+
+        for i in range(c_sz):
+            c_idx, access, super_idx, ifaces_off, _src_idx, _ann_off, cdata_off, _sval_off = struct.unpack_from(
+                "<8I", data, c_off + i * 32
+            )
+            cls = get_type(c_idx)
+            super_desc = "" if super_idx == 0xFFFFFFFF else get_type(super_idx)
+            if ifaces_off:
+                isz = struct.unpack_from("<I", data, ifaces_off)[0]
+                ifaces = ",".join(get_type(ti) for ti in struct.unpack_from(f"<{isz}H", data, ifaces_off + 4))
+            else:
+                ifaces = ""
+            struct_parts = [f"C:{cls}:{access}:{super_desc}:{ifaces}"]
+            code_parts = [struct_parts[0]]
+            if cdata_off:
+                pos = cdata_off
+                sf_cnt, pos = read_uleb128(data, pos)
+                if_cnt, pos = read_uleb128(data, pos)
+                dm_cnt, pos = read_uleb128(data, pos)
+                vm_cnt, pos = read_uleb128(data, pos)
+                for tag, cnt in (("SF", sf_cnt), ("IF", if_cnt)):
+                    fidx = 0
+                    for _ in range(cnt):
+                        diff, pos = read_uleb128(data, pos)
+                        faccess, pos = read_uleb128(data, pos)
+                        fidx += diff
+                        _fc, ft_idx, fn_idx = struct.unpack_from("<HHI", data, f_off + fidx * 8)
+                        line = f"{tag}:{get_str(fn_idx)}:{get_type(ft_idx)}:{faccess}"
+                        struct_parts.append(line)
+                        code_parts.append(line)
+                for tag, cnt in (("DM", dm_cnt), ("VM", vm_cnt)):
+                    midx = 0
+                    for _ in range(cnt):
+                        diff, pos = read_uleb128(data, pos)
+                        maccess, pos = read_uleb128(data, pos)
+                        code_off, pos = read_uleb128(data, pos)
+                        midx += diff
+                        _mc, mp_idx, mn_idx = struct.unpack_from("<HHI", data, m_off + midx * 8)
+                        mhead = f"{tag}:{get_str(mn_idx)}{get_proto(mp_idx)}:{maccess}"
+                        struct_parts.append(f"{mhead}:{int(code_off != 0)}")
+                        if code_off:
+                            regs, ins, outs, tries, _dbg, insns_sz = struct.unpack_from("<HHHHII", data, code_off)
+                            code_parts.append(f"{mhead}:{regs},{ins},{outs},{tries},{insns_sz}")
+                        else:
+                            code_parts.append(f"{mhead}:0")
+            struct_sig = hashlib.sha256("\n".join(struct_parts).encode("utf-8")).digest()
+            code_sig = hashlib.sha256("\n".join(code_parts).encode("utf-8")).digest()
+            classes.setdefault(cls, []).append((name, struct_sig, code_sig))
     return classes
 
 def read_patch_classes(pdir: Path) -> set[str]:
@@ -146,10 +287,37 @@ with zipfile.ZipFile(base_apk, "r") as zb, zipfile.ZipFile(orig_apk, "r") as zo:
                 f"Base APK untouched native library {apk_lib} differs from original baseline APK"
             )
 
-    base_classes = read_dex_class_defs(zb)
-    orig_classes = read_dex_class_defs(zo)
+    base_non_meta, base_meta_non_sig = read_other_entries(zb)
+    orig_non_meta, orig_meta_non_sig = read_other_entries(zo)
+    if base_non_meta != orig_non_meta:
+        extra_entries = sorted(set(base_non_meta) - set(orig_non_meta))
+        missing_entries = sorted(set(orig_non_meta) - set(base_non_meta))
+        diff_entries = sorted(
+            k for k in set(base_non_meta) & set(orig_non_meta) if base_non_meta[k] != orig_non_meta[k]
+        )
+        raise SystemExit(
+            f"Base APK non-DEX entry mismatch vs original baseline APK "
+            f"(extra={extra_entries[:10]}, missing={missing_entries[:10]}, sha256_diff={diff_entries[:10]})"
+        )
+    # apktool strips non-signature META-INF/* files during rebuild (0 entries in rebuilt base vs 132 in orig).
+    # Reject any injected or tampered non-signature META-INF/* entry while accepting stripped or exact-orig sets.
+    if base_meta_non_sig and base_meta_non_sig != orig_meta_non_sig:
+        extra_meta = sorted(set(base_meta_non_sig) - set(orig_meta_non_sig))
+        missing_meta = sorted(set(orig_meta_non_sig) - set(base_meta_non_sig))
+        diff_meta = sorted(
+            k for k in set(base_meta_non_sig) & set(orig_meta_non_sig) if base_meta_non_sig[k] != orig_meta_non_sig[k]
+        )
+        raise SystemExit(
+            f"Base APK non-signature META-INF entry mismatch vs original baseline APK "
+            f"(extra={extra_meta[:10]}, missing={missing_meta[:10]}, sha256_diff={diff_meta[:10]})"
+        )
+
+    base_dex_classes = read_dex_classes(zb)
+    orig_dex_classes = read_dex_classes(zo)
 
 patch_classes = read_patch_classes(patch_dir)
+base_classes = set(base_dex_classes)
+orig_classes = set(orig_dex_classes)
 missing_orig = sorted(orig_classes - base_classes)
 if missing_orig:
     raise SystemExit(
@@ -161,6 +329,37 @@ if unaccounted:
     raise SystemExit(
         f"Base APK contains {len(unaccounted)} unaccounted/stale class(es) not in original APK or patches: "
         + ", ".join(unaccounted[:10])
+    )
+
+for cls, entries in sorted(base_dex_classes.items()):
+    if len(entries) <= 1:
+        continue
+    dexes = [d for d, _, _ in entries]
+    if dexes != ALLOWED_DUPLICATE_CLASSES.get(cls):
+        raise SystemExit(
+            f"Base APK contains unexpected duplicate class descriptor across DEX files: {cls} in {dexes}"
+        )
+    if len({code_sig for _, _, code_sig in entries}) != 1:
+        raise SystemExit(
+            f"Base APK cross-DEX duplicate class {cls} differs between {dexes[0]} and {dexes[1]}"
+        )
+
+patched_or_script_classes = patch_classes | {
+    "Lcom/supertws/dubokutv/presentation/screens/videoPlayer/n0;",
+}
+modified_orig: list[str] = []
+for cls, o_entries in sorted(orig_dex_classes.items()):
+    if cls in patched_or_script_classes:
+        continue
+    b_entries = base_dex_classes.get(cls, [])
+    o_struct = [(d, s) for d, s, _ in o_entries]
+    b_struct = [(d, s) for d, s, _ in b_entries]
+    if b_struct != o_struct:
+        modified_orig.append(cls)
+if modified_orig:
+    raise SystemExit(
+        f"Base APK has {len(modified_orig)} non-patched original class(es) with structural or DEX mismatch: "
+        + ", ".join(modified_orig[:10])
     )
 PY
 
@@ -177,11 +376,40 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/duboku-universal.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 SRC="$WORK/source"
 "$APKTOOL" d -f "$BASE" -o "$SRC"
+ORIG_SRC="$WORK/orig"
+"$APKTOOL" d -f "$ORIG_APK" -o "$ORIG_SRC"
+python3 - "$SRC" "$ORIG_SRC" "$PATCH_DIR" <<'PY'
+import sys
+from pathlib import Path
+
+src_dir, orig_dir, patch_dir = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+
+def rel_files(root: Path) -> set[str]:
+    if not root.is_dir():
+        return set()
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+
+base_res = rel_files(src_dir / "res")
+orig_res = rel_files(orig_dir / "res")
+patch_res = rel_files(patch_dir / "res")
+missing_res = sorted(orig_res - base_res)
+extra_res = sorted(base_res - orig_res - patch_res)
+if missing_res or extra_res:
+    raise SystemExit(
+        f"Decoded base res/ tree mismatch vs original APK (extra={extra_res[:10]}, missing={missing_res[:10]})"
+    )
+
+fi3 = src_dir / "smali_classes3/com/supertws/dubokutv/FamilyIdentity.smali"
+fi6 = src_dir / "smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali"
+if fi3.is_file() and fi6.is_file() and fi3.read_bytes() != fi6.read_bytes():
+    raise SystemExit("Decoded base FamilyIdentity.smali differs between smali_classes3 and smali_classes6")
+PY
 FAMILY_PANEL_CLASSES="$SRC/smali_classes5/com/supertws/dubokutv"
 mkdir -p "$FAMILY_PANEL_CLASSES"
 find "$FAMILY_PANEL_CLASSES" -maxdepth 1 -type f \
     \( -name 'FamilySyncPanel.smali' -o -name 'FamilySyncPanel$*.smali' \) -delete
 find "$SRC" -type f -path '*/com/supertws/dubokutv/Dbg$*.smali' -delete
+find "$SRC" -type f -path '*/com/supertws/dubokutv/presentation/screens/profile/FamilyPanelFocusListener.smali' -delete
 rm -f "$SRC/smali_classes3/com/supertws/dubokutv/LanSyncManager"*.smali \
       "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSyncJobService"*.smali \
       "$SRC/smali_classes3/com/supertws/dubokutv/FamilySyncActivity"*.smali \
@@ -267,7 +495,7 @@ grep -Fq "ab5e76e770923e99d6ee84686fa96ba159013941d674456ef2330a9829cbc7ae" <<<"
 
 python3 - "$WORK/release.apk" \
     "$PATCH_DIR/smali_classes3/com/supertws/dubokutv/DubokuCompat.smali" <<'PY'
-import re, struct, sys, zipfile
+import hashlib, re, struct, sys, zipfile
 
 apk_path, compat_smali_path = sys.argv[1:3]
 compat_smali = open(compat_smali_path, encoding="utf-8").read()
@@ -277,9 +505,29 @@ defined_compat_methods = set(
 if not defined_compat_methods:
     raise SystemExit(f"No methods parsed from {compat_smali_path}")
 
+FORBIDDEN_CLASSES = {
+    "Lcom/supertws/dubokutv/presentation/screens/profile/FamilyPanelFocusListener;",
+}
+ALLOWED_DUPLICATE_CLASSES = {
+    "Lcom/supertws/dubokutv/FamilyIdentity;": ["classes3.dex", "classes6.dex"],
+}
+DEX_RE = re.compile(r"^classes\d*\.dex$")
+
+def read_uleb128(data: bytes, pos: int) -> tuple[int, int]:
+    res = 0
+    shift = 0
+    while True:
+        b = data[pos]
+        pos += 1
+        res |= (b & 0x7F) << shift
+        if (b & 0x80) == 0:
+            return res, pos
+        shift += 7
+
 dangling = []
+class_map: dict[str, list[tuple[str, bytes]]] = {}
 with zipfile.ZipFile(apk_path) as zf:
-    for name in sorted(n for n in zf.namelist() if n.endswith(".dex")):
+    for name in sorted(n for n in zf.namelist() if DEX_RE.match(n)):
         data = zf.read(name)
         if b"Dbg$" in data:
             raise SystemExit(f"Forbidden Dbg$ class descriptor found in {name}")
@@ -291,9 +539,9 @@ with zipfile.ZipFile(apk_path) as zf:
             s_sz, s_off,
             t_sz, t_off,
             p_sz, p_off,
-            _f_sz, _f_off,
+            f_sz, f_off,
             m_sz, m_off,
-            _c_sz, _c_off,
+            c_sz, c_off,
         ) = struct.unpack_from("<12I", data, 56)
         s_offs = struct.unpack_from(f"<{s_sz}I", data, s_off)
         t_idxs = struct.unpack_from(f"<{t_sz}I", data, t_off)
@@ -337,8 +585,66 @@ with zipfile.ZipFile(apk_path) as zf:
                 if sig not in defined_compat_methods:
                     dangling.append(f"{name}: Lcom/supertws/dubokutv/DubokuCompat;->{sig[0]}{sig[1]}")
 
+        for i in range(c_sz):
+            c_idx, access, super_idx, ifaces_off, _src_idx, _ann_off, cdata_off, _sval_off = struct.unpack_from(
+                "<8I", data, c_off + i * 32
+            )
+            cls = get_type(c_idx)
+            if cls in FORBIDDEN_CLASSES:
+                raise SystemExit(f"Forbidden dead/purged class found in built APK {name}: {cls}")
+            super_desc = "" if super_idx == 0xFFFFFFFF else get_type(super_idx)
+            if ifaces_off:
+                isz = struct.unpack_from("<I", data, ifaces_off)[0]
+                ifaces = ",".join(get_type(ti) for ti in struct.unpack_from(f"<{isz}H", data, ifaces_off + 4))
+            else:
+                ifaces = ""
+            parts = [f"C:{cls}:{access}:{super_desc}:{ifaces}"]
+            if cdata_off:
+                pos = cdata_off
+                sf_cnt, pos = read_uleb128(data, pos)
+                if_cnt, pos = read_uleb128(data, pos)
+                dm_cnt, pos = read_uleb128(data, pos)
+                vm_cnt, pos = read_uleb128(data, pos)
+                for tag, cnt in (("SF", sf_cnt), ("IF", if_cnt)):
+                    fidx = 0
+                    for _ in range(cnt):
+                        diff, pos = read_uleb128(data, pos)
+                        faccess, pos = read_uleb128(data, pos)
+                        fidx += diff
+                        _fc, ft_idx, fn_idx = struct.unpack_from("<HHI", data, f_off + fidx * 8)
+                        parts.append(f"{tag}:{get_str(fn_idx)}:{get_type(ft_idx)}:{faccess}")
+                for tag, cnt in (("DM", dm_cnt), ("VM", vm_cnt)):
+                    midx = 0
+                    for _ in range(cnt):
+                        diff, pos = read_uleb128(data, pos)
+                        maccess, pos = read_uleb128(data, pos)
+                        code_off, pos = read_uleb128(data, pos)
+                        midx += diff
+                        _mc, mp_idx, mn_idx = struct.unpack_from("<HHI", data, m_off + midx * 8)
+                        mhead = f"{tag}:{get_str(mn_idx)}{get_proto(mp_idx)}:{maccess}"
+                        if code_off:
+                            regs, ins, outs, tries, _dbg, insns_sz = struct.unpack_from("<HHHHII", data, code_off)
+                            parts.append(f"{mhead}:{regs},{ins},{outs},{tries},{insns_sz}")
+                        else:
+                            parts.append(f"{mhead}:0")
+            sig_hash = hashlib.sha256("\n".join(parts).encode("utf-8")).digest()
+            class_map.setdefault(cls, []).append((name, sig_hash))
+
 if dangling:
     raise SystemExit("Dangling DubokuCompat method reference(s) found in built APK:\n  " + "\n  ".join(dangling))
+
+for cls, entries in sorted(class_map.items()):
+    if len(entries) <= 1:
+        continue
+    dexes = [d for d, _ in entries]
+    if dexes != ALLOWED_DUPLICATE_CLASSES.get(cls):
+        raise SystemExit(
+            f"Built APK contains unexpected duplicate class descriptor across DEX files: {cls} in {dexes}"
+        )
+    if len({sig for _, sig in entries}) != 1:
+        raise SystemExit(
+            f"Built APK cross-DEX duplicate class {cls} differs between {dexes[0]} and {dexes[1]}"
+        )
 PY
 
 for path in lib/arm64-v8a/libdubokutv.so lib/armeabi-v7a/libdubokutv.so; do
