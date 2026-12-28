@@ -15,7 +15,7 @@
 .end method
 
 .method public static createAudioTrack(Landroid/media/AudioAttributes;IIIIII)Landroid/media/AudioTrack;
-    .locals 8
+    .locals 9
 
     .line 48
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
@@ -110,7 +110,7 @@
     if-ne p0, v0, :cond_2
 
     .line 65
-    const/4 v1, 0x4
+    const/4 v2, 0x4
 
     goto :goto_1
 
@@ -123,6 +123,8 @@
     if-ne p0, v0, :cond_3
 
     .line 67
+    const/4 v2, 0x2
+
     goto :goto_1
 
     .line 68
@@ -132,7 +134,7 @@
     if-ne p0, v0, :cond_4
 
     .line 69
-    const/4 v1, 0x5
+    const/4 v2, 0x5
 
     goto :goto_1
 
@@ -143,7 +145,7 @@
     .line 71
     const/4 v0, 0x0
 
-    const/4 v1, 0x0
+    const/4 v2, 0x0
 
     goto :goto_1
 
@@ -151,27 +153,29 @@
     :cond_5
     const/4 v0, 0x3
 
-    const/4 v1, 0x3
+    const/4 v2, 0x3
 
     .line 73
     :goto_1
-    new-instance v0, Landroid/media/AudioTrack;
+    new-instance p0, Landroid/media/AudioTrack;
 
-    move v2, p1
+    move-object v1, p0
 
-    move v3, p2
+    move v3, p1
 
-    move v4, p3
+    move v4, p2
 
-    move v5, p4
+    move v5, p3
 
-    move v7, p5
+    move v6, p4
 
-    move v6, p6
+    move v7, p6
 
-    invoke-direct/range {v0 .. v7}, Landroid/media/AudioTrack;-><init>(IIIIIII)V
+    move v8, p5
 
-    return-object v0
+    invoke-direct/range {v1 .. v8}, Landroid/media/AudioTrack;-><init>(IIIIIII)V
+
+    return-object p0
 .end method
 
 .method public static enableTls12(Ljavax/net/ssl/SSLSocket;)V
@@ -263,8 +267,6 @@
 
     invoke-interface {v2, v1}, Ljava/util/List;->addAll(Ljava/util/Collection;)Z
 
-    nop
-
     .line 109
     :cond_2
     invoke-interface {v2, v5}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
@@ -276,8 +278,6 @@
     .line 110
     invoke-interface {v2, v5}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    nop
-
     .line 112
     :cond_3
     invoke-interface {v2, v0}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
@@ -288,8 +288,6 @@
 
     .line 113
     invoke-interface {v2, v0}, Ljava/util/List;->add(Ljava/lang/Object;)Z
-
-    nop
 
     .line 115
     :cond_4
@@ -325,7 +323,7 @@
     .line 85
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
-    const/16 v1, 0x1a
+    const/16 v1, 0x18
 
     if-ge v0, v1, :cond_0
 

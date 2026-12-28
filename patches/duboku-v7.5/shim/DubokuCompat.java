@@ -82,7 +82,7 @@ public final class DubokuCompat {
     }
 
     public static String fixImageUrl(String url) {
-        if (Build.VERSION.SDK_INT < 26 && url != null && url.startsWith("https://")) {
+        if (Build.VERSION.SDK_INT < 24 && url != null && url.startsWith("https://")) {
             return "http://" + url.substring(8);
         }
         return url;
