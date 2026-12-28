@@ -53,7 +53,7 @@ def ignored_prefixes():
             continue
         last = entry.rsplit("/", 1)[-1]
         if entry.endswith("/") or ("*" not in entry and "." not in last):
-            folders.append(entry.rstrip("/"))
+            folders.append(entry.strip("/"))
     return folders
 
 
