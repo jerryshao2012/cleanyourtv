@@ -34,6 +34,7 @@ def pattern_matches(pattern, path):
     body = pattern[:-1] if pattern.endswith("/") else pattern
     if "/" in body:
         # A pattern with a slash in it is anchored at the checkout root, and a folder takes what is under it.
+        body = body.lstrip("/")
         return path == body or path.startswith(body + "/")
     # Otherwise it names a file or folder anywhere: *.apk, .DS_Store, backup/.
     return any(fnmatch(part, body) for part in path.split("/"))
@@ -109,6 +110,11 @@ class ToolResultsAreIgnored(unittest.TestCase):
         self.assertTrue(ignored("launcher/app/build/outputs/apk/release/app-release.apk"))
         self.assertTrue(ignored("tools/adbkey/adbkey"))
         self.assertFalse(ignored("adbkey/adbkey"))
+
+    def test_root_anchored_work_ignores_root_not_nested_paths(self):
+        """`/work/` ignores the checkout's work/ folder without hiding nested `work` directories."""
+        self.assertTrue(ignored("work/bench-before/result.json"))
+        self.assertFalse(ignored("patches/duboku-v7.5/smali/androidx/work/impl/constraints/d.smali"))
 
 
 if __name__ == "__main__":
