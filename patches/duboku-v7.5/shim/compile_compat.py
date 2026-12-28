@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import os
 from pathlib import Path
 import re
@@ -186,7 +187,24 @@ def validate_generated_smali(gen_smali: str, android_jar: str) -> None:
         )
 
 
-def build() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Compile DubokuCompat.java into checked-in smali via javac + d8 + apktool + ABI gate."
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Compile into a temp directory and fail without modifying files if DubokuCompat.smali differs.",
+    )
+    parser.add_argument(
+        "--smali-dest",
+        default=SMALI_DEST,
+        help="Target DubokuCompat.smali path to write or compare against.",
+    )
+    return parser.parse_args(argv)
+
+
+def build(check: bool = False, smali_dest: str = SMALI_DEST) -> None:
     android_jar = resolve_android_jar()
     d8_bin = resolve_d8()
     apktool_bin = resolve_apktool()
@@ -223,10 +241,28 @@ def build() -> None:
         subprocess.run([apktool_bin, "d", apk_path, "-o", smali_out], check=True)
         gen_smali = os.path.join(smali_out, "smali/com/supertws/dubokutv/DubokuCompat.smali")
         validate_generated_smali(gen_smali, android_jar)
-        os.makedirs(os.path.dirname(SMALI_DEST), exist_ok=True)
-        shutil.copyfile(gen_smali, SMALI_DEST)
-        print(f"Successfully compiled {JAVA_SRC} -> {SMALI_DEST} ({os.path.getsize(SMALI_DEST)} bytes)")
+        if check:
+            gen_bytes = Path(gen_smali).read_bytes()
+            dest_path = Path(smali_dest)
+            if not dest_path.is_file():
+                raise SystemExit(
+                    f"DubokuCompat.smali drift: checked-in file missing at {dest_path}; "
+                    "run compile_compat.py to regenerate."
+                )
+            dest_bytes = dest_path.read_bytes()
+            if gen_bytes != dest_bytes:
+                raise SystemExit(
+                    f"DubokuCompat.smali drift: {dest_path} ({len(dest_bytes)} bytes) does not match "
+                    f"recompiled {JAVA_SRC} ({len(gen_bytes)} bytes); run compile_compat.py to regenerate."
+                )
+            print(f"OK: {dest_path} matches {JAVA_SRC} ({len(gen_bytes)} bytes)")
+            return
+
+        os.makedirs(os.path.dirname(smali_dest), exist_ok=True)
+        shutil.copyfile(gen_smali, smali_dest)
+        print(f"Successfully compiled {JAVA_SRC} -> {smali_dest} ({os.path.getsize(smali_dest)} bytes)")
 
 
 if __name__ == "__main__":
-    build()
+    args = parse_args()
+    build(check=args.check, smali_dest=args.smali_dest)

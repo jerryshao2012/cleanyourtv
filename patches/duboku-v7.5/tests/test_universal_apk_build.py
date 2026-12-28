@@ -62,6 +62,50 @@ def _make_minimal_dex(class_desc: str, method_name: str, ret_desc: str = "V") ->
     return bytes(dex)
 
 
+def _make_minimal_dex_with_classes(class_descs: list[str]) -> bytes:
+    """Build a minimal valid DEX file whose class_defs table declares class_descs."""
+    strings = sorted(set(class_descs))
+    str_idx = {s: i for i, s in enumerate(strings)}
+    header_size = 112
+    s_off = header_size
+    t_off = s_off + len(strings) * 4
+    c_off = t_off + len(strings) * 4
+    data_off = c_off + len(strings) * 32
+
+    str_data = bytearray()
+    str_offs = []
+    for s in strings:
+        str_offs.append(data_off + len(str_data))
+        raw = s.encode("utf-8")
+        str_data.append(len(raw))
+        str_data.extend(raw)
+        str_data.append(0)
+
+    dex = bytearray(header_size)
+    dex[0:8] = b"dex\n035\x00"
+    file_size = data_off + len(str_data)
+    struct.pack_into("<I", dex, 32, file_size)
+    struct.pack_into("<I", dex, 36, header_size)
+    struct.pack_into("<I", dex, 40, 0x12345678)
+    struct.pack_into(
+        "<12I",
+        dex,
+        56,
+        len(strings), s_off,
+        len(strings), t_off,
+        0, 0,
+        0, 0,
+        0, 0,
+        len(strings), c_off,
+    )
+    dex.extend(struct.pack(f"<{len(str_offs)}I", *str_offs))
+    dex.extend(struct.pack(f"<{len(strings)}I", *(str_idx[s] for s in strings)))
+    for i in range(len(strings)):
+        dex.extend(struct.pack("<8I", i, 1, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0, 0, 0))
+    dex.extend(str_data)
+    return bytes(dex)
+
+
 class UniversalApkBuildTest(unittest.TestCase):
     def test_release_builder_requires_legacy_base_and_updates_every_distribution_copy(self):
         self.assertTrue(SCRIPT.is_file(), "Use the checked-in universal APK builder")
@@ -259,6 +303,196 @@ class UniversalApkBuildTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_base_provenance_gate_accepts_valid_base_and_rejects_stale_class_or_mismatched_lib(self):
+        source = SCRIPT.read_text()
+        match = re.search(
+            r'python3 - "\$BASE" "\$ORIG_APK" "\$PATCH_DIR" <<\'PY\'\n(.*?)\nPY',
+            source,
+            re.S,
+        )
+        self.assertIsNotNone(match, "Could not locate embedded base provenance gate")
+        gate_code = match.group(1)
+
+        real_hashes = {
+            "lib/arm64-v8a/libdubokutv.so": "47878f41b276394e0aeee8feb2aef239dbca5966c8f357f9f8b37b31328fdb2c",
+            "lib/armeabi-v7a/libdubokutv.so": "71703108e4768babd42183d6cfe0d6db9cc5c2d2ba08ff61e7f8e48e9a375a08",
+            "lib/x86/libdubokutv.so": "15ae5f2016cb3337aec2a6cf88a592133f07928de5f8f6760adbf3f43db88984",
+            "lib/x86_64/libdubokutv.so": "b74557317923ba09d3ac00e0d6e6fc0f46652cbdf769a0905dff3cccc185c89f",
+        }
+        synth_patched = {
+            k: f"patched-{k}".encode() for k in real_hashes
+        }
+        adapted_gate = gate_code
+        for k, real_hex in real_hashes.items():
+            self.assertIn(real_hex, adapted_gate)
+            adapted_gate = adapted_gate.replace(
+                real_hex, hashlib.sha256(synth_patched[k]).hexdigest()
+            )
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            patch_dir = td_path / "patch"
+            (patch_dir / "shim").mkdir(parents=True)
+            (patch_dir / "smali_classes3/com/supertws/dubokutv").mkdir(parents=True)
+            arm64_shim = b"arm64-shim-bytes"
+            v7a_shim = b"v7a-shim-bytes"
+            (patch_dir / "shim/libdubokushim.arm64.so").write_bytes(arm64_shim)
+            (patch_dir / "shim/libdubokushim.v7a.so").write_bytes(v7a_shim)
+            (patch_dir / "smali_classes3/com/supertws/dubokutv/DubokuCompat.smali").write_text(
+                ".class public final Lcom/supertws/dubokutv/DubokuCompat;\n"
+            )
+
+            orig_apk = td_path / "orig.apk"
+            with zipfile.ZipFile(orig_apk, "w") as zf:
+                zf.writestr("classes.dex", _make_minimal_dex_with_classes(["Lcom/orig/Main;"]))
+                for k in real_hashes:
+                    zf.writestr(k, f"orig-{k}".encode())
+                zf.writestr("lib/arm64-v8a/libandroidx.graphics.path.so", b"orig-graphics")
+
+            def build_base(
+                name: str,
+                *,
+                classes: list[str] | None = None,
+                shim_override: tuple[str, bytes] | None = None,
+                libduboku_override: tuple[str, bytes] | None = None,
+                untouched_override: bytes | None = None,
+            ) -> Path:
+                apk = td_path / name
+                cls_list = classes or [
+                    "Lcom/orig/Main;",
+                    "Lcom/supertws/dubokutv/DubokuCompat;",
+                    "Lcom/android/tools/r8/annotations/LambdaMethod;",
+                ]
+                with zipfile.ZipFile(apk, "w") as zf:
+                    zf.writestr("classes.dex", _make_minimal_dex_with_classes(cls_list))
+                    for k, data in synth_patched.items():
+                        zf.writestr(k, libduboku_override[1] if libduboku_override and libduboku_override[0] == k else data)
+                    zf.writestr(
+                        "lib/arm64-v8a/libdubokushim.so",
+                        shim_override[1] if shim_override and shim_override[0] == "arm64" else arm64_shim,
+                    )
+                    zf.writestr(
+                        "lib/armeabi-v7a/libdubokushim.so",
+                        shim_override[1] if shim_override and shim_override[0] == "v7a" else v7a_shim,
+                    )
+                    zf.writestr(
+                        "lib/arm64-v8a/libandroidx.graphics.path.so",
+                        untouched_override if untouched_override is not None else b"orig-graphics",
+                    )
+                return apk
+
+            # 1. Clean synthetic base passes
+            good_base = build_base("good-base.apk")
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(good_base), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            # 2. Stale/unaccounted extra class fails closed
+            stale_base = build_base(
+                "stale-base.apk",
+                classes=[
+                    "Lcom/orig/Main;",
+                    "Lcom/supertws/dubokutv/DubokuCompat;",
+                    "Lcom/supertws/dubokutv/StaleChinaProxy;",
+                ],
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(stale_base), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("unaccounted/stale class(es)", proc.stderr)
+            self.assertIn("Lcom/supertws/dubokutv/StaleChinaProxy;", proc.stderr)
+
+            # 3. Mismatched shim fails closed
+            bad_shim_base = build_base("bad-shim.apk", shim_override=("arm64", b"wrong-shim"))
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(bad_shim_base), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("does not match checked-in", proc.stderr)
+
+            # 4. Mismatched patched libdubokutv.so fails closed
+            bad_lib_base = build_base(
+                "bad-lib.apk",
+                libduboku_override=("lib/arm64-v8a/libdubokutv.so", b"tampered-libdubokutv"),
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(bad_lib_base), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("SHA-256 mismatch", proc.stderr)
+
+            # 5. Tampered untouched baseline lib fails closed
+            bad_untouched_base = build_base("bad-untouched.apk", untouched_override=b"tampered-graphics")
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(bad_untouched_base), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("differs from original baseline APK", proc.stderr)
+
+    def test_zip_timestamp_normalizer_preserves_order_compression_and_normalizes_dates(self):
+        source = SCRIPT.read_text()
+        match = re.search(
+            r'python3 - "\$WORK/unsigned\.apk" "\$WORK/unsigned\.normalized\.apk" <<\'PY\'\n(.*?)\nPY',
+            source,
+            re.S,
+        )
+        self.assertIsNotNone(match, "Could not locate embedded ZIP timestamp normalizer")
+        norm_code = match.group(1)
+
+        # Normalizer must run after apktool b and before zipalign
+        build_idx = source.index('"$APKTOOL" b "$SRC" -o "$WORK/unsigned.apk"')
+        norm_idx = source.index('"$WORK/unsigned.normalized.apk"')
+        align_idx = source.index('"$BT/zipalign" -p -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"')
+        self.assertLess(build_idx, norm_idx)
+        self.assertLess(norm_idx, align_idx)
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            apk1 = td_path / "u1.apk"
+            apk2 = td_path / "u2.apk"
+            for apk, dt in ((apk1, (2026, 12, 27, 10, 0, 0)), (apk2, (2026, 12, 27, 10, 0, 10))):
+                with zipfile.ZipFile(apk, "w") as zf:
+                    z1 = zipfile.ZipInfo("resources.arsc", date_time=dt)
+                    z1.compress_type = zipfile.ZIP_STORED
+                    z1.external_attr = 0o644 << 16
+                    z1.create_system = 3
+                    zf.writestr(z1, b"raw-arsc-bytes", compress_type=zipfile.ZIP_STORED)
+
+                    z2 = zipfile.ZipInfo("classes.dex", date_time=dt)
+                    z2.compress_type = zipfile.ZIP_DEFLATED
+                    z2.external_attr = 0o644 << 16
+                    z2.create_system = 3
+                    zf.writestr(z2, b"dex-payload" * 30, compress_type=zipfile.ZIP_DEFLATED)
+
+            for apk in (apk1, apk2):
+                proc = subprocess.run(
+                    [sys.executable, "-c", norm_code, str(apk), str(apk) + ".norm"],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            self.assertEqual(apk1.read_bytes(), apk2.read_bytes())
+            with zipfile.ZipFile(apk1, "r") as zf:
+                infos = zf.infolist()
+                self.assertEqual([i.filename for i in infos], ["resources.arsc", "classes.dex"])
+                self.assertEqual([i.compress_type for i in infos], [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED])
+                self.assertEqual([i.date_time for i in infos], [(2008, 2, 29, 0, 0, 0)] * 2)
+                self.assertEqual([i.external_attr for i in infos], [0o644 << 16, 0o644 << 16])
+                self.assertEqual([i.create_system for i in infos], [3, 3])
 
 
 if __name__ == "__main__":
