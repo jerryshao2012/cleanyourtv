@@ -204,10 +204,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _tool_version(cmd: list[str]) -> str:
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    for stream in (proc.stdout, proc.stderr):
+        for line in stream.splitlines():
+            line = line.strip()
+            if line:
+                return line
+    return "unknown"
+
+
 def build(check: bool = False, smali_dest: str = SMALI_DEST) -> None:
     android_jar = resolve_android_jar()
     d8_bin = resolve_d8()
     apktool_bin = resolve_apktool()
+    d8_ver = _tool_version([d8_bin, "--version"])
+    apktool_ver = _tool_version([apktool_bin, "--version"])
+    print(f"Toolchain: d8={d8_ver} ({d8_bin}) | apktool={apktool_ver} ({apktool_bin}) | android.jar={android_jar}")
 
     with tempfile.TemporaryDirectory() as td:
         compat_bin = os.path.join(td, "compat_bin")

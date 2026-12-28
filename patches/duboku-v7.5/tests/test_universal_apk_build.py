@@ -62,10 +62,15 @@ def _make_minimal_dex(class_desc: str, method_name: str, ret_desc: str = "V") ->
     return bytes(dex)
 
 
-def _make_minimal_dex_with_classes(class_descs: list[str]) -> bytes:
+def _make_minimal_dex_with_classes(
+    class_descs: list[str],
+    *,
+    access_flags: dict[str, int] | None = None,
+) -> bytes:
     """Build a minimal valid DEX file whose class_defs table declares class_descs."""
     strings = sorted(set(class_descs))
     str_idx = {s: i for i, s in enumerate(strings)}
+    flags = access_flags or {}
     header_size = 112
     s_off = header_size
     t_off = s_off + len(strings) * 4
@@ -100,8 +105,8 @@ def _make_minimal_dex_with_classes(class_descs: list[str]) -> bytes:
     )
     dex.extend(struct.pack(f"<{len(str_offs)}I", *str_offs))
     dex.extend(struct.pack(f"<{len(strings)}I", *(str_idx[s] for s in strings)))
-    for i in range(len(strings)):
-        dex.extend(struct.pack("<8I", i, 1, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0, 0, 0))
+    for i, s in enumerate(strings):
+        dex.extend(struct.pack("<8I", i, flags.get(s, 1), 0xFFFFFFFF, 0, 0xFFFFFFFF, 0, 0, 0))
     dex.extend(str_data)
     return bytes(dex)
 
@@ -154,6 +159,13 @@ class UniversalApkBuildTest(unittest.TestCase):
         self.assertIn("ORIG_NSC_TREE", source)
         self.assertIn("REL_NSC_TREE", source)
         self.assertIn('Built APK res/xml/network_security_config.xml does not match original baseline APK', source)
+
+        # Hardening 3: dead FamilyPanelFocusListener purge & toolchain pin/strict opt-in gate
+        self.assertIn("FamilyPanelFocusListener.smali' -delete", source)
+        self.assertIn("Forbidden dead/purged class found in built APK", source)
+        self.assertIn('EXPECTED_APKTOOL_VERSION="3.0.3"', source)
+        self.assertIn('EXPECTED_BUILD_TOOLS_VERSION="34.0.0"', source)
+        self.assertIn('REQUIRE_EXPECTED_TOOLCHAIN="${REQUIRE_EXPECTED_TOOLCHAIN:-0}"', source)
 
     def test_release_builder_runs_dual_baseline_and_post_patch_abi_gates(self):
         source = SCRIPT.read_text()
@@ -304,6 +316,75 @@ class UniversalApkBuildTest(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
+            # Dead FamilyPanelFocusListener present in built APK fails closed
+            dead_apk = td_path / "dead.apk"
+            with zipfile.ZipFile(dead_apk, "w") as zf:
+                zf.writestr(
+                    "classes3.dex",
+                    _make_minimal_dex_with_classes(
+                        ["Lcom/supertws/dubokutv/presentation/screens/profile/FamilyPanelFocusListener;"]
+                    ),
+                )
+            proc = subprocess.run(
+                [sys.executable, "-c", verifier_code, str(dead_apk), str(app_smali), str(compat_smali)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("Forbidden dead/purged class found in built APK", proc.stderr)
+            self.assertIn("FamilyPanelFocusListener", proc.stderr)
+
+            # Unexpected duplicate class across DEX files fails closed
+            dup_apk = td_path / "dup.apk"
+            with zipfile.ZipFile(dup_apk, "w") as zf:
+                zf.writestr("classes.dex", _make_minimal_dex_with_classes(["Lcom/orig/Dup;"]))
+                zf.writestr("classes2.dex", _make_minimal_dex_with_classes(["Lcom/orig/Dup;"]))
+            proc = subprocess.run(
+                [sys.executable, "-c", verifier_code, str(dup_apk), str(app_smali), str(compat_smali)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("unexpected duplicate class descriptor", proc.stderr)
+            self.assertIn("Lcom/orig/Dup;", proc.stderr)
+
+            # Identical FamilyIdentity in classes3.dex + classes6.dex passes; mismatched copy fails
+            fi_ok = td_path / "fi-ok.apk"
+            with zipfile.ZipFile(fi_ok, "w") as zf:
+                fi_dex = _make_minimal_dex_with_classes(["Lcom/supertws/dubokutv/FamilyIdentity;"])
+                zf.writestr("classes3.dex", fi_dex)
+                zf.writestr("classes6.dex", fi_dex)
+            proc = subprocess.run(
+                [sys.executable, "-c", verifier_code, str(fi_ok), str(app_smali), str(compat_smali)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            fi_bad = td_path / "fi-bad.apk"
+            with zipfile.ZipFile(fi_bad, "w") as zf:
+                zf.writestr(
+                    "classes3.dex",
+                    _make_minimal_dex_with_classes(
+                        ["Lcom/supertws/dubokutv/FamilyIdentity;"],
+                        access_flags={"Lcom/supertws/dubokutv/FamilyIdentity;": 1},
+                    ),
+                )
+                zf.writestr(
+                    "classes6.dex",
+                    _make_minimal_dex_with_classes(
+                        ["Lcom/supertws/dubokutv/FamilyIdentity;"],
+                        access_flags={"Lcom/supertws/dubokutv/FamilyIdentity;": 0x11},
+                    ),
+                )
+            proc = subprocess.run(
+                [sys.executable, "-c", verifier_code, str(fi_bad), str(app_smali), str(compat_smali)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("cross-DEX duplicate class", proc.stderr)
+
     def test_base_provenance_gate_accepts_valid_base_and_rejects_stale_class_or_mismatched_lib(self):
         source = SCRIPT.read_text()
         match = re.search(
@@ -342,30 +423,44 @@ class UniversalApkBuildTest(unittest.TestCase):
             (patch_dir / "smali_classes3/com/supertws/dubokutv/DubokuCompat.smali").write_text(
                 ".class public final Lcom/supertws/dubokutv/DubokuCompat;\n"
             )
+            (patch_dir / "smali_classes3/com/supertws/dubokutv/FamilyIdentity.smali").write_text(
+                ".class public final Lcom/supertws/dubokutv/FamilyIdentity;\n"
+            )
 
             orig_apk = td_path / "orig.apk"
             with zipfile.ZipFile(orig_apk, "w") as zf:
-                zf.writestr("classes.dex", _make_minimal_dex_with_classes(["Lcom/orig/Main;"]))
+                zf.writestr("classes.dex", _make_minimal_dex_with_classes(["Lcom/orig/Main;", "Lcom/orig/Other;"]))
                 for k in real_hashes:
                     zf.writestr(k, f"orig-{k}".encode())
                 zf.writestr("lib/arm64-v8a/libandroidx.graphics.path.so", b"orig-graphics")
+                zf.writestr("assets/dexopt/baseline.prof", b"orig-prof")
+                zf.writestr("kotlin-tooling-metadata.json", b"orig-kt-meta")
+                zf.writestr("META-INF/services/wb.a", b"orig-service")
 
             def build_base(
                 name: str,
                 *,
+                dex_files: dict[str, bytes] | None = None,
                 classes: list[str] | None = None,
                 shim_override: tuple[str, bytes] | None = None,
                 libduboku_override: tuple[str, bytes] | None = None,
                 untouched_override: bytes | None = None,
+                extra_entries: dict[str, bytes] | None = None,
+                asset_override: bytes | None = None,
             ) -> Path:
                 apk = td_path / name
-                cls_list = classes or [
-                    "Lcom/orig/Main;",
-                    "Lcom/supertws/dubokutv/DubokuCompat;",
-                    "Lcom/android/tools/r8/annotations/LambdaMethod;",
-                ]
                 with zipfile.ZipFile(apk, "w") as zf:
-                    zf.writestr("classes.dex", _make_minimal_dex_with_classes(cls_list))
+                    if dex_files is not None:
+                        for dex_name, dex_bytes in dex_files.items():
+                            zf.writestr(dex_name, dex_bytes)
+                    else:
+                        cls_list = classes if classes is not None else [
+                            "Lcom/orig/Main;",
+                            "Lcom/orig/Other;",
+                            "Lcom/supertws/dubokutv/DubokuCompat;",
+                            "Lcom/android/tools/r8/annotations/LambdaMethod;",
+                        ]
+                        zf.writestr("classes.dex", _make_minimal_dex_with_classes(cls_list))
                     for k, data in synth_patched.items():
                         zf.writestr(k, libduboku_override[1] if libduboku_override and libduboku_override[0] == k else data)
                     zf.writestr(
@@ -380,10 +475,31 @@ class UniversalApkBuildTest(unittest.TestCase):
                         "lib/arm64-v8a/libandroidx.graphics.path.so",
                         untouched_override if untouched_override is not None else b"orig-graphics",
                     )
+                    zf.writestr(
+                        "assets/dexopt/baseline.prof",
+                        asset_override if asset_override is not None else b"orig-prof",
+                    )
+                    zf.writestr("kotlin-tooling-metadata.json", b"orig-kt-meta")
+                    zf.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\n")
+                    for entry_name, entry_bytes in (extra_entries or {}).items():
+                        zf.writestr(entry_name, entry_bytes)
                 return apk
 
-            # 1. Clean synthetic base passes
-            good_base = build_base("good-base.apk")
+            # 1. Clean synthetic base passes (including identical FamilyIdentity in classes3 + classes6)
+            good_base = build_base(
+                "good-base.apk",
+                dex_files={
+                    "classes.dex": _make_minimal_dex_with_classes(
+                        ["Lcom/orig/Main;", "Lcom/orig/Other;", "Lcom/android/tools/r8/annotations/LambdaMethod;"]
+                    ),
+                    "classes3.dex": _make_minimal_dex_with_classes(
+                        ["Lcom/supertws/dubokutv/DubokuCompat;", "Lcom/supertws/dubokutv/FamilyIdentity;"]
+                    ),
+                    "classes6.dex": _make_minimal_dex_with_classes(
+                        ["Lcom/supertws/dubokutv/FamilyIdentity;"]
+                    ),
+                },
+            )
             proc = subprocess.run(
                 [sys.executable, "-c", adapted_gate, str(good_base), str(orig_apk), str(patch_dir)],
                 capture_output=True,
@@ -391,25 +507,135 @@ class UniversalApkBuildTest(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
-            # 2. Stale/unaccounted extra class fails closed
-            stale_base = build_base(
-                "stale-base.apk",
-                classes=[
-                    "Lcom/orig/Main;",
-                    "Lcom/supertws/dubokutv/DubokuCompat;",
-                    "Lcom/supertws/dubokutv/StaleChinaProxy;",
-                ],
+            # 2. Stale/unaccounted extra class (including purged FamilyPanelFocusListener) fails closed
+            for stale_cls, apk_name in (
+                ("Lcom/supertws/dubokutv/StaleChinaProxy;", "stale-base.apk"),
+                ("Lcom/supertws/dubokutv/presentation/screens/profile/FamilyPanelFocusListener;", "stale-focus-listener.apk"),
+            ):
+                stale_base = build_base(
+                    apk_name,
+                    classes=[
+                        "Lcom/orig/Main;",
+                        "Lcom/orig/Other;",
+                        "Lcom/supertws/dubokutv/DubokuCompat;",
+                        stale_cls,
+                    ],
+                )
+                proc = subprocess.run(
+                    [sys.executable, "-c", adapted_gate, str(stale_base), str(orig_apk), str(patch_dir)],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(proc.returncode, 0, f"Expected base gate to reject {stale_cls}")
+                self.assertIn("unaccounted/stale class(es)", proc.stderr)
+                self.assertIn(stale_cls, proc.stderr)
+
+            # 3. Missing original class descriptor fails closed
+            missing_orig_base = build_base(
+                "missing-orig.apk",
+                classes=["Lcom/orig/Main;", "Lcom/supertws/dubokutv/DubokuCompat;"],
             )
             proc = subprocess.run(
-                [sys.executable, "-c", adapted_gate, str(stale_base), str(orig_apk), str(patch_dir)],
+                [sys.executable, "-c", adapted_gate, str(missing_orig_base), str(orig_apk), str(patch_dir)],
                 capture_output=True,
                 text=True,
             )
             self.assertNotEqual(proc.returncode, 0)
-            self.assertIn("unaccounted/stale class(es)", proc.stderr)
-            self.assertIn("Lcom/supertws/dubokutv/StaleChinaProxy;", proc.stderr)
+            self.assertIn("missing 1 class(es) from original baseline APK", proc.stderr)
+            self.assertIn("Lcom/orig/Other;", proc.stderr)
 
-            # 3. Mismatched shim fails closed
+            # 4. Duplicate class across two DEX files (other than FamilyIdentity in classes3+classes6) fails closed
+            dup_dex_base = build_base(
+                "dup-dex.apk",
+                dex_files={
+                    "classes.dex": _make_minimal_dex_with_classes(["Lcom/orig/Main;", "Lcom/orig/Other;"]),
+                    "classes2.dex": _make_minimal_dex_with_classes(["Lcom/orig/Other;"]),
+                },
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(dup_dex_base), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("unexpected duplicate class descriptor across DEX files", proc.stderr)
+            self.assertIn("Lcom/orig/Other;", proc.stderr)
+
+            # 5. FamilyIdentity duplicated in wrong DEX pair or with differing signature fails closed
+            bad_fi_dex = build_base(
+                "bad-fi-dex.apk",
+                dex_files={
+                    "classes.dex": _make_minimal_dex_with_classes(["Lcom/orig/Main;", "Lcom/orig/Other;"]),
+                    "classes2.dex": _make_minimal_dex_with_classes(["Lcom/supertws/dubokutv/FamilyIdentity;"]),
+                    "classes6.dex": _make_minimal_dex_with_classes(["Lcom/supertws/dubokutv/FamilyIdentity;"]),
+                },
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(bad_fi_dex), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("unexpected duplicate class descriptor", proc.stderr)
+
+            bad_fi_sig = build_base(
+                "bad-fi-sig.apk",
+                dex_files={
+                    "classes.dex": _make_minimal_dex_with_classes(["Lcom/orig/Main;", "Lcom/orig/Other;"]),
+                    "classes3.dex": _make_minimal_dex_with_classes(
+                        ["Lcom/supertws/dubokutv/FamilyIdentity;"],
+                        access_flags={"Lcom/supertws/dubokutv/FamilyIdentity;": 1},
+                    ),
+                    "classes6.dex": _make_minimal_dex_with_classes(
+                        ["Lcom/supertws/dubokutv/FamilyIdentity;"],
+                        access_flags={"Lcom/supertws/dubokutv/FamilyIdentity;": 0x11},
+                    ),
+                },
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(bad_fi_sig), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("cross-DEX duplicate class", proc.stderr)
+
+            # 6. Structurally modified non-patched original class fails closed
+            mod_orig_base = build_base(
+                "mod-orig.apk",
+                dex_files={
+                    "classes.dex": _make_minimal_dex_with_classes(
+                        ["Lcom/orig/Main;", "Lcom/orig/Other;"],
+                        access_flags={"Lcom/orig/Other;": 0x11},
+                    ),
+                },
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", adapted_gate, str(mod_orig_base), str(orig_apk), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("non-patched original class(es) with structural or DEX mismatch", proc.stderr)
+            self.assertIn("Lcom/orig/Other;", proc.stderr)
+
+            # 7. Stale asset, tampered asset, stale root file, and stale non-sig META-INF entry fail closed
+            for label, kwargs, expected_msg in (
+                ("stale-asset.apk", {"extra_entries": {"assets/stale-secret-marker.txt": b"secret"}}, "assets/stale-secret-marker.txt"),
+                ("tampered-asset.apk", {"asset_override": b"tampered-prof"}, "assets/dexopt/baseline.prof"),
+                ("stale-root.apk", {"extra_entries": {"stale-root.properties": b"x=1"}}, "stale-root.properties"),
+                ("stale-meta.apk", {"extra_entries": {"META-INF/stale-secret.txt": b"nope"}}, "META-INF/stale-secret.txt"),
+            ):
+                bad_entry_base = build_base(label, **kwargs)
+                proc = subprocess.run(
+                    [sys.executable, "-c", adapted_gate, str(bad_entry_base), str(orig_apk), str(patch_dir)],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(proc.returncode, 0, f"Expected failure for {label}")
+                self.assertIn(expected_msg, proc.stderr)
+
+            # 8. Mismatched shim fails closed
             bad_shim_base = build_base("bad-shim.apk", shim_override=("arm64", b"wrong-shim"))
             proc = subprocess.run(
                 [sys.executable, "-c", adapted_gate, str(bad_shim_base), str(orig_apk), str(patch_dir)],
@@ -419,7 +645,7 @@ class UniversalApkBuildTest(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("does not match checked-in", proc.stderr)
 
-            # 4. Mismatched patched libdubokutv.so fails closed
+            # 9. Mismatched patched libdubokutv.so fails closed
             bad_lib_base = build_base(
                 "bad-lib.apk",
                 libduboku_override=("lib/arm64-v8a/libdubokutv.so", b"tampered-libdubokutv"),
@@ -432,7 +658,7 @@ class UniversalApkBuildTest(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("SHA-256 mismatch", proc.stderr)
 
-            # 5. Tampered untouched baseline lib fails closed
+            # 10. Tampered untouched baseline lib fails closed
             bad_untouched_base = build_base("bad-untouched.apk", untouched_override=b"tampered-graphics")
             proc = subprocess.run(
                 [sys.executable, "-c", adapted_gate, str(bad_untouched_base), str(orig_apk), str(patch_dir)],
@@ -441,6 +667,135 @@ class UniversalApkBuildTest(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("differs from original baseline APK", proc.stderr)
+
+    def test_decoded_res_tree_parity_gate_rejects_stale_or_missing_res_and_mismatched_family_identity(self):
+        source = SCRIPT.read_text()
+        match = re.search(
+            r'python3 - "\$SRC" "\$ORIG_SRC" "\$PATCH_DIR" <<\'PY\'\n(.*?)\nPY',
+            source,
+            re.S,
+        )
+        self.assertIsNotNone(match, "Could not locate embedded decoded res/ parity gate")
+        res_gate_code = match.group(1)
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            src_dir = td_path / "src"
+            orig_dir = td_path / "orig"
+            patch_dir = td_path / "patch"
+            (orig_dir / "res/values").mkdir(parents=True)
+            (orig_dir / "res/values/strings.xml").write_text("<resources/>\n")
+            (patch_dir / "res/raw").mkdir(parents=True)
+            (patch_dir / "res/raw/isrg_root_x1.pem").write_text("pem\n")
+
+            (src_dir / "res/values").mkdir(parents=True)
+            (src_dir / "res/values/strings.xml").write_text("<resources/>\n")
+            (src_dir / "res/raw").mkdir(parents=True)
+            (src_dir / "res/raw/isrg_root_x1.pem").write_text("pem\n")
+            (src_dir / "smali_classes3/com/supertws/dubokutv").mkdir(parents=True)
+            (src_dir / "smali_classes6/com/supertws/dubokutv").mkdir(parents=True)
+            (src_dir / "smali_classes3/com/supertws/dubokutv/FamilyIdentity.smali").write_text("same\n")
+            (src_dir / "smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali").write_text("same\n")
+
+            # 1. Clean decoded res/ + matching FamilyIdentity passes
+            proc = subprocess.run(
+                [sys.executable, "-c", res_gate_code, str(src_dir), str(orig_dir), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            # 2. Stale extra decoded res/ file fails closed
+            stale_res = src_dir / "res/raw/stale_extra.txt"
+            stale_res.write_text("stale\n")
+            proc = subprocess.run(
+                [sys.executable, "-c", res_gate_code, str(src_dir), str(orig_dir), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("Decoded base res/ tree mismatch", proc.stderr)
+            self.assertIn("raw/stale_extra.txt", proc.stderr)
+            stale_res.unlink()
+
+            # 3. Missing original decoded res/ file fails closed
+            (src_dir / "res/values/strings.xml").unlink()
+            proc = subprocess.run(
+                [sys.executable, "-c", res_gate_code, str(src_dir), str(orig_dir), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("values/strings.xml", proc.stderr)
+            (src_dir / "res/values/strings.xml").write_text("<resources/>\n")
+
+            # 4. Mismatched decoded FamilyIdentity.smali fails closed
+            (src_dir / "smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali").write_text("different\n")
+            proc = subprocess.run(
+                [sys.executable, "-c", res_gate_code, str(src_dir), str(orig_dir), str(patch_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("FamilyIdentity.smali differs", proc.stderr)
+
+    def test_toolchain_version_gate_logs_and_enforces_strict_opt_in(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            staged = self._stage_script_workspace(root)
+            orig_bytes = b"synthetic-orig"
+            orig_sha = hashlib.sha256(orig_bytes).hexdigest()
+            (root / "apks/common/独播库TV_v7.5.apk").write_bytes(orig_bytes)
+            staged.write_text(staged.read_text().replace(ORIG_EXPECTED_SHA256, orig_sha))
+
+            def make_fake_tools(bt_name: str, apktool_ver: str) -> tuple[Path, Path]:
+                bt = root / "sdk" / bt_name
+                bt.mkdir(parents=True, exist_ok=True)
+                (bt / "zipalign").write_text("#!/usr/bin/env bash\nexit 0\n")
+                (bt / "zipalign").chmod(0o755)
+                (bt / "apksigner").write_text("#!/usr/bin/env bash\necho '0.9'\n")
+                (bt / "apksigner").chmod(0o755)
+                (bt / "aapt").write_text(
+                    "#!/usr/bin/env bash\n"
+                    "echo \"package: name='com.supertws.dubokutv' versionCode='33' versionName='9.9'\"\n"
+                )
+                (bt / "aapt").chmod(0o755)
+                apktool_bin = root / f"apktool-{apktool_ver}"
+                apktool_bin.write_text(f"#!/usr/bin/env bash\necho '{apktool_ver}'\n")
+                apktool_bin.chmod(0o755)
+                return bt, apktool_bin
+
+            # 1. Expected versions pass toolchain gate cleanly (even with REQUIRE_EXPECTED_TOOLCHAIN=1)
+            bt_ok, apktool_ok = make_fake_tools("34.0.0", "3.0.3")
+            env_ok = {
+                "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
+                "ANDROID_BUILD_TOOLS": str(bt_ok),
+                "APKTOOL_BIN": str(apktool_ok),
+                "REQUIRE_EXPECTED_TOOLCHAIN": "1",
+            }
+            proc_ok = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_ok)
+            self.assertIn("Toolchain: apktool=3.0.3 build-tools=34.0.0 (apksigner=0.9)", proc_ok.stdout)
+            self.assertNotIn("WARNING:", proc_ok.stderr)
+            self.assertIn("Refusing unexpected base APK identity", proc_ok.stderr)
+
+            # 2. Mismatched version warns by default (proceeds past toolchain gate)
+            bt_bad, apktool_bad = make_fake_tools("35.0.0", "2.9.3")
+            env_warn = {
+                "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
+                "ANDROID_BUILD_TOOLS": str(bt_bad),
+                "APKTOOL_BIN": str(apktool_bad),
+            }
+            proc_warn = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_warn)
+            self.assertIn("WARNING: apktool version mismatch", proc_warn.stderr)
+            self.assertIn("WARNING: build-tools version mismatch", proc_warn.stderr)
+            self.assertIn("Refusing unexpected base APK identity", proc_warn.stderr)
+
+            # 3. Mismatched version fails closed under REQUIRE_EXPECTED_TOOLCHAIN=1
+            env_strict = dict(env_warn, REQUIRE_EXPECTED_TOOLCHAIN="1")
+            proc_strict = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_strict)
+            self.assertNotEqual(proc_strict.returncode, 0)
+            self.assertIn("Refusing build due to toolchain version mismatch (REQUIRE_EXPECTED_TOOLCHAIN=1)", proc_strict.stderr)
+            self.assertNotIn("Refusing unexpected base APK identity", proc_strict.stderr)
 
     def test_zip_timestamp_normalizer_preserves_order_compression_and_normalizes_dates(self):
         source = SCRIPT.read_text()
