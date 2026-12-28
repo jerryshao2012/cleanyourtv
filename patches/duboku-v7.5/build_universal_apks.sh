@@ -57,6 +57,113 @@ for file in \
     test -f "$file" || { echo "Missing required compatibility patch: $file" >&2; exit 1; }
 done
 
+python3 - "$BASE" "$ORIG_APK" "$PATCH_DIR" <<'PY'
+import hashlib, re, struct, sys, zipfile
+from pathlib import Path
+
+base_apk, orig_apk, patch_dir = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+
+EXPECTED_SHIMS = {
+    "lib/arm64-v8a/libdubokushim.so": patch_dir / "shim/libdubokushim.arm64.so",
+    "lib/armeabi-v7a/libdubokushim.so": patch_dir / "shim/libdubokushim.v7a.so",
+}
+EXPECTED_LIBDUBOKUTV_SHA256 = {
+    "lib/arm64-v8a/libdubokutv.so": "47878f41b276394e0aeee8feb2aef239dbca5966c8f357f9f8b37b31328fdb2c",
+    "lib/armeabi-v7a/libdubokutv.so": "71703108e4768babd42183d6cfe0d6db9cc5c2d2ba08ff61e7f8e48e9a375a08",
+    "lib/x86/libdubokutv.so": "15ae5f2016cb3337aec2a6cf88a592133f07928de5f8f6760adbf3f43db88984",
+    "lib/x86_64/libdubokutv.so": "b74557317923ba09d3ac00e0d6e6fc0f46652cbdf769a0905dff3cccc185c89f",
+}
+# Exact verified legacy carry-over classes present in tracked Updated独播库TV_v7.5.apk:
+# - LambdaMethod: D8 runtime annotation referenced by SyncVersionStore$0.smali
+# - FamilyPanelFocusListener: unreferenced legacy class from an earlier build
+ALLOWED_BASE_LEGACY_CLASSES = {
+    "Lcom/android/tools/r8/annotations/LambdaMethod;",
+    "Lcom/supertws/dubokutv/presentation/screens/profile/FamilyPanelFocusListener;",
+}
+
+def read_dex_class_defs(zf: zipfile.ZipFile) -> set[str]:
+    classes: set[str] = set()
+    dex_names = sorted(n for n in zf.namelist() if re.fullmatch(r"classes\d*\.dex", n))
+    if not dex_names:
+        raise SystemExit(f"No classes*.dex entries found in {zf.filename}")
+    for name in dex_names:
+        data = zf.read(name)
+        if len(data) < 112 or data[:4] != b"dex\n":
+            raise SystemExit(f"Invalid DEX header in {zf.filename}:{name}")
+        s_sz, s_off, t_sz, t_off, _, _, _, _, _, _, c_sz, c_off = struct.unpack_from("<12I", data, 56)
+        s_offs = struct.unpack_from(f"<{s_sz}I", data, s_off)
+        t_idxs = struct.unpack_from(f"<{t_sz}I", data, t_off)
+        for i in range(c_sz):
+            c_idx = struct.unpack_from("<I", data, c_off + i * 32)[0]
+            pos = s_offs[t_idxs[c_idx]]
+            while data[pos] >= 0x80:
+                pos += 1
+            pos += 1
+            classes.add(data[pos:data.index(0, pos)].decode("utf-8", errors="replace"))
+    return classes
+
+def read_patch_classes(pdir: Path) -> set[str]:
+    classes: set[str] = set()
+    for smali_root in sorted(pdir.glob("smali*")):
+        if not smali_root.is_dir():
+            continue
+        for smali_file in smali_root.rglob("*.smali"):
+            first_line = smali_file.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+            match = re.search(r"(L[^;\s]+;)", first_line)
+            if match:
+                classes.add(match.group(1))
+    return classes
+
+with zipfile.ZipFile(base_apk, "r") as zb, zipfile.ZipFile(orig_apk, "r") as zo:
+    base_libs = {n for n in zb.namelist() if n.startswith("lib/") and not n.endswith("/")}
+    orig_libs = {n for n in zo.namelist() if n.startswith("lib/") and not n.endswith("/")}
+    expected_libs = orig_libs | set(EXPECTED_SHIMS)
+    if base_libs != expected_libs:
+        extra_libs = sorted(base_libs - expected_libs)
+        missing_libs = sorted(expected_libs - base_libs)
+        raise SystemExit(
+            f"Base APK native library set mismatch (extra={extra_libs}, missing={missing_libs})"
+        )
+
+    for apk_lib, checked_in in EXPECTED_SHIMS.items():
+        if zb.read(apk_lib) != checked_in.read_bytes():
+            raise SystemExit(
+                f"Base APK shim {apk_lib} does not match checked-in {checked_in}"
+            )
+
+    for apk_lib, expected_sha in EXPECTED_LIBDUBOKUTV_SHA256.items():
+        if apk_lib not in base_libs:
+            raise SystemExit(f"Base APK is missing expected patched library {apk_lib}")
+        actual_sha = hashlib.sha256(zb.read(apk_lib)).hexdigest()
+        if actual_sha != expected_sha:
+            raise SystemExit(
+                f"Base APK {apk_lib} SHA-256 mismatch: expected {expected_sha}, got {actual_sha}"
+            )
+
+    for apk_lib in sorted(orig_libs - set(EXPECTED_LIBDUBOKUTV_SHA256)):
+        if zb.read(apk_lib) != zo.read(apk_lib):
+            raise SystemExit(
+                f"Base APK untouched native library {apk_lib} differs from original baseline APK"
+            )
+
+    base_classes = read_dex_class_defs(zb)
+    orig_classes = read_dex_class_defs(zo)
+
+patch_classes = read_patch_classes(patch_dir)
+missing_orig = sorted(orig_classes - base_classes)
+if missing_orig:
+    raise SystemExit(
+        f"Base APK is missing {len(missing_orig)} class(es) from original baseline APK: "
+        + ", ".join(missing_orig[:10])
+    )
+unaccounted = sorted(base_classes - orig_classes - patch_classes - ALLOWED_BASE_LEGACY_CLASSES)
+if unaccounted:
+    raise SystemExit(
+        f"Base APK contains {len(unaccounted)} unaccounted/stale class(es) not in original APK or patches: "
+        + ", ".join(unaccounted[:10])
+    )
+PY
+
 python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check --require-android-jar "$BASE" "$PATCH_DIR"
 if [ ! "$ORIG_APK" -ef "$BASE" ]; then
     python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check --require-android-jar "$ORIG_APK" "$PATCH_DIR"
@@ -141,6 +248,24 @@ cp "$PATCH_DIR/shim/libdubokushim.arm64.so" "$SRC/lib/arm64-v8a/libdubokushim.so
 cp "$PATCH_DIR/shim/libdubokushim.v7a.so" "$SRC/lib/armeabi-v7a/libdubokushim.so"
 
 "$APKTOOL" b "$SRC" -o "$WORK/unsigned.apk"
+python3 - "$WORK/unsigned.apk" "$WORK/unsigned.normalized.apk" <<'PY'
+import os, sys, zipfile
+
+src_apk, dst_apk = sys.argv[1:3]
+FIXED_DATE_TIME = (2008, 2, 29, 0, 0, 0)
+
+with zipfile.ZipFile(src_apk, "r") as zin, zipfile.ZipFile(dst_apk, "w") as zout:
+    for info in zin.infolist():
+        zi = zipfile.ZipInfo(info.filename, date_time=FIXED_DATE_TIME)
+        zi.compress_type = info.compress_type
+        zi.external_attr = info.external_attr
+        zi.create_system = info.create_system
+        zi.flag_bits = info.flag_bits & ~0x08
+        zi.comment = info.comment
+        zout.writestr(zi, zin.read(info.filename), compress_type=info.compress_type)
+
+os.replace(dst_apk, src_apk)
+PY
 "$BT/zipalign" -p -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
     --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \

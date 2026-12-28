@@ -1,6 +1,9 @@
 import importlib.util
 import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -127,6 +130,58 @@ class CompileCompatToolDiscoveryTest(unittest.TestCase):
                 with self.assertRaises(FileNotFoundError) as ctx:
                     compile_compat.resolve_apktool()
                 self.assertIn("APKTOOL_BIN", str(ctx.exception))
+
+
+def _missing_toolchain_reason() -> str | None:
+    if shutil.which("javac") is None:
+        return "javac not installed"
+    for resolver in (
+        compile_compat.resolve_android_jar,
+        compile_compat.resolve_d8,
+        compile_compat.resolve_apktool,
+    ):
+        try:
+            resolver()
+        except FileNotFoundError as exc:
+            return str(exc)
+    if not any(os.path.isfile(apk) for apk in compile_compat.BASELINE_APKS):
+        return "no baseline APK available for ABI validation"
+    return None
+
+
+class CompileCompatFreshnessTest(unittest.TestCase):
+    def test_check_mode_passes_for_checked_in_smali_and_fails_on_stale_smali(self):
+        missing = _missing_toolchain_reason()
+        if missing is not None:
+            self.skipTest(f"Android SDK / apktool toolchain unavailable: {missing}")
+
+        # 1. Checked-in DubokuCompat.smali must match freshly compiled DubokuCompat.java
+        proc = subprocess.run(
+            [sys.executable, str(COMPILE_COMPAT_PATH), "--check"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"compile_compat.py --check failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
+        )
+        self.assertIn("OK:", proc.stdout)
+
+        # 2. Stale/mismatched smali file must fail non-zero without being modified
+        with tempfile.TemporaryDirectory() as td:
+            stale = Path(td) / "DubokuCompat.smali"
+            stale_text = ".class public final Lcom/supertws/dubokutv/DubokuCompat;\n# stale\n"
+            stale.write_text(stale_text, encoding="utf-8")
+
+            proc_stale = subprocess.run(
+                [sys.executable, str(COMPILE_COMPAT_PATH), "--check", "--smali-dest", str(stale)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc_stale.returncode, 0)
+            self.assertIn("DubokuCompat.smali drift", proc_stale.stderr)
+            self.assertEqual(stale.read_text(encoding="utf-8"), stale_text)
 
 
 if __name__ == "__main__":

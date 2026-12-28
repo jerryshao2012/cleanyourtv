@@ -536,7 +536,7 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 - 新增多家庭预览、按设备复制快照并读回校验、二次确认清理源前缀/撤销源 family auth 与加入码。Worker 普通同步不执行 R2 LIST；只在明确的 merge 操作中列举输入的源家庭前缀。
 - 新 Worker API 配置随机 Worker secret `JOIN_CODE_KEY`，版本 `3ffff7a0-f8d9-4caa-9136-f871fe6e72a0` 已部署。Sony Bravia 4K UR3、Hisense Fire TV、Xiaomi MiTV-AZFU0 匹配签名覆盖安装并保留数据；三台页面均显示 `<family-id>`。Hisense 与小米读取已知设备快照并上传成功。Hisense 上误触轮换导致最初加入码失效，随后在 Hisense 兑换新生成的同家庭码成功；小米原先已在目标家庭，无需再次兑换。未执行家庭合并/清理。细节见 [R2_SYNC_IMPLEMENTATION.md §11](R2_SYNC_IMPLEMENTATION.md)。
 - 家庭同步页默认焦点移至“加入并同步家庭进度”，所有按钮添加高对比焦点描边与白字；更换加入码按钮明确标注旧码失效，并增加二次确认。Sony、Hisense、小米均已保留数据覆盖安装；Sony 实测首次确认只打开警告，按返回不生成新码；三台默认焦点均为“加入并同步家庭进度”。最新 APK：`devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk`。
-- Android 8 以下的 Coil 图片请求现统一将 HTTPS URL 降为 HTTP，覆盖云同步引入的非 `pic.dbokutv.com` 海报域名；通用包必须以 minSdk 22 的 `apks/common/Updated独播库TV_v7.5.apk` 为基包，再叠加本目录补丁，确保 Xiaomi 3 API 22 兼容层保留。
+- 2026-11-07 时曾将 Android 8 以下（API < 26）的 Coil 图片请求统一把 HTTPS URL 降为 HTTP，覆盖云同步引入的非 `pic.dbokutv.com` 海报域名；自 2026-12-27 恢复默认 `cleartextTrafficPermitted="false"` 起，`fixImageUrl()` 阈值收窄为 **API < 24**（`enableTls12()` 保持 **API < 26**，使 API 24–25 走 HTTPS + TLS 1.2）。通用包必须以 minSdk 22 的 `apks/common/Updated独播库TV_v7.5.apk` 为基包，再叠加本目录补丁，确保 Xiaomi 3 API 22 兼容层保留。
 - 2026-11-07 通用包以 API 22 兼容基包重建，并同步到 common 与 MiBox3 USB 路径；三份 APK SHA-256 为 `bd2bfef563e3956a1589f569a4802c96a5006a24b5a309acdaccf54123cce384`。Sony、Hisense 覆盖安装成功；MiBox3 和 5 Max 当时 ADB 不可用，尚未完成这两台的安装与封面实机验证。
 - APK overlay 要包含 `smali_classes4` 新页面与同步客户端 classes、`smali_classes3/FamilyIdentity.smali` 更新、AndroidManifest 和 `res/values/strings.xml`；必须从原包完整解码后增量覆盖，不能只复制 Java 参考源。
 
@@ -574,8 +574,8 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 
 ### 修复小米 3 非主图域名封面占位并固定通用包构建（2026-11-08）
 
-- **根因**：`cleanyourtv/patches` 中 Java 与 Smali 已将 API<26 的任意 HTTPS 海报 URL 改为 HTTP，但发行目录 `apks/patches` 的镜像仍只处理 `https://pic.dbokutv.com`。从 API 22 基底构建时，旧镜像覆盖了新逻辑；其他 HTTPS 海报域名在 Android 5.1 上失败并显示 D 占位图，列表数据和播放不受影响。
-- **修复**：Java 与 Smali 一致改为 API<26 检查通用 `https://` scheme 并降级为 `http://`；API 26+ URL 保持不变。新增 `tests/test_legacy_image_urls.py` 防止 Java/Smali 再次分叉。
+- **根因**：2026-11-08 时 `cleanyourtv/patches` 中 Java 与 Smali 已将旧版 API < 26 阈值下的任意 HTTPS 海报 URL 改为 HTTP，但发行目录 `apks/patches` 的镜像仍只处理 `https://pic.dbokutv.com`。从 API 22 基底构建时，旧镜像覆盖了新逻辑；其他 HTTPS 海报域名在 Android 5.1 上失败并显示 D 占位图，列表数据和播放不受影响。
+- **修复**：Java 与 Smali 一致改为检查通用 `https://` scheme 并降级为 `http://`（2026-11-08 初版为 API < 26；2026-12-27 随默认 `cleartextTrafficPermitted="false"` 恢复，当前 `fixImageUrl()` 已收窄为 **API < 24**，API 24+ 保持 HTTPS，`enableTls12()` 保持 **API < 26** 以在 API 24–25 上启用 HTTPS + TLS 1.2）。新增 `tests/test_legacy_image_urls.py` 锁定 Java 与 Smali 行为。
 - **防遗漏构建**：新增 `build_universal_apks.sh`，只从 `apks/common/Updated独播库TV_v7.5.apk` 解码；校验 minSdk 22、两种 ABI 的 Xiaomi 3 shim、封面及 API 22 网络补丁，并比较发行源与 `cleanyourtv/patches` 的关键图片 Java/Smali 文件；打包后校验签名、minSdk 和 native 库逐字节未变，再同步三份发行包。未来不要从 Sony/Hisense APK 重建通用发布包。
 - **发行包**：三份 APK SHA-256 为 `9037b4804ed4e41873d1159118184f72046ddb6e255d7b4d2869887933eb8ff1`。Sony、Hisense、Xiaomi Mi Box 5 Max 覆盖安装并启动通过。小米盒子 3 ADB 当前未连接，仍需实机确认各域名封面加载。
 
@@ -643,3 +643,15 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
   2. 修复 `shim/compile_compat.py` 中 `okhttp3.b0.f(String)` 为 `void` 并更新 `DubokuCompat.java` 调用方式。
   3. `DubokuCompat.java` 将 `https://cleanyourtv-img-proxy.netlify.app/img?url=` 设为首选回退代理；任意域名直连失败后均触发代理重试，重试成功（`RETRY_OK`）时自动调用 `markProxyHost(rawHost)` 持久化缓存 14 天，对 `image.tmdb.org` 及未来所有被阻断图床域名自动生效。
 - **验证**：全套单元测试通过，通用包 SHA-256 `1e4757132c940fadbf08c8737cb8e7bf31bde25b0dbd0a26e79df4d458c658cc`，海信电视实机日志确认 `DubokuImg: RETRY_OK https://cleanyourtv-img-proxy.netlify.app/img?url=https://image.tmdb.org/...`，封面正常显示。
+
+## 2026-12-27 主线分支隔离、API 24–25 阈值修正与构建确定性加固
+
+- **中国大陆专项逻辑拆分至 `hisense-suzhou` 分支**：将中国大陆图片重定向、Netlify / wsrv 反代回退、HTTPDNS（`119.29.29.29`）与磁盘缓存、`res/xml/network_security_config.xml` 明文覆盖及 `netlify-img-proxy/` 全部隔离到 `hisense-suzhou` 分支（产出 `Updated独播库TV_v7.5-china.apk`）。`main` 仅保留通用非中国构建（含开屏 UMP 跳过与 Android 5.1 / API 22–25 通用兼容补丁），并在构建后校验原始 `network_security_config` 一致性与零中国/调试残留标记。
+- **API 24–25 海报加载修复（`fixImageUrl()` `< 24`）**：恢复原包 `cleartextTrafficPermitted="false"` 后，API 24–25 会拒绝明文 HTTP 图片请求。现已将 `DubokuCompat.fixImageUrl()` 的 HTTPS→HTTP 降级阈值收窄为 **API < 24**（仅覆盖 Android 5.1 / 6.0），同时保持 `enableTls12()` 为 **API < 26**，让 API 24–25 通过 HTTPS + TLS 1.2 正常加载图片；`tests/test_legacy_image_urls.py` 锁定 Java 与 Smali 一致。
+- **WorkManager API 22 补丁追踪与无 `.git` 兼容**：根 `.gitignore` 将 `work/` 锚定为 `/work/`，确保 `patches/duboku-v7.5/smali/androidx/work/impl/constraints/d.smali` 正常纳入 Git 追踪且不被忽略；`tests/test_workmanager_api22_patch.py` 在 Git 工作树内同时校验 `git check-ignore` 与 `git ls-files --error-unmatch`，并在无 `.git` 的源码导出目录自动回退到直接检查 `d.smali` 与 `.gitignore`。
+- **构建脚本与工具链加固**：
+  - `build_universal_apks.sh` 对不可变原包 `apks/common/独播库TV_v7.5.apk` 实施 fail-closed 存在性与 SHA-256 校验（`28b8e7ade8bd6958e3e80f8f3fa520ceb541f51f67a13e7cfcf26bdd9651fbee`）；
+  - 新增 `$BASE` 溯源门禁：校验 `lib/*/libdubokushim.so` 与仓库 `shim/` 逐字节一致、4 个 ABI 的 `libdubokutv.so` 命中预期补丁 SHA-256、其余原生库与原包逐字节一致，且 `$BASE` 的 `classes*.dex` 中除原包类、补丁类及已知两项既有遗留类（`LambdaMethod`、`FamilyPanelFocusListener`）外零多余/陈旧类；
+  - 构建前后双基包运行 `--require-android-jar` Smali ABI 门禁，并在打包后校验全包 DEX 零悬空 `DubokuCompat` 调用与 `network_security_config` XML 树一致；
+  - `shim/compile_compat.py --check` 支持在临时目录完整执行 `javac` + `d8 --min-api 22` + `apktool` + 双基包 ABI 校验并与仓库 `DubokuCompat.smali` 逐字节比对（不改写文件，漂移时非零退出），由 `tests/test_compile_compat.py` 覆盖。
+- **可复现构建验证（ZIP 时间戳归一化）**：`build_universal_apks.sh` 在 `zipalign` 与 `apksigner` 之前将 `$WORK/unsigned.apk` 内所有 ZIP 条目时间戳统一为 `(2008, 2, 29, 0, 0, 0)`（严格保持条目顺序与 `ZIP_STORED`/`ZIP_DEFLATED` 压缩类型）。实测 build-tools `34.0.0` 的 `apksigner` 会将同一归一化时间戳继承至 `META-INF/*` 签名条目：在隔离临时目录间隔 4 秒连续执行两次完整试构建，最终签名 APK 逐字节一致（`16,184,830` 字节，SHA-256 `205057151b346423918d5232c23f2f9023aa2549f9c73ac6e5e698ea399aa559`，v1+v2+v3 签名通过，6 个 DEX / 25,932 类定义 / 0 中国或调试标记；该哈希来自隔离试构建，待后续正式重打包后同步至分发 APK）。
