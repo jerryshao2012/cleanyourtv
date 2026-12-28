@@ -11,7 +11,7 @@ BT="${ANDROID_BUILD_TOOLS:-/opt/homebrew/share/android-commandlinetools/build-to
 APKTOOL="${APKTOOL_BIN:-apktool}"
 EXPECTED_APKTOOL_VERSION="3.0.3"
 EXPECTED_BUILD_TOOLS_VERSION="34.0.0"
-REQUIRE_EXPECTED_TOOLCHAIN="${REQUIRE_EXPECTED_TOOLCHAIN:-0}"
+REQUIRE_EXPECTED_TOOLCHAIN="${REQUIRE_EXPECTED_TOOLCHAIN:-1}"
 AAPT="$BT/aapt"
 KEYSTORE="$ROOT/apks/debug.keystore"
 
@@ -29,13 +29,17 @@ for file in "$BASE" "$KEYSTORE" "$AAPT" "$BT/apksigner" "$BT/zipalign"; do
     test -f "$file" || { echo "Missing build input: $file" >&2; exit 1; }
 done
 check_toolchain_versions() {
-    local apktool_ver bt_ver apksigner_ver py_ver java_ver mismatch=0
+    local apktool_ver bt_ver apksigner_ver d8_ver py_ver java_ver mismatch=0
     apktool_ver="$("$APKTOOL" --version 2>/dev/null | head -n 1 | tr -d '\r' || true)"
     bt_ver="$(basename "$BT")"
     apksigner_ver="$("$BT/apksigner" version 2>/dev/null | head -n 1 | tr -d '\r' || true)"
+    d8_ver=""
+    if [ -x "$BT/d8" ]; then
+        d8_ver="$("$BT/d8" --version 2>/dev/null | head -n 1 | awk '{print $1, $2}' | tr -d '\r' || true)"
+    fi
     py_ver="$(python3 --version 2>&1 | head -n 1 | tr -d '\r' || true)"
     java_ver="$(java -version 2>&1 | head -n 1 | tr -d '\r' || true)"
-    echo "Toolchain: apktool=${apktool_ver:-unknown} build-tools=${bt_ver} (apksigner=${apksigner_ver:-unknown}) python=${py_ver:-unknown} java=${java_ver:-unknown}"
+    echo "Toolchain: apktool=${apktool_ver:-unknown} build-tools=${bt_ver} (apksigner=${apksigner_ver:-unknown}) d8=${d8_ver:-unknown} python=${py_ver:-unknown} java=${java_ver:-unknown}"
     if [ "$apktool_ver" != "$EXPECTED_APKTOOL_VERSION" ]; then
         echo "WARNING: apktool version mismatch: expected $EXPECTED_APKTOOL_VERSION, got ${apktool_ver:-unknown}" >&2
         mismatch=1
@@ -44,8 +48,8 @@ check_toolchain_versions() {
         echo "WARNING: build-tools version mismatch: expected $EXPECTED_BUILD_TOOLS_VERSION, got ${bt_ver:-unknown}" >&2
         mismatch=1
     fi
-    if [ "$mismatch" -ne 0 ] && [ "$REQUIRE_EXPECTED_TOOLCHAIN" = "1" ]; then
-        echo "Refusing build due to toolchain version mismatch (REQUIRE_EXPECTED_TOOLCHAIN=1)" >&2
+    if [ "$mismatch" -ne 0 ] && [ "$REQUIRE_EXPECTED_TOOLCHAIN" != "0" ]; then
+        echo "Refusing build due to toolchain version mismatch (REQUIRE_EXPECTED_TOOLCHAIN=${REQUIRE_EXPECTED_TOOLCHAIN}; set REQUIRE_EXPECTED_TOOLCHAIN=0 to override)" >&2
         exit 1
     fi
 }
