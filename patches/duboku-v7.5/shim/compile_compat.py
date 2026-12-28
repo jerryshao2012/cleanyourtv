@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-import subprocess, sys, tempfile, os, shutil, zipfile
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PATCH_DIR = os.path.dirname(SCRIPT_DIR)
@@ -11,10 +18,150 @@ BASELINE_APKS = (
     os.path.join(ROOT_DIR, "apks/common/Updated独播库TV_v7.5.apk"),
     os.path.join(ROOT_DIR, "apks/common/独播库TV_v7.5.apk"),
 )
-ANDROID_JAR = os.environ.get("ANDROID_JAR", "/opt/homebrew/share/android-commandlinetools/platforms/android-34/android.jar")
+DEFAULT_SDK_ROOTS = (
+    Path.home() / "Library/Android/sdk",
+    Path("/opt/homebrew/share/android-commandlinetools"),
+)
+DEFAULT_APKTOOL_PATH = Path("/opt/homebrew/bin/apktool")
 
 
-def validate_generated_smali(gen_smali):
+def _env_sdk_roots() -> list[Path]:
+    roots: list[Path] = []
+    for var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        val = os.environ.get(var)
+        if val:
+            roots.append(Path(val).expanduser())
+    return roots
+
+
+def _android_api_sort_key(jar_path: Path) -> tuple[int, int, str]:
+    name = jar_path.parent.name
+    if name == "android-34":
+        return (2, 34, name)
+    match = re.fullmatch(r"android-(\d+)", name)
+    if match:
+        return (1, int(match.group(1)), name)
+    return (0, 0, name)
+
+
+def _find_android_jar_in_roots(sdk_roots: list[Path]) -> str | None:
+    candidates: list[Path] = []
+    seen: set[Path] = set()
+    for root in sdk_roots:
+        platforms = root / "platforms"
+        if not platforms.is_dir():
+            continue
+        for jar in platforms.glob("android-*/android.jar"):
+            if jar.is_file():
+                resolved = jar.resolve()
+                if resolved not in seen:
+                    seen.add(resolved)
+                    candidates.append(jar)
+    if not candidates:
+        return None
+    candidates.sort(key=_android_api_sort_key, reverse=True)
+    return str(candidates[0])
+
+
+def resolve_android_jar() -> str:
+    env_jar = os.environ.get("ANDROID_JAR")
+    if env_jar:
+        jar = Path(env_jar).expanduser()
+        if jar.is_file():
+            return str(jar)
+        raise FileNotFoundError(f"ANDROID_JAR points to missing file: {jar}")
+
+    found = _find_android_jar_in_roots(_env_sdk_roots())
+    if found:
+        return found
+
+    found = _find_android_jar_in_roots(list(DEFAULT_SDK_ROOTS))
+    if found:
+        return found
+
+    raise FileNotFoundError(
+        "android.jar not found; set ANDROID_JAR or ANDROID_HOME/ANDROID_SDK_ROOT "
+        "or install Android SDK platforms (e.g. platforms/android-34/android.jar)"
+    )
+
+
+def _version_sort_key(name: str) -> tuple[tuple[int, ...], str]:
+    nums = tuple(int(part) for part in re.findall(r"\d+", name))
+    return (nums, name)
+
+
+def _find_d8_in_roots(sdk_roots: list[Path]) -> str | None:
+    candidates: list[Path] = []
+    seen: set[Path] = set()
+    for root in sdk_roots:
+        bt_dir = root / "build-tools"
+        if not bt_dir.is_dir():
+            continue
+        for tool in bt_dir.glob("*/d8"):
+            if tool.is_file():
+                resolved = tool.resolve()
+                if resolved not in seen:
+                    seen.add(resolved)
+                    candidates.append(tool)
+    if not candidates:
+        return None
+    candidates.sort(key=lambda p: _version_sort_key(p.parent.name), reverse=True)
+    return str(candidates[0])
+
+
+def resolve_d8() -> str:
+    env_d8 = os.environ.get("D8_BIN")
+    if env_d8:
+        expanded = Path(env_d8).expanduser()
+        if expanded.is_file():
+            return str(expanded)
+        which = shutil.which(env_d8)
+        if which:
+            return which
+        raise FileNotFoundError(f"D8_BIN points to missing executable: {env_d8}")
+
+    found = _find_d8_in_roots(_env_sdk_roots())
+    if found:
+        return found
+
+    found = _find_d8_in_roots(list(DEFAULT_SDK_ROOTS))
+    if found:
+        return found
+
+    which = shutil.which("d8")
+    if which:
+        return which
+
+    raise FileNotFoundError(
+        "d8 not found; set D8_BIN, install Android SDK build-tools under "
+        "ANDROID_HOME/ANDROID_SDK_ROOT, or add d8 to PATH"
+    )
+
+
+def resolve_apktool() -> str:
+    env_apktool = os.environ.get("APKTOOL_BIN")
+    if env_apktool:
+        expanded = Path(env_apktool).expanduser()
+        if expanded.is_file():
+            return str(expanded)
+        which = shutil.which(env_apktool)
+        if which:
+            return which
+        raise FileNotFoundError(f"APKTOOL_BIN points to missing executable: {env_apktool}")
+
+    which = shutil.which("apktool")
+    if which:
+        return which
+
+    if DEFAULT_APKTOOL_PATH.is_file():
+        return str(DEFAULT_APKTOOL_PATH)
+
+    raise FileNotFoundError(
+        f"apktool not found; set APKTOOL_BIN, add apktool to PATH, or install at {DEFAULT_APKTOOL_PATH}"
+    )
+
+
+def validate_generated_smali(gen_smali: str, android_jar: str) -> None:
     apks = []
     for candidate in BASELINE_APKS:
         if os.path.isfile(candidate) and not any(os.path.samefile(candidate, existing) for existing in apks):
@@ -27,6 +174,8 @@ def validate_generated_smali(gen_smali):
                 sys.executable,
                 ABI_SCRIPT,
                 "--check",
+                "--android-jar",
+                android_jar,
                 "--require-android-jar",
                 apk,
                 PATCH_DIR,
@@ -36,9 +185,15 @@ def validate_generated_smali(gen_smali):
             check=True,
         )
 
-def build():
+
+def build() -> None:
+    android_jar = resolve_android_jar()
+    d8_bin = resolve_d8()
+    apktool_bin = resolve_apktool()
+
     with tempfile.TemporaryDirectory() as td:
         src_dir = os.path.join(td, "src")
+
         def write_src(pkg, cls, code):
             p = os.path.join(src_dir, *pkg.split("."))
             os.makedirs(p, exist_ok=True)
@@ -76,23 +231,41 @@ def build():
 
         compat_bin = os.path.join(td, "compat_bin")
         os.makedirs(compat_bin)
-        subprocess.run(["javac", "-cp", f"{ANDROID_JAR}:{td}/stubs.jar", "-source", "1.8", "-target", "1.8", "-d", compat_bin, JAVA_SRC], check=True)
+        subprocess.run(
+            ["javac", "-cp", f"{android_jar}:{td}/stubs.jar", "-source", "1.8", "-target", "1.8", "-d", compat_bin, JAVA_SRC],
+            check=True,
+        )
 
         dex_dir = os.path.join(td, "dex")
         os.makedirs(dex_dir)
-        subprocess.run(["d8", "--min-api", "22", "--lib", ANDROID_JAR, "--classpath", td + "/stubs.jar", "--output", dex_dir, os.path.join(compat_bin, "com/supertws/dubokutv/DubokuCompat.class")], check=True)
+        subprocess.run(
+            [
+                d8_bin,
+                "--min-api",
+                "22",
+                "--lib",
+                android_jar,
+                "--classpath",
+                td + "/stubs.jar",
+                "--output",
+                dex_dir,
+                os.path.join(compat_bin, "com/supertws/dubokutv/DubokuCompat.class"),
+            ],
+            check=True,
+        )
 
         apk_path = os.path.join(td, "dummy.apk")
         with zipfile.ZipFile(apk_path, "w") as z:
             z.write(os.path.join(dex_dir, "classes.dex"), "classes.dex")
 
         smali_out = os.path.join(td, "smali_out")
-        subprocess.run(["apktool", "d", apk_path, "-o", smali_out], check=True)
+        subprocess.run([apktool_bin, "d", apk_path, "-o", smali_out], check=True)
         gen_smali = os.path.join(smali_out, "smali/com/supertws/dubokutv/DubokuCompat.smali")
-        validate_generated_smali(gen_smali)
+        validate_generated_smali(gen_smali, android_jar)
         os.makedirs(os.path.dirname(SMALI_DEST), exist_ok=True)
         shutil.copyfile(gen_smali, SMALI_DEST)
         print(f"Successfully compiled {JAVA_SRC} -> {SMALI_DEST} ({os.path.getsize(SMALI_DEST)} bytes)")
+
 
 if __name__ == "__main__":
     build()
