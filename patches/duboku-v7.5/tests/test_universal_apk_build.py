@@ -160,12 +160,12 @@ class UniversalApkBuildTest(unittest.TestCase):
         self.assertIn("REL_NSC_TREE", source)
         self.assertIn('Built APK res/xml/network_security_config.xml does not match original baseline APK', source)
 
-        # Hardening 3: dead FamilyPanelFocusListener purge & toolchain pin/strict opt-in gate
+        # Hardening 3: dead FamilyPanelFocusListener purge & toolchain pin/strict default gate
         self.assertIn("FamilyPanelFocusListener.smali' -delete", source)
         self.assertIn("Forbidden dead/purged class found in built APK", source)
         self.assertIn('EXPECTED_APKTOOL_VERSION="3.0.3"', source)
         self.assertIn('EXPECTED_BUILD_TOOLS_VERSION="34.0.0"', source)
-        self.assertIn('REQUIRE_EXPECTED_TOOLCHAIN="${REQUIRE_EXPECTED_TOOLCHAIN:-0}"', source)
+        self.assertIn('REQUIRE_EXPECTED_TOOLCHAIN="${REQUIRE_EXPECTED_TOOLCHAIN:-1}"', source)
 
     def test_release_builder_runs_dual_baseline_and_post_patch_abi_gates(self):
         source = SCRIPT.read_text()
@@ -266,7 +266,11 @@ class UniversalApkBuildTest(unittest.TestCase):
             (root / "apks/common/独播库TV_v7.5.apk").write_bytes(orig_bytes)
             staged.write_text(staged.read_text().replace(ORIG_EXPECTED_SHA256, orig_sha))
 
-            env = {"PATH": "/usr/bin:/bin:/opt/homebrew/bin", "ANDROID_BUILD_TOOLS": str(fake_bt)}
+            env = {
+                "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
+                "ANDROID_BUILD_TOOLS": str(fake_bt),
+                "REQUIRE_EXPECTED_TOOLCHAIN": "0",
+            }
             proc = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env)
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("Refusing unexpected base APK identity", proc.stderr)
@@ -739,7 +743,7 @@ class UniversalApkBuildTest(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("FamilyIdentity.smali differs", proc.stderr)
 
-    def test_toolchain_version_gate_logs_and_enforces_strict_opt_in(self):
+    def test_toolchain_version_gate_logs_and_enforces_strict_default_with_opt_out(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             staged = self._stage_script_workspace(root)
@@ -755,6 +759,8 @@ class UniversalApkBuildTest(unittest.TestCase):
                 (bt / "zipalign").chmod(0o755)
                 (bt / "apksigner").write_text("#!/usr/bin/env bash\necho '0.9'\n")
                 (bt / "apksigner").chmod(0o755)
+                (bt / "d8").write_text("#!/usr/bin/env bash\necho 'D8 8.2.2-dev (build test)'\n")
+                (bt / "d8").chmod(0o755)
                 (bt / "aapt").write_text(
                     "#!/usr/bin/env bash\n"
                     "echo \"package: name='com.supertws.dubokutv' versionCode='33' versionName='9.9'\"\n"
@@ -765,37 +771,44 @@ class UniversalApkBuildTest(unittest.TestCase):
                 apktool_bin.chmod(0o755)
                 return bt, apktool_bin
 
-            # 1. Expected versions pass toolchain gate cleanly (even with REQUIRE_EXPECTED_TOOLCHAIN=1)
+            # 1. Expected versions pass toolchain gate cleanly by default (REQUIRE_EXPECTED_TOOLCHAIN unset -> 1)
             bt_ok, apktool_ok = make_fake_tools("34.0.0", "3.0.3")
             env_ok = {
                 "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
                 "ANDROID_BUILD_TOOLS": str(bt_ok),
                 "APKTOOL_BIN": str(apktool_ok),
-                "REQUIRE_EXPECTED_TOOLCHAIN": "1",
             }
             proc_ok = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_ok)
-            self.assertIn("Toolchain: apktool=3.0.3 build-tools=34.0.0 (apksigner=0.9)", proc_ok.stdout)
+            self.assertIn(
+                "Toolchain: apktool=3.0.3 build-tools=34.0.0 (apksigner=0.9) d8=D8 8.2.2-dev",
+                proc_ok.stdout,
+            )
+            self.assertIn("python=", proc_ok.stdout)
+            self.assertIn("java=", proc_ok.stdout)
             self.assertNotIn("WARNING:", proc_ok.stderr)
             self.assertIn("Refusing unexpected base APK identity", proc_ok.stderr)
 
-            # 2. Mismatched version warns by default (proceeds past toolchain gate)
+            # 2. Mismatched versions fail closed by default (when REQUIRE_EXPECTED_TOOLCHAIN is unset)
             bt_bad, apktool_bad = make_fake_tools("35.0.0", "2.9.3")
-            env_warn = {
+            env_default_strict = {
                 "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
                 "ANDROID_BUILD_TOOLS": str(bt_bad),
                 "APKTOOL_BIN": str(apktool_bad),
             }
-            proc_warn = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_warn)
+            proc_strict = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_default_strict)
+            self.assertNotEqual(proc_strict.returncode, 0)
+            self.assertIn("WARNING: apktool version mismatch", proc_strict.stderr)
+            self.assertIn("WARNING: build-tools version mismatch", proc_strict.stderr)
+            self.assertIn("Refusing build due to toolchain version mismatch", proc_strict.stderr)
+            self.assertNotIn("Refusing unexpected base APK identity", proc_strict.stderr)
+
+            # 3. Explicit REQUIRE_EXPECTED_TOOLCHAIN=0 overrides strict failure and warns only
+            env_opt_out = dict(env_default_strict, REQUIRE_EXPECTED_TOOLCHAIN="0")
+            proc_warn = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_opt_out)
             self.assertIn("WARNING: apktool version mismatch", proc_warn.stderr)
             self.assertIn("WARNING: build-tools version mismatch", proc_warn.stderr)
+            self.assertNotIn("Refusing build due to toolchain version mismatch", proc_warn.stderr)
             self.assertIn("Refusing unexpected base APK identity", proc_warn.stderr)
-
-            # 3. Mismatched version fails closed under REQUIRE_EXPECTED_TOOLCHAIN=1
-            env_strict = dict(env_warn, REQUIRE_EXPECTED_TOOLCHAIN="1")
-            proc_strict = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_strict)
-            self.assertNotEqual(proc_strict.returncode, 0)
-            self.assertIn("Refusing build due to toolchain version mismatch (REQUIRE_EXPECTED_TOOLCHAIN=1)", proc_strict.stderr)
-            self.assertNotIn("Refusing unexpected base APK identity", proc_strict.stderr)
 
     def test_zip_timestamp_normalizer_preserves_order_compression_and_normalizes_dates(self):
         source = SCRIPT.read_text()
