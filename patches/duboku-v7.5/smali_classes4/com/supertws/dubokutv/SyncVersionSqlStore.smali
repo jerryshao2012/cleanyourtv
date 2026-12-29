@@ -529,7 +529,12 @@
 
     move-result-object v6
 
+    :try_end_parse
+    .catch Ljava/lang/Exception; {:try_start_df .. :try_end_parse} :catch_f3
+    .catchall {:try_start_df .. :try_end_parse} :catchall_11a
+
     .line 56
+    :try_start_write
     if-eqz v6, :cond_f4
 
     const-wide/16 v7, 0x0
@@ -538,8 +543,7 @@
 
     invoke-static/range {v4 .. v10}, Lcom/supertws/dubokutv/SyncVersionSqlStore;->write(Landroid/database/sqlite/SQLiteDatabase;Ljava/lang/String;Lcom/supertws/dubokutv/SyncVersion;JLjava/lang/String;Ljava/lang/String;)V
     :try_end_f2
-    .catch Ljava/lang/Exception; {:try_start_df .. :try_end_f2} :catch_f3
-    .catchall {:try_start_df .. :try_end_f2} :catchall_11a
+    .catchall {:try_start_write .. :try_end_f2} :catchall_11a
 
     goto :goto_f4
 

@@ -12,6 +12,10 @@ class PlaybackFlushStateTest(unittest.TestCase):
         self.assertLess(flush.index("PlaybackEvent.canFlushFinalPosition(playerState)"), flush.index("exoPlayer.M()"))
         self.assertIn('"Final playback flush skipped: player state=" + playerState', flush)
 
+        self.assertLess(flush.index("long sampledPosition = position;"),
+                        flush.index("position = PlaybackEvent.finalPosition(position, duration)"))
+        self.assertIn("sLastFinalFlushPosition = sampledPosition;", flush)
+
         event = (PATCH / "PlaybackEvent.java").read_text()
         self.assertIn("return playerState == 3 || playerState == 4;", event)
         test = (PATCH / "tests/PlaybackEventTest.java").read_text()
@@ -28,6 +32,8 @@ class PlaybackFlushStateTest(unittest.TestCase):
         self.assertIn("Final playback flush skipped: player state=", flush)
 
         event = (PATCH / "smali_classes3/com/supertws/dubokutv/PlaybackEvent.smali").read_text()
+        self.assertLess(flush.index("move-wide/from16 v40, v4"), flush.index("->isDuplicateFinalFlush"))
+        self.assertIn("move-wide/from16 v2, v40", flush)
         guard = event.split(".method static canFlushFinalPosition(I)Z", 1)[1].split(".end method", 1)[0]
         self.assertIn("const/4 v0, 0x3", guard)
         self.assertIn("const/4 v0, 0x4", guard)
