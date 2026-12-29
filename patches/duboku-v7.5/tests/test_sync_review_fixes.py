@@ -92,7 +92,8 @@ COMMON_JSON_STUBS = {
             public JSONObject(String raw) {
                 if (raw == null) return;
                 String s = raw.trim();
-                if (s.startsWith("{") && s.endsWith("}")) s = s.substring(1, s.length() - 1).trim();
+                if (!s.startsWith("{") || !s.endsWith("}")) throw new IllegalArgumentException("Malformed JSON object");
+                s = s.substring(1, s.length() - 1).trim();
                 if (s.isEmpty()) return;
                 // Minimal flat JSON parser for test payloads
                 int i = 0;
@@ -122,6 +123,7 @@ COMMON_JSON_STUBS = {
                         i = vEnd;
                     }
                 }
+                if (i < s.length()) throw new IllegalArgumentException("Malformed JSON object");
             }
             public JSONObject put(String k, Object v) { map.put(k, v); return this; }
             public String getString(String k) {
@@ -264,6 +266,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 public class SQLiteDatabase {
                     private final Map<String,Object[]> clocks = new HashMap<>();
                     public final Map<String,String> records = new HashMap<>();
+                    public final Map<String,Long> modified = new HashMap<>();
                     private Map<String,Object[]> clocksBefore; private Map<String,String> recordsBefore;
                     private boolean successful;
                     public void execSQL(String sql) {}
@@ -276,6 +279,19 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public void endTransaction() { if (!successful) { clocks.clear(); clocks.putAll(clocksBefore); records.clear(); records.putAll(recordsBefore); } }
                     public void close() {}
                     public Cursor rawQuery(String sql, String[] args) {
+                        if (sql.startsWith("SELECT name,detailPageUrl,modifiedAt FROM records")) {
+                            final java.util.List<Object[]> rows = new java.util.ArrayList<>();
+                            for (Map.Entry<String,String> entry : records.entrySet()) rows.add(new Object[]{entry.getValue(), entry.getKey(), modified.getOrDefault(entry.getKey(), 0L)});
+                            return new Cursor() {
+                                int pos = -1;
+                                public boolean moveToFirst() { pos = 0; return !rows.isEmpty(); }
+                                public boolean moveToNext() { pos++; return pos < rows.size(); }
+                                public String getString(int i) { return (String) rows.get(pos)[i]; }
+                                public long getLong(int i) { return ((Number) rows.get(pos)[i]).longValue(); }
+                                public void close() {}
+                            };
+                        }
+                        if (sql.startsWith("SELECT rowName,rowDetail FROM cloud_sync_version_deletions")) return emptyCursor();
                         final Object[] row = args == null || args.length == 0 ? null : clocks.get(args[0]);
                         return new Cursor() {
                             public boolean moveToFirst() { return row != null; }
@@ -285,15 +301,24 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                             public void close() {}
                         };
                     }
+                    private Cursor emptyCursor() { return new Cursor() {
+                        public boolean moveToFirst() { return false; } public boolean moveToNext() { return false; }
+                        public String getString(int i) { return null; } public long getLong(int i) { return 0L; } public void close() {}
+                    }; }
                 }
             """,
-            "com/supertws/dubokutv/SyncVersionStore.java": """
+            "com/supertws/dubokutv/FamilyClock.java": """
                 package com.supertws.dubokutv;
-                import org.json.JSONObject;
-                public final class SyncVersionStore {
-                    public static SyncVersion fromJson(JSONObject o) {
-                        if (o == null) return null;
-                        return new SyncVersion(o.optLong("utcMillis", -1), o.optLong("logicalCounter", -1), o.optString("deviceId", ""));
+                import android.content.Context;
+                public final class FamilyClock { static long now(Context context) { return 1000L; } }
+            """,
+            "com/supertws/dubokutv/FamilyIdentity.java": """
+                package com.supertws.dubokutv;
+                import java.util.UUID;
+                public final class FamilyIdentity {
+                    public static boolean validId(String value) {
+                        try { return value != null && UUID.fromString(value).toString().equals(value); }
+                        catch (Exception ignored) { return false; }
                     }
                 }
             """,
@@ -310,8 +335,25 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public static void main(String[] args) throws Exception {
                         Context before = new Context();
                         String name = "show", detail = "https://host/show";
-                        before.prefs.edit().putString(key(name, detail), new JSONObject().put("utcMillis", 100L).put("logicalCounter", 2L).put("deviceId", "legacy").toString()).apply();
+                        before.db.records.put(detail, name); before.db.modified.put(detail, 0L);
+                        String badName = "bad-show", badDetail = "https://host/bad-show";
+                        before.db.records.put(badDetail, badName); before.db.modified.put(badDetail, 0L);
+                        String validLegacy = "{\\\"utcMillis\\\":100,\\\"logicalCounter\\\":2,\\\"deviceId\\\":\\\"00000000-0000-0000-0000-000000000001\\\"}";
+                        before.prefs.edit().putString(key(name, detail), validLegacy)
+                                .putString(key(badName, badDetail), "{\\\"utcMillis\\\":\\\"100\\\",\\\"logicalCounter\\\":2,\\\"deviceId\\\":\\\"00000000-0000-0000-0000-000000000001\\\"}").apply();
+                        SyncVersion parsed = SyncVersionStore.fromJson(new JSONObject(validLegacy));
+                        if (parsed == null || parsed.utcMillis != 100L || parsed.logicalCounter != 2L) throw new AssertionError("Production fromJson rejected valid JSON");
+                        if (SyncVersionStore.fromJson(new JSONObject("{\\\"utcMillis\\\":\\\"100\\\",\\\"logicalCounter\\\":2,\\\"deviceId\\\":\\\"00000000-0000-0000-0000-000000000001\\\"}")) != null) throw new AssertionError("Production fromJson accepted a string number");
+                        if (SyncVersionStore.fromJson(new JSONObject("{\\\"utcMillis\\\":100,\\\"logicalCounter\\\":2,\\\"deviceId\\\":\\\"not-a-uuid\\\"}")) != null) throw new AssertionError("Production fromJson accepted malformed legacy identity");
+                        if (SyncVersionStore.fromJson(new JSONObject("{\\\"utcMillis\\\":-1,\\\"logicalCounter\\\":2,\\\"deviceId\\\":\\\"00000000-0000-0000-0000-000000000001\\\"}")) != null) throw new AssertionError("Production fromJson accepted negative legacy time");
+                        boolean malformedJsonRejected = false;
+                        try { new JSONObject(validLegacy + " trailing"); } catch (IllegalArgumentException expected) { malformedJsonRejected = true; }
+                        if (!malformedJsonRejected) throw new AssertionError("JSON parser accepted trailing garbage");
                         SyncVersionSqlStore.migrateLegacy(before);
+                        SyncVersion migrated = SyncVersionSqlStore.get(before.db, name, detail, 0L, "local");
+                        if (migrated.utcMillis != 100L || migrated.logicalCounter != 2L || !migrated.deviceId.equals("00000000-0000-0000-0000-000000000001")) throw new AssertionError("Valid legacy JSON did not persist through SQL migration");
+                        SyncVersion malformedMigrated = SyncVersionSqlStore.get(before.db, badName, badDetail, 0L, "local");
+                        if (malformedMigrated.utcMillis != 0L || malformedMigrated.logicalCounter != 0L || !malformedMigrated.deviceId.equals("local")) throw new AssertionError("Malformed legacy JSON was persisted through SQL migration");
                         SyncVersion incoming = new SyncVersion(500L, 7L, "remote");
                         before.db.beginTransaction();
                         try {
@@ -323,7 +365,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         Context afterRestart = new Context();
                         afterRestart.db.records.putAll(before.db.records);
                         afterRestart.db = before.db;
-                        afterRestart.prefs.edit().putString(key(name, detail), new JSONObject().put("utcMillis", 100L).put("logicalCounter", 2L).put("deviceId", "legacy").toString()).apply();
+                        afterRestart.prefs.edit().putString(key(name, detail), validLegacy).apply();
                         SyncVersion recovered = SyncVersionSqlStore.get(afterRestart.db, name, detail, 500L, "local");
                         if (recovered.utcMillis != incoming.utcMillis || recovered.logicalCounter != incoming.logicalCounter || !recovered.deviceId.equals(incoming.deviceId)) throw new AssertionError("Restart did not prefer transactionally committed HLC");
                         SyncVersion staleLan = new SyncVersion(100L, 1L, "stale-peer");
@@ -374,7 +416,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         self.assertIn("NOT EXISTS (SELECT 1 FROM records WHERE records.name = cloud_sync_versions.rowName", sql_source)
         self.assertIn("cloud_sync_version_deletions", sql_smali)
         self.assertIn("sql_version_migrated", sql_smali)
-        compile_and_run_jvm(self, ["SyncVersion.java", "SyncVersionSqlStore.java"], stubs,
+        compile_and_run_jvm(self, ["SyncVersion.java", "SyncVersionStore.java", "SyncVersionSqlStore.java"], stubs,
                             "com.supertws.dubokutv.SqlHlcCrashHarness")
 
     def test_cloud_sync_client_family_switch_partial_peer_and_permanent_rejection_in_jvm(self):
