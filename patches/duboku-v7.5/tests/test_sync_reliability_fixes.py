@@ -227,6 +227,7 @@ class SyncReliabilityFixesTest(unittest.TestCase):
                                     data.putAll(puts);
                                 }
                             }
+                            public boolean commit() { apply(); return true; }
                         }
                     }
                 """,
@@ -503,6 +504,7 @@ class SyncReliabilityFixesTest(unittest.TestCase):
                                     data.putAll(puts);
                                 }
                             }
+                            public boolean commit() { apply(); return true; }
                         }
                     }
                 """,
@@ -591,6 +593,7 @@ class SyncReliabilityFixesTest(unittest.TestCase):
                 "com/supertws/dubokutv/ProgressSnapshot.java": "package com.supertws.dubokutv; import org.json.*; public final class ProgressSnapshot { public final String familyId, deviceId; public ProgressSnapshot(String f, String d, long t, JSONArray r) { familyId = f; deviceId = d; } public JSONObject toJson() { return new JSONObject(); } public static boolean valid(JSONObject o) { return true; } public static String normalizeUrl(String u) { return u == null ? \"\" : u; } }",
                 "com/supertws/dubokutv/ProgressSyncJobService.java": "package com.supertws.dubokutv; import android.content.Context; public final class ProgressSyncJobService { static void schedule(Context c) {} }",
                 "com/supertws/dubokutv/SyncVersionStore.java": "package com.supertws.dubokutv; import android.content.Context; import org.json.JSONObject; public final class SyncVersionStore { public static Object get(Context c, String n, String d, long m, String dev) { return null; } public static JSONObject toJson(Object v) { return new JSONObject(); } }",
+                "com/supertws/dubokutv/SyncVersionSqlStore.java": "package com.supertws.dubokutv; import android.content.Context; import android.database.sqlite.SQLiteDatabase; public final class SyncVersionSqlStore { public static void migrateLegacy(Context c) {} public static Object get(SQLiteDatabase db,String n,String d,long m,String dev){return null;} }",
                 "com/supertws/dubokutv/CloudClientHarness.java": """
                     package com.supertws.dubokutv;
                     import android.content.Context;

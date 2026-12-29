@@ -128,10 +128,23 @@ public final class CloudSyncClient {
     }
 
     private static void markDirtyLocked() {
-        SharedPreferences prefs = dirtyPrefs();
-        prefs.edit().putLong("cloudDirtyRevision", prefs.getLong("cloudDirtyRevision", 0L) + 1L)
-                .putBoolean("cloudDirty", true).apply();
         captureVersion++;
+    }
+
+    private static void persistDirtyMarker(final Context context) {
+        if (context == null) return;
+        try {
+            SharedPreferences prefs = context.getApplicationContext()
+                    .getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
+            long revision = prefs.getLong("cloudDirtyRevision", 0L);
+            // apply() updates memory immediately and queues disk I/O asynchronously.
+            // Callers invoke this only after releasing LOCK; a failed preference
+            // write cannot abort the Room save and the post-save callback retries.
+            prefs.edit().putLong("cloudDirtyRevision", revision + 1L)
+                    .putBoolean("cloudDirty", true).apply();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Dirty marker persistence deferred: " + e.getClass().getSimpleName());
+        }
     }
 
     public static void markCloudDirty(Context context) {
@@ -143,7 +156,10 @@ public final class CloudSyncClient {
                 shouldSchedule = true;
             }
         }
-        if (shouldSchedule) ProgressSyncJobService.schedule(context);
+        if (shouldSchedule) {
+            persistDirtyMarker(context);
+            ProgressSyncJobService.schedule(context);
+        }
     }
 
     public static void onNetworkAvailable(Context context) {
@@ -234,7 +250,10 @@ public final class CloudSyncClient {
                 }
             }
         }
-        if (shouldSchedule) ProgressSyncJobService.schedule(context);
+        if (shouldSchedule) {
+            persistDirtyMarker(context);
+            ProgressSyncJobService.schedule(context);
+        }
     }
 
     private static void captureCommittedSnapshot(Context context, boolean immediate, long expectedGeneration, long capturedVersion) {
@@ -245,23 +264,30 @@ public final class CloudSyncClient {
             String familyId = identity.familyId();
             String deviceId = identity.deviceId();
             if (expectedGeneration != cloudGeneration || !cloudSyncEnabled()) return;
-            db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
-            cursor = db.rawQuery("SELECT id,name,episode,progressInMillis,durationInMillis,createdAt,modifiedAt,videoPageUrl,detailPageUrl,posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
             org.json.JSONArray records = new org.json.JSONArray();
-            while (cursor.moveToNext()) {
-                String id = boundedText(cursor.getString(0));
-                String name = boundedText(cursor.getString(1));
-                if (id.isEmpty() || name.isEmpty()) continue;
-                JSONObject row = new JSONObject();
-                row.put("id", id); row.put("name", name); row.put("episode", boundedText(cursor.getString(2)));
-                row.put("progressInMillis", cursor.getLong(3)); row.put("durationInMillis", cursor.getLong(4));
-                row.put("createdAt", cursor.getLong(5)); row.put("modifiedAt", cursor.getLong(6));
-                row.put("clockVersion", SyncVersionStore.toJson(SyncVersionStore.get(context, name,
-                        cursor.getString(8), cursor.getLong(6), deviceId)));
-                row.put("videoPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(7)));
-                row.put("detailPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(8)));
-                row.put("posterUrl", ProgressSnapshot.normalizeUrl(cursor.getString(9)));
-                records.put(row);
+            SyncVersionSqlStore.migrateLegacy(context);
+            // CloudSnapshotMerger commits records and HLC metadata while holding this
+            // same monitor. Read both under it, and close the cursor before release.
+            synchronized (LanSyncManager.class) {
+                db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+                cursor = db.rawQuery("SELECT id,name,episode,progressInMillis,durationInMillis,createdAt,modifiedAt,videoPageUrl,detailPageUrl,posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
+                while (cursor.moveToNext()) {
+                    String id = boundedText(cursor.getString(0));
+                    String name = boundedText(cursor.getString(1));
+                    if (id.isEmpty() || name.isEmpty()) continue;
+                    JSONObject row = new JSONObject();
+                    row.put("id", id); row.put("name", name); row.put("episode", boundedText(cursor.getString(2)));
+                    row.put("progressInMillis", cursor.getLong(3)); row.put("durationInMillis", cursor.getLong(4));
+                    row.put("createdAt", cursor.getLong(5)); row.put("modifiedAt", cursor.getLong(6));
+                    row.put("clockVersion", SyncVersionStore.toJson(SyncVersionSqlStore.get(db, name,
+                            cursor.getString(8), cursor.getLong(6), deviceId)));
+                    row.put("videoPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(7)));
+                    row.put("detailPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(8)));
+                    row.put("posterUrl", ProgressSnapshot.normalizeUrl(cursor.getString(9)));
+                    records.put(row);
+                }
+                cursor.close(); cursor = null;
+                db.close(); db = null;
             }
             if (expectedGeneration != cloudGeneration || !cloudSyncEnabled()) return;
             boolean pauseUrgent = SystemClock.elapsedRealtime() < pauseUrgentUntilMs;
@@ -512,7 +538,12 @@ public final class CloudSyncClient {
     public static void fetchKnownPeers(Context context) {
         fetchKnownPeers(context, "peer");
     }
-    public static void fetchOnStartup(Context context) { fetchKnownPeers(context, "startup"); }
+    public static void fetchOnStartup(Context context) {
+        // Re-scan the durable Room rows on every startup. This recovers local
+        // progress even if the process died before apply()'s disk write completed.
+        onCommittedSave(true);
+        fetchKnownPeers(context, "startup");
+    }
     public static void fetchOnResume(Context context) { fetchKnownPeers(context, "resume"); }
     public static void fetchOnHistory(Context context) { fetchKnownPeers(context, "history"); }
 

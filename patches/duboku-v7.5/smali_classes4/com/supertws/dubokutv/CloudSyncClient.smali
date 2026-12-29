@@ -789,7 +789,7 @@
 .end method
 
 .method private static captureCommittedSnapshot(Landroid/content/Context;ZJJ)V
-    .locals 16
+    .locals 23
 
     .line 241
     sget-wide v0, Lcom/supertws/dubokutv/CloudSyncClient;->cloudGeneration:J
@@ -808,6 +808,10 @@
 
     .line 242
     :cond_0
+    invoke-static/range {p0 .. p0}, Lcom/supertws/dubokutv/SyncVersionSqlStore;->migrateLegacy(Landroid/content/Context;)V
+    const-class v16, Lcom/supertws/dubokutv/LanSyncManager;
+    monitor-enter v16
+
     nop
 
     .line 244
@@ -1007,11 +1011,12 @@
     move-result-wide v7
 
     .line 259
-    move-object/from16 v4, p0
-
-    move-object v9, v0
-
-    invoke-static/range {v4 .. v9}, Lcom/supertws/dubokutv/SyncVersionStore;->get(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)Lcom/supertws/dubokutv/SyncVersion;
+    move-object/from16 v17, v12
+    move-object/from16 v18, v5
+    move-object/from16 v19, v6
+    move-wide/from16 v20, v7
+    move-object/from16 v22, v0
+    invoke-static/range {v17 .. v22}, Lcom/supertws/dubokutv/SyncVersionSqlStore;->get(Landroid/database/sqlite/SQLiteDatabase;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)Lcom/supertws/dubokutv/SyncVersion;
 
     move-result-object v4
 
@@ -1072,6 +1077,14 @@
 
     .line 266
     :cond_4
+    invoke-interface {v13}, Landroid/database/Cursor;->close()V
+
+    const/4 v13, 0x0
+
+    invoke-virtual {v12}, Landroid/database/sqlite/SQLiteDatabase;->close()V
+
+    const/4 v12, 0x0
+
     sget-wide v4, Lcom/supertws/dubokutv/CloudSyncClient;->cloudGeneration:J
 
     cmp-long v2, p2, v4
@@ -1173,6 +1186,7 @@
 
     .line 266
     :cond_c
+    monitor-exit v16
     return-void
 
     .line 271
@@ -1202,6 +1216,7 @@
     nop
 
     .line 247
+    monitor-exit v16
     return-void
 
     .line 271
@@ -1265,6 +1280,7 @@
 
     .line 272
     :cond_f
+    monitor-exit v16
     return-void
 
     .line 271
@@ -1282,6 +1298,7 @@
     invoke-virtual {v12}, Landroid/database/sqlite/SQLiteDatabase;->close()V
 
     :cond_11
+    monitor-exit v16
     throw v0
 
     .line 241
@@ -1983,6 +2000,8 @@
     .locals 1
 
     .line 515
+    const/4 v0, 0x1
+    invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->onCommittedSave(Z)V
     const-string v0, "startup"
 
     invoke-static {p0, v0}, Lcom/supertws/dubokutv/CloudSyncClient;->fetchKnownPeers(Landroid/content/Context;Ljava/lang/String;)V
@@ -2601,6 +2620,7 @@
     .line 146
     if-eqz v1, :cond_1
 
+    invoke-static {p0}, Lcom/supertws/dubokutv/CloudSyncClient;->persistDirtyMarker(Landroid/content/Context;)V
     invoke-static {p0}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
 
     .line 147
@@ -2620,53 +2640,50 @@
 .end method
 
 .method private static markDirtyLocked()V
-    .locals 7
+    .locals 4
 
-    .line 131
-    invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->dirtyPrefs()Landroid/content/SharedPreferences;
-
-    move-result-object v0
-
-    .line 132
-    invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v1
-
-    const-wide/16 v2, 0x0
-
-    const-string v4, "cloudDirtyRevision"
-
-    invoke-interface {v0, v4, v2, v3}, Landroid/content/SharedPreferences;->getLong(Ljava/lang/String;J)J
-
-    move-result-wide v2
-
-    const-wide/16 v5, 0x1
-
-    add-long/2addr v2, v5
-
-    invoke-interface {v1, v4, v2, v3}, Landroid/content/SharedPreferences$Editor;->putLong(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v0
-
-    .line 133
-    const-string v1, "cloudDirty"
-
-    const/4 v2, 0x1
-
-    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v0
-
-    invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
-
-    .line 134
     sget-wide v0, Lcom/supertws/dubokutv/CloudSyncClient;->captureVersion:J
-
-    add-long/2addr v0, v5
-
+    const-wide/16 v2, 0x1
+    add-long/2addr v0, v2
     sput-wide v0, Lcom/supertws/dubokutv/CloudSyncClient;->captureVersion:J
+    return-void
+.end method
 
-    .line 135
+.method private static persistDirtyMarker(Landroid/content/Context;)V
+    .locals 6
+
+    if-eqz p0, :done
+    :try_start_0
+    invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
+    move-result-object v0
+    const-string v1, "r2_sync_identity"
+    const/4 v2, 0x0
+    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+    move-result-object v0
+    const-string v1, "cloudDirtyRevision"
+    const-wide/16 v2, 0x0
+    invoke-interface {v0, v1, v2, v3}, Landroid/content/SharedPreferences;->getLong(Ljava/lang/String;J)J
+    move-result-wide v2
+    const-wide/16 v4, 0x1
+    add-long/2addr v2, v4
+    invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+    move-result-object v0
+    invoke-interface {v0, v1, v2, v3}, Landroid/content/SharedPreferences$Editor;->putLong(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;
+    move-result-object v0
+    const-string v1, "cloudDirty"
+    const/4 v2, 0x1
+    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
+    move-result-object v0
+    invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
+    :try_end_0
+    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
+    goto :done
+    :catch_0
+    move-exception v0
+    const-string v1, "R2Sync"
+    const-string v2, "Dirty marker persistence deferred"
+    invoke-static {v1, v2}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :done
     return-void
 .end method
 
@@ -3149,6 +3166,7 @@
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
     .line 237
+    invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->persistDirtyMarker(Landroid/content/Context;)V
     invoke-static {v0}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
 
     .line 238
