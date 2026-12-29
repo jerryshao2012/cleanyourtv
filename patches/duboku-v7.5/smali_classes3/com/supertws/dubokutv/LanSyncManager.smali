@@ -2287,7 +2287,7 @@
 .end method
 
 .method private static declared-synchronized flushActivePlayback()Z
-    .locals 40
+    .locals 42
 
     const-class v1, Lcom/supertws/dubokutv/LanSyncManager;
 
@@ -2438,6 +2438,7 @@
 
     move-object/from16 v18, v8
 
+    move-wide/from16 v40, v4
     move-wide/from16 v19, v4
 
     invoke-static/range {v11 .. v22}, Lcom/supertws/dubokutv/PlaybackEvent;->isDuplicateFinalFlush(Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;JJ)Z
@@ -2797,7 +2798,7 @@
     sput-object v2, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushEpisode:Ljava/lang/String;
 
     .line 1530
-    iget-wide v2, v0, Lpa/c;->d:J
+    move-wide/from16 v2, v40
 
     sput-wide v2, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushPosition:J
 

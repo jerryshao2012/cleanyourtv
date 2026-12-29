@@ -50,11 +50,12 @@ final class SyncVersionSqlStore {
                         if (!importLegacy) continue;
                         Object raw = prefs.getAll().get(ROW + key);
                         if (!(raw instanceof String)) continue;
+                        SyncVersion version;
                         try {
-                            SyncVersion version = SyncVersionStore.fromJson(new JSONObject((String) raw));
-                            // Legacy clocks are imported only for live records, so deleted preferences cannot resurrect.
-                            if (version != null) write(db, key, version, 0L, name, detail);
-                        } catch (Exception ignored) { }
+                            version = SyncVersionStore.fromJson(new JSONObject((String) raw));
+                        } catch (Exception malformed) { continue; }
+                        // Let SQL failures roll back the transaction and leave migration pending.
+                        if (version != null) write(db, key, version, 0L, name, detail);
                     }
                 } finally { rows.close(); }
                 // Legacy side-table rows whose source record was already deleted cannot be

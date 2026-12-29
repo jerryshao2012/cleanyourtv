@@ -1485,6 +1485,8 @@ public class LanSyncManager {
                 return false;
             }
             long position = PlaybackEvent.finalPosition(exoPlayer.M(), Long.MAX_VALUE);
+            // Compare repeated player samples before clamping to the stored duration.
+            long sampledPosition = position;
             if (position < 0 || current.b == null || current.c == null) return false;
             long now = android.os.SystemClock.elapsedRealtime();
             if (PlaybackEvent.isDuplicateFinalFlush(sLastFinalFlushName, sLastFinalFlushEpisode,
@@ -1525,7 +1527,7 @@ public class LanSyncManager {
             CloudSyncClient.onCommittedSave(true);
             sLastFinalFlushName = record.b;
             sLastFinalFlushEpisode = record.c;
-            sLastFinalFlushPosition = record.d;
+            sLastFinalFlushPosition = sampledPosition;
             sLastFinalFlushAt = android.os.SystemClock.elapsedRealtime();
             Log.i(TAG, "Flushed final playback position before pause");
             return true;
