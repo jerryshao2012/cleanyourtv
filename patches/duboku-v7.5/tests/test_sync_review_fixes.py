@@ -1,4 +1,6 @@
 from pathlib import Path
+import re
+import sqlite3
 import shutil
 import subprocess
 import tempfile
@@ -171,6 +173,38 @@ COMMON_JSON_STUBS = {
 
 
 class SyncReviewFixesRuntimeTest(unittest.TestCase):
+    def test_sql_metadata_cleanup_handles_delete_recreate_and_replace(self):
+        source = (PATCH / "SyncVersionSqlStore.java").read_text()
+        trigger = re.search(r'db\.execSQL\("(CREATE TRIGGER IF NOT EXISTS cloud_sync_versions_cleanup.*?)"\);', source)
+        sweep_insert = re.search(r'db\.execSQL\("(INSERT OR IGNORE INTO cloud_sync_version_deletions.*?)"\);', source)
+        sweep = re.search(r'db\.execSQL\("(DELETE FROM cloud_sync_versions WHERE rowName != .*?)"\);', source)
+        self.assertIsNotNone(trigger)
+        self.assertIsNotNone(sweep_insert)
+        self.assertIsNotNone(sweep)
+        db = sqlite3.connect(":memory:")
+        db.executescript("CREATE TABLE records(id TEXT PRIMARY KEY,name TEXT,detailPageUrl TEXT);")
+        db.executescript("CREATE TABLE cloud_sync_versions(rowKey TEXT PRIMARY KEY,utcMillis INTEGER,logicalCounter INTEGER,deviceId TEXT,recordModifiedAt INTEGER,rowName TEXT,rowDetail TEXT);")
+        db.executescript("CREATE TABLE cloud_sync_version_deletions(rowName TEXT,rowDetail TEXT,PRIMARY KEY(rowName,rowDetail));")
+        db.execute(trigger.group(1))
+
+        db.execute("INSERT INTO records VALUES('id','show','detail-a')")
+        db.execute("INSERT INTO cloud_sync_versions VALUES('clock',9,1,'peer',9,'show','detail-a')")
+        db.execute("DELETE FROM records WHERE id='id'")
+        self.assertEqual(db.execute("SELECT count(*) FROM cloud_sync_versions").fetchone()[0], 0)
+        self.assertEqual(db.execute("SELECT rowName,rowDetail FROM cloud_sync_version_deletions").fetchone(), ("show", "detail-a"))
+        # Recreating the same identity before preference migration must not restore its old SQL clock.
+        db.execute("INSERT INTO records VALUES('id','show','detail-a')")
+        self.assertEqual(db.execute("SELECT count(*) FROM cloud_sync_versions").fetchone()[0], 0)
+
+        db.execute("INSERT INTO cloud_sync_versions VALUES('old-clock',10,1,'peer',10,'old-show','detail-old')")
+        db.execute("INSERT INTO records VALUES('replace-id','new-show','detail-new')")
+        db.execute("INSERT OR REPLACE INTO records VALUES('replace-id','new-show','detail-newer')")
+        db.execute(sweep_insert.group(1))
+        db.execute(sweep.group(1))
+        self.assertEqual(db.execute("SELECT count(*) FROM cloud_sync_versions WHERE rowKey='old-clock'").fetchone()[0], 0)
+        self.assertEqual(db.execute("SELECT rowName,rowDetail FROM cloud_sync_version_deletions WHERE rowName='old-show'").fetchone(), ("old-show", "detail-old"))
+        db.close()
+
     def test_dirty_marker_never_commits_or_runs_under_client_lock(self):
         source = (PATCH / "CloudSyncClient.java").read_text()
         dirty = source.split("private static void markDirtyLocked()", 1)[1].split("public static void onNetworkAvailable", 1)[0]
@@ -211,14 +245,16 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         private final Map<String,Object> put = new HashMap<>();
                         public Editor putString(String k, String v) { put.put(k,v); return this; }
                         public Editor putLong(String k, long v) { put.put(k,v); return this; }
+                        public Editor remove(String k) { put.put(k, null); return this; }
                         public void apply() { synchronized (SharedPreferences.this) { values.putAll(put); } }
+                        public boolean commit() { apply(); return true; }
                     }
                 }
             """,
             "android/database/Cursor.java": """
                 package android.database;
                 public interface Cursor {
-                    boolean moveToFirst(); String getString(int i); long getLong(int i); void close();
+                    boolean moveToFirst(); boolean moveToNext(); String getString(int i); long getLong(int i); void close();
                 }
             """,
             "android/database/sqlite/SQLiteDatabase.java": """
@@ -240,9 +276,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public void endTransaction() { if (!successful) { clocks.clear(); clocks.putAll(clocksBefore); records.clear(); records.putAll(recordsBefore); } }
                     public void close() {}
                     public Cursor rawQuery(String sql, String[] args) {
-                        final Object[] row = clocks.get(args[0]);
+                        final Object[] row = args == null || args.length == 0 ? null : clocks.get(args[0]);
                         return new Cursor() {
                             public boolean moveToFirst() { return row != null; }
+                            public boolean moveToNext() { return false; }
                             public String getString(int i) { return (String) row[i + 1]; }
                             public long getLong(int i) { return ((Number) row[i + 1]).longValue(); }
                             public void close() {}
@@ -289,6 +326,11 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         afterRestart.prefs.edit().putString(key(name, detail), new JSONObject().put("utcMillis", 100L).put("logicalCounter", 2L).put("deviceId", "legacy").toString()).apply();
                         SyncVersion recovered = SyncVersionSqlStore.get(afterRestart.db, name, detail, 500L, "local");
                         if (recovered.utcMillis != incoming.utcMillis || recovered.logicalCounter != incoming.logicalCounter || !recovered.deviceId.equals(incoming.deviceId)) throw new AssertionError("Restart did not prefer transactionally committed HLC");
+                        SyncVersion staleLan = new SyncVersion(100L, 1L, "stale-peer");
+                        if (SyncVersion.compare(staleLan.utcMillis, staleLan.logicalCounter, staleLan.deviceId,
+                                recovered.utcMillis, recovered.logicalCounter, recovered.deviceId) >= 0) throw new AssertionError("Stale LAN progress would be accepted after restart");
+                        SyncVersionSqlStore.migrateLegacy(afterRestart);
+                        if (!"1".equals(afterRestart.prefs.getString("sql_version_migrated", "0"))) throw new AssertionError("Legacy migration marker was not committed");
                         SyncVersion unchangedStartup = SyncVersionSqlStore.get(afterRestart.db, name, detail, 500L, "local");
                         if (unchangedStartup.logicalCounter != incoming.logicalCounter) throw new AssertionError("Startup recapture advanced an unchanged peer row");
                         SyncVersion localWriteRecovery = SyncVersionSqlStore.get(afterRestart.db, name, detail, 501L, "local");
@@ -308,6 +350,30 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         })
         merger = (PATCH / "CloudSnapshotMerger.java").read_text()
         self.assertLess(merger.index("SyncVersionSqlStore.rememberRemote(db"), merger.index("db.setTransactionSuccessful();"))
+        lan = (PATCH / "LanSyncManager.java").read_text()
+        incoming = lan.split("sIncomingExecutor.execute(", 1)[1].split("private void respondAllRecords", 1)[0]
+        self.assertIn("SyncVersionSqlStore.get(db, name", incoming)
+        self.assertLess(incoming.index("db.beginTransaction();"), incoming.index("SyncVersionSqlStore.get(db, name"))
+        self.assertLess(incoming.index("SyncVersionSqlStore.rememberRemote(db"), incoming.index("db.setTransactionSuccessful();"))
+        self.assertLess(incoming.index("db.endTransaction();"), incoming.index("sendProgressAck("))
+        lan_smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$2.smali").read_text()
+        sql_get = lan_smali.index("SyncVersionSqlStore;->get(Landroid/database/sqlite/SQLiteDatabase;")
+        sql_remember = lan_smali.index("SyncVersionSqlStore;->rememberRemote(Landroid/database/sqlite/SQLiteDatabase;")
+        sql_begin = lan_smali.index("SQLiteDatabase;->beginTransaction()V")
+        sql_commit = lan_smali.index("SQLiteDatabase;->setTransactionSuccessful()V")
+        sql_end = lan_smali.index("SQLiteDatabase;->endTransaction()V", sql_commit)
+        self.assertLess(sql_begin, sql_get)
+        self.assertLess(sql_get, sql_remember)
+        self.assertLess(sql_remember, sql_commit)
+        self.assertLess(sql_end, lan_smali.index("LanSyncManager;->sendProgressAck("))
+        sql_source = (PATCH / "SyncVersionSqlStore.java").read_text()
+        sql_smali = (PATCH / "smali_classes4/com/supertws/dubokutv/SyncVersionSqlStore.smali").read_text()
+        self.assertIn("CREATE TRIGGER IF NOT EXISTS cloud_sync_versions_cleanup AFTER DELETE ON records", sql_source)
+        self.assertIn("sql_version_migrated", sql_source)
+        self.assertIn("cloud_sync_version_deletions", sql_source)
+        self.assertIn("NOT EXISTS (SELECT 1 FROM records WHERE records.name = cloud_sync_versions.rowName", sql_source)
+        self.assertIn("cloud_sync_version_deletions", sql_smali)
+        self.assertIn("sql_version_migrated", sql_smali)
         compile_and_run_jvm(self, ["SyncVersion.java", "SyncVersionSqlStore.java"], stubs,
                             "com.supertws.dubokutv.SqlHlcCrashHarness")
 

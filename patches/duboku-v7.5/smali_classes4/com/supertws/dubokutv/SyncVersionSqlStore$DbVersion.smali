@@ -22,17 +22,17 @@
 
 # direct methods
 .method constructor <init>(Lcom/supertws/dubokutv/SyncVersion;J)V
-    .locals 0
+    .registers 4
 
-    .line 106
+    .line 142
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 107
+    .line 143
     iput-object p1, p0, Lcom/supertws/dubokutv/SyncVersionSqlStore$DbVersion;->version:Lcom/supertws/dubokutv/SyncVersion;
 
-    .line 108
+    .line 144
     iput-wide p2, p0, Lcom/supertws/dubokutv/SyncVersionSqlStore$DbVersion;->recordModifiedAt:J
 
-    .line 109
+    .line 145
     return-void
 .end method

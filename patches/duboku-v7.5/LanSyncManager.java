@@ -608,6 +608,9 @@ public class LanSyncManager {
                             try {
                                 db = mContext.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
                                 if (db == null) return;
+                                // Migrate legacy preference clocks before acquiring the record transaction.
+                                SyncVersionSqlStore.migrateLegacy(mContext);
+                                db.beginTransaction();
 
                                 Cursor c = db.rawQuery("SELECT id, episode, progressInMillis, modifiedAt, durationInMillis, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1",
                                         new String[]{name, queryDetailUrl});
@@ -639,7 +642,7 @@ public class LanSyncManager {
                                 SyncVersion remoteVersion = SyncVersionStore.fromJson(versionJson);
                                 if (remoteVersion == null) remoteVersion = new SyncVersion(Math.max(0L, remoteModifiedAt), 0L, fromDevice);
                                 localDeviceId = identity.deviceId();
-                                SyncVersion localVersion = SyncVersionStore.get(mContext, name,
+                                SyncVersion localVersion = SyncVersionSqlStore.get(db, name,
                                         existingDetail == null || existingDetail.isEmpty() ? queryDetailUrl : existingDetail,
                                         existingModAt, localDeviceId);
 
@@ -711,27 +714,15 @@ public class LanSyncManager {
                                     cv.put("detailPageUrl", finalDetail);
                                     cv.put("posterUrl", finalPoster);
                                     if (!isLanSyncEnabled()) return;
-                                    db.beginTransaction();
-                                    try {
-                                        if (deleteSameShowDup) {
-                                            db.execSQL("DELETE FROM records WHERE id = ? AND name = ?", new Object[]{finalId, name});
-                                        }
-                                        int updated = existingId == null ? 0 : db.updateWithOnConflict(
-                                                "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_ABORT);
-                                        if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_ABORT) < 0) {
-                                            throw new IllegalStateException("Record write failed");
-                                        }
-                                        db.setTransactionSuccessful();
-                                    } finally {
-                                        db.endTransaction();
+                                    if (deleteSameShowDup) {
+                                        db.execSQL("DELETE FROM records WHERE id = ? AND name = ?", new Object[]{finalId, name});
                                     }
-
-                                    // Close write connection first to ensure changes are flushed and locks released
-                                    // before notifying PlaybackSaveGuard and triggering Room to re-query
-                                    try {
-                                        db.close();
-                                        db = null;
-                                    } catch (Exception ignored) {}
+                                    int updated = existingId == null ? 0 : db.updateWithOnConflict(
+                                            "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_ABORT);
+                                    if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_ABORT) < 0) {
+                                        throw new IllegalStateException("Record write failed");
+                                    }
+                                    SyncVersionSqlStore.rememberRemote(db, name, finalDetail, remoteVersion, effectiveModifiedAt);
                                     ackStatus = "applied";
                                     committedRemoteVersion = remoteVersion;
 
@@ -747,6 +738,13 @@ public class LanSyncManager {
                                             }
                                         }
                                     }
+                                }
+                                db.setTransactionSuccessful();
+                                db.endTransaction();
+                                if ("applied".equals(ackStatus)) {
+                                    // Release SQLite before notifying Room and playback observers.
+                                    db.close();
+                                    db = null;
                                 }
                             } finally {
                                 if (db != null) {
