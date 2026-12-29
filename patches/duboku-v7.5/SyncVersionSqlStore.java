@@ -13,34 +13,58 @@ final class SyncVersionSqlStore {
     private static final String TABLE = "cloud_sync_versions";
     private static final String PREFS = "r2_sync_clock";
     private static final String ROW = "row.";
+    private static final String SQL_MIGRATED = "sql_version_migrated";
 
     private SyncVersionSqlStore() { }
 
-    static void migrateLegacy(Context context) {
+    static synchronized void migrateLegacy(Context context) {
         if (context == null) return;
         SQLiteDatabase db = null;
         try {
             db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
             ensureTable(db);
             SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            boolean importLegacy = !"1".equals(prefs.getString(SQL_MIGRATED, "0"));
             db.beginTransaction();
             try {
-                for (java.util.Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-                    String prefKey = entry.getKey();
-                    Object raw = entry.getValue();
-                    if (!prefKey.startsWith(ROW) || !(raw instanceof String)) continue;
-                    String key = prefKey.substring(ROW.length());
-                    if (read(db, key) != null) continue;
-                    try {
-                        SyncVersion version = SyncVersionStore.fromJson(new JSONObject((String) raw));
-                        // The legacy preference key has no associated record
-                        // timestamp. Zero means "baseline from the matching row
-                        // on first read" and avoids clock bumps on unchanged rows.
-                        if (version != null) write(db, key, version, 0L);
-                    } catch (Exception ignored) { }
-                }
+                Cursor deleted = db.rawQuery("SELECT rowName,rowDetail FROM cloud_sync_version_deletions", null);
+                try {
+                    SharedPreferences.Editor cleanup = prefs.edit();
+                    while (deleted.moveToNext()) {
+                        cleanup.remove(ROW + rowKey(deleted.getString(0), deleted.getString(1)))
+                                .remove("used." + rowKey(deleted.getString(0), deleted.getString(1)));
+                    }
+                    cleanup.commit();
+                } finally { deleted.close(); }
+                db.execSQL("DELETE FROM cloud_sync_version_deletions");
+                Cursor rows = db.rawQuery("SELECT name,detailPageUrl,modifiedAt FROM records", null);
+                try {
+                    while (rows.moveToNext()) {
+                        String name = rows.getString(0), detail = rows.getString(1);
+                        String key = rowKey(name, detail);
+                        DbVersion existing = read(db, key);
+                        if (existing != null) {
+                            write(db, key, existing.version, existing.recordModifiedAt, name, detail);
+                            continue;
+                        }
+                        if (!importLegacy) continue;
+                        Object raw = prefs.getAll().get(ROW + key);
+                        if (!(raw instanceof String)) continue;
+                        try {
+                            SyncVersion version = SyncVersionStore.fromJson(new JSONObject((String) raw));
+                            // Legacy clocks are imported only for live records, so deleted preferences cannot resurrect.
+                            if (version != null) write(db, key, version, 0L, name, detail);
+                        } catch (Exception ignored) { }
+                    }
+                } finally { rows.close(); }
+                // Legacy side-table rows whose source record was already deleted cannot be
+                // mapped back from their one-way row hash; discard them after backfilling live rows.
+                db.execSQL("DELETE FROM cloud_sync_versions WHERE rowName = ''");
                 db.setTransactionSuccessful();
             } finally { db.endTransaction(); }
+            // Future SharedPreferences mirrors are compatibility bookkeeping only. They must not
+            // resurrect a clock after a history delete and same-key recreation.
+            prefs.edit().putString(SQL_MIGRATED, "1").apply();
         } finally { if (db != null) db.close(); }
     }
 
@@ -51,11 +75,11 @@ final class SyncVersionSqlStore {
         DbVersion stored = read(db, key);
         if (stored == null) {
             SyncVersion initial = new SyncVersion(Math.max(0L, modifiedAt), 0L, deviceId);
-            write(db, key, initial, modifiedAt);
+            write(db, key, initial, modifiedAt, name, detail);
             return initial;
         }
         if (stored.recordModifiedAt == 0L) {
-            write(db, key, stored.version, modifiedAt);
+            write(db, key, stored.version, modifiedAt, name, detail);
             return stored.version;
         }
         if (modifiedAt > stored.recordModifiedAt) {
@@ -63,7 +87,7 @@ final class SyncVersionSqlStore {
             // Reserving the counter range makes the changed row beat stale peers.
             SyncVersion recovered = new SyncVersion(Math.max(stored.version.utcMillis, modifiedAt),
                     SyncVersion.MAX_COUNTER, deviceId);
-            write(db, key, recovered, modifiedAt);
+            write(db, key, recovered, modifiedAt, name, detail);
             return recovered;
         }
         return stored.version;
@@ -72,11 +96,23 @@ final class SyncVersionSqlStore {
     static void rememberRemote(SQLiteDatabase db, String name, String detail,
                                SyncVersion version, long recordModifiedAt) {
         ensureTable(db);
-        write(db, rowKey(name, detail), version, recordModifiedAt);
+        write(db, rowKey(name, detail), version, recordModifiedAt, name, detail);
+        deleteOrphans(db);
+    }
+
+    /** Prune metadata left by REPLACE/deletion paths whose triggers did not fire. */
+    static void deleteOrphans(SQLiteDatabase db) {
+        ensureTable(db);
+        db.execSQL("INSERT OR IGNORE INTO cloud_sync_version_deletions(rowName,rowDetail) SELECT rowName,rowDetail FROM cloud_sync_versions WHERE rowName != '' AND NOT EXISTS (SELECT 1 FROM records WHERE records.name = cloud_sync_versions.rowName AND records.detailPageUrl = cloud_sync_versions.rowDetail)");
+        db.execSQL("DELETE FROM cloud_sync_versions WHERE rowName != '' AND NOT EXISTS (SELECT 1 FROM records WHERE records.name = cloud_sync_versions.rowName AND records.detailPageUrl = cloud_sync_versions.rowDetail)");
     }
 
     private static void ensureTable(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS cloud_sync_versions(rowKey TEXT PRIMARY KEY NOT NULL,utcMillis INTEGER NOT NULL,logicalCounter INTEGER NOT NULL,deviceId TEXT NOT NULL,recordModifiedAt INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS cloud_sync_versions(rowKey TEXT PRIMARY KEY NOT NULL,utcMillis INTEGER NOT NULL,logicalCounter INTEGER NOT NULL,deviceId TEXT NOT NULL,recordModifiedAt INTEGER NOT NULL,rowName TEXT NOT NULL DEFAULT '',rowDetail TEXT NOT NULL DEFAULT '')");
+        try { db.execSQL("ALTER TABLE cloud_sync_versions ADD COLUMN rowName TEXT NOT NULL DEFAULT ''"); } catch (Exception ignored) { }
+        try { db.execSQL("ALTER TABLE cloud_sync_versions ADD COLUMN rowDetail TEXT NOT NULL DEFAULT ''"); } catch (Exception ignored) { }
+        db.execSQL("CREATE TABLE IF NOT EXISTS cloud_sync_version_deletions(rowName TEXT NOT NULL,rowDetail TEXT NOT NULL,PRIMARY KEY(rowName,rowDetail))");
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS cloud_sync_versions_cleanup AFTER DELETE ON records BEGIN INSERT OR IGNORE INTO cloud_sync_version_deletions(rowName,rowDetail) SELECT rowName,rowDetail FROM cloud_sync_versions WHERE rowName = OLD.name AND rowDetail = OLD.detailPageUrl AND NOT EXISTS (SELECT 1 FROM records WHERE name = OLD.name AND detailPageUrl = OLD.detailPageUrl); DELETE FROM cloud_sync_versions WHERE rowName = OLD.name AND rowDetail = OLD.detailPageUrl AND NOT EXISTS (SELECT 1 FROM records WHERE name = OLD.name AND detailPageUrl = OLD.detailPageUrl); END");
     }
 
     private static DbVersion read(SQLiteDatabase db, String key) {
@@ -87,9 +123,9 @@ final class SyncVersionSqlStore {
         } finally { cursor.close(); }
     }
 
-    private static void write(SQLiteDatabase db, String key, SyncVersion version, long recordModifiedAt) {
-        db.execSQL("INSERT OR REPLACE INTO cloud_sync_versions(rowKey,utcMillis,logicalCounter,deviceId,recordModifiedAt) VALUES(?,?,?,?,?)",
-                new Object[]{key, version.utcMillis, version.logicalCounter, version.deviceId, Math.max(0L, recordModifiedAt)});
+    private static void write(SQLiteDatabase db, String key, SyncVersion version, long recordModifiedAt, String name, String detail) {
+        db.execSQL("INSERT OR REPLACE INTO cloud_sync_versions(rowKey,utcMillis,logicalCounter,deviceId,recordModifiedAt,rowName,rowDetail) VALUES(?,?,?,?,?,?,?)",
+                new Object[]{key, version.utcMillis, version.logicalCounter, version.deviceId, Math.max(0L, recordModifiedAt), name == null ? "" : name, detail == null ? "" : detail});
     }
 
     private static String rowKey(String name, String detail) {
