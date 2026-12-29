@@ -490,6 +490,7 @@ PY
     --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
     --out "$WORK/release.apk" "$WORK/aligned.apk"
 "$BT/zipalign" -c -p 4 "$WORK/release.apk"
+python3 "$PATCH_DIR/tests/verify_dex_method_capacity.py" "$WORK/release.apk"
 
 RELEASE_BADGING="$($AAPT dump badging "$WORK/release.apk")"
 grep -Fq "package: name='com.supertws.dubokutv' versionCode='33' versionName='7.5'" <<<"$RELEASE_BADGING"

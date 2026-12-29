@@ -8,10 +8,16 @@ import sys
 import tempfile
 import unittest
 import zipfile
+import importlib.util
 
 PATCH = Path(__file__).parents[1]
 SCRIPT = PATCH / "build_universal_apks.sh"
+CAPACITY_CHECK = PATCH / "tests/verify_dex_method_capacity.py"
 ORIG_EXPECTED_SHA256 = "28b8e7ade8bd6958e3e80f8f3fa520ceb541f51f67a13e7cfcf26bdd9651fbee"
+
+_capacity_spec = importlib.util.spec_from_file_location("verify_dex_method_capacity", CAPACITY_CHECK)
+_capacity = importlib.util.module_from_spec(_capacity_spec)
+_capacity_spec.loader.exec_module(_capacity)
 
 
 def _make_minimal_dex(class_desc: str, method_name: str, ret_desc: str = "V") -> bytes:
@@ -111,6 +117,51 @@ def _make_minimal_dex_with_classes(
 
 
 class UniversalApkBuildTest(unittest.TestCase):
+    def test_final_apk_method_capacity_warns_per_dex_at_inclusive_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            apk = Path(tmp) / "capacity.apk"
+            # DEX headers expose method_ids_size at byte 88. Keep the other
+            # fields zero: this check only needs valid magic and header size.
+            def dex_with_methods(count):
+                data = bytearray(112)
+                data[:8] = b"dex\n035\x00"
+                struct.pack_into("<I", data, 88, count)
+                return bytes(data)
+
+            with zipfile.ZipFile(apk, "w") as zf:
+                zf.writestr("classes.dex", dex_with_methods(65_408))
+                zf.writestr("classes2.dex", dex_with_methods(65_407))
+                zf.writestr("classes3.dex", dex_with_methods(1))
+            warnings = _capacity.inspect_apk(apk)
+            self.assertEqual(len(warnings), 1)
+            self.assertIn("classes.dex", warnings[0])
+            self.assertIn("method_ids_size=65408, free=128", warnings[0])
+
+            with zipfile.ZipFile(apk, "w") as zf:
+                zf.writestr("classes.dex", dex_with_methods(65_409))
+            warning = _capacity.inspect_apk(apk)[0]
+            self.assertIn("free=127", warning)
+
+            with zipfile.ZipFile(apk, "w") as zf:
+                zf.writestr("classes.dex", dex_with_methods(65_407))
+            self.assertEqual(_capacity.inspect_apk(apk), [])
+
+    def test_final_apk_method_capacity_fails_for_invalid_or_overflowing_dex(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            apk = Path(tmp) / "capacity.apk"
+            with zipfile.ZipFile(apk, "w") as zf:
+                zf.writestr("classes.dex", b"not dex")
+            with self.assertRaisesRegex(ValueError, "Invalid DEX header.*classes.dex"):
+                _capacity.inspect_apk(apk)
+
+            data = bytearray(112)
+            data[:8] = b"dex\n035\x00"
+            struct.pack_into("<I", data, 88, 65_537)
+            with zipfile.ZipFile(apk, "w") as zf:
+                zf.writestr("classes.dex", data)
+            with self.assertRaisesRegex(ValueError, "exceeds DEX limit"):
+                _capacity.inspect_apk(apk)
+
     def test_release_builder_requires_legacy_base_and_updates_every_distribution_copy(self):
         self.assertTrue(SCRIPT.is_file(), "Use the checked-in universal APK builder")
         source = SCRIPT.read_text()
