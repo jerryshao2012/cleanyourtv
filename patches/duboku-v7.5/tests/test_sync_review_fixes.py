@@ -1,5 +1,7 @@
 from pathlib import Path
 import re
+import hashlib
+import os
 import sqlite3
 import shutil
 import subprocess
@@ -219,9 +221,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         self.assertIn("SharedPreferences$Editor;->apply()V", marker)
         self.assertNotIn("SharedPreferences$Editor;->commit()Z", marker)
 
-    def test_sql_hlc_survives_crash_before_legacy_preferences_flush_and_restart(self):
-        stubs = dict(COMMON_JSON_STUBS)
-        stubs.update({
+    @staticmethod
+    def sql_stubs():
+        return {
+            "android/util/Base64.java": COMMON_JSON_STUBS["android/util/Base64.java"],
             "android/content/Context.java": """
                 package android.content;
                 import android.database.sqlite.SQLiteDatabase;
@@ -259,6 +262,63 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     boolean moveToFirst(); boolean moveToNext(); String getString(int i); long getLong(int i); void close();
                 }
             """,
+            "com/supertws/dubokutv/FamilyClock.java": """
+                package com.supertws.dubokutv;
+                import android.content.Context;
+                public final class FamilyClock { static long now(Context context) { return 1000L; } }
+            """,
+            "com/supertws/dubokutv/FamilyIdentity.java": """
+                package com.supertws.dubokutv;
+                import java.util.UUID;
+                public final class FamilyIdentity {
+                    public static boolean validId(String value) {
+                        try { return value != null && UUID.fromString(value).toString().equals(value); }
+                        catch (Exception ignored) { return false; }
+                    }
+                }
+            """,
+        }
+
+    def test_legacy_migration_on_disk(self):
+        """Set DUBOKU_TEST_JARS to the directory described in tests/migration.md."""
+        folder = os.getenv("DUBOKU_TEST_JARS")
+        if not folder:
+            self.skipTest("Set DUBOKU_TEST_JARS for Android JSON and SQLite (tests/migration.md)")
+        jars = {
+            "android-json-0.0.20131108.vaadin1.jar": "dfb7bae2f404cfe0b72b4d23944698cb716b7665171812a0a4d0f5926c0fac79",
+            "sqlite-jdbc-3.42.0.0.jar": "53174d76087bb73cc29db9c02766fb921fd7fc652f7952f3609e0018e3dd5ded",
+        }
+        paths = [Path(folder).resolve() / name for name in jars]
+        for path in paths:
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), jars[path.name])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cp = os.pathsep.join(map(str, [root, *paths]))
+            sources = [PATCH / name for name in ("SyncVersion.java", "SyncVersionStore.java",
+                       "SyncVersionSqlStore.java", "tests/SQLiteDatabase.java", "tests/LegacyMigration.java")]
+            for name, source in self.sql_stubs().items():
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(source)
+                sources.append(target)
+            subprocess.run(["javac", "-cp", cp, "-d", tmp, *sources], cwd=root, check=True, timeout=30)
+            subprocess.run(["java", "-ea", "-cp", cp, "com.supertws.dubokutv.LegacyMigration"],
+                           cwd=root, check=True, timeout=30)
+            db = sqlite3.connect((root / "clock.db").as_uri() + "?mode=ro", uri=True)
+            try:
+                rows = db.execute("SELECT rowName,rowDetail,utcMillis,logicalCounter,deviceId,recordModifiedAt "
+                                  "FROM cloud_sync_versions ORDER BY rowName").fetchall()
+            finally:
+                db.close()
+            device = "00000000-0000-0000-0000-000000000001"
+            self.assertEqual(rows, [("old", "detail", 77, 9, "existing", 45),
+                                    ("row0", "detail", 100, 2, device, 0),
+                                    ("row8", "detail", 100, 2, device, 0)])
+
+    def test_sql_hlc_survives_crash_before_legacy_preferences_flush_and_restart(self):
+        stubs = dict(COMMON_JSON_STUBS)
+        stubs.update(self.sql_stubs())
+        stubs.update({
             "android/database/sqlite/SQLiteDatabase.java": """
                 package android.database.sqlite;
                 import android.database.Cursor;
@@ -305,21 +365,6 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         public boolean moveToFirst() { return false; } public boolean moveToNext() { return false; }
                         public String getString(int i) { return null; } public long getLong(int i) { return 0L; } public void close() {}
                     }; }
-                }
-            """,
-            "com/supertws/dubokutv/FamilyClock.java": """
-                package com.supertws.dubokutv;
-                import android.content.Context;
-                public final class FamilyClock { static long now(Context context) { return 1000L; } }
-            """,
-            "com/supertws/dubokutv/FamilyIdentity.java": """
-                package com.supertws.dubokutv;
-                import java.util.UUID;
-                public final class FamilyIdentity {
-                    public static boolean validId(String value) {
-                        try { return value != null && UUID.fromString(value).toString().equals(value); }
-                        catch (Exception ignored) { return false; }
-                    }
                 }
             """,
             "com/supertws/dubokutv/SqlHlcCrashHarness.java": """
