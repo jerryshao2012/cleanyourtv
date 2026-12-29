@@ -49,6 +49,9 @@ final class CloudSnapshotMerger {
         ArrayList<Object[]> versions = new ArrayList<>();
         String snapshotDevice = snapshot.optString("deviceId", "");
         String localDevice = FamilyIdentity.get(context).deviceId();
+        // Migrate old preference HLC rows before entering the merge monitor. No
+        // preference reads or writes are needed while the row transaction is held.
+        SyncVersionSqlStore.migrateLegacy(context);
         synchronized (LanSyncManager.class) {
             SQLiteDatabase db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
             try {
@@ -74,7 +77,7 @@ final class CloudSnapshotMerger {
                                 oldDuration = c.getLong(4); oldVideo = c.getString(5); oldDetail = c.getString(6); oldPoster = c.getString(7); oldCreated = c.getLong(8);
                             }
                         } finally { c.close(); }
-                        SyncVersion localVersion = SyncVersionStore.get(context, name,
+                        SyncVersion localVersion = SyncVersionSqlStore.get(db, name,
                                 oldDetail == null || oldDetail.isEmpty() ? queryDetail : oldDetail, oldModified, localDevice);
                         int versionOrder = SyncVersion.compare(remoteVersion.utcMillis, remoteVersion.logicalCounter, remoteVersion.deviceId,
                                 localVersion.utcMillis, localVersion.logicalCounter, localVersion.deviceId);
@@ -99,6 +102,9 @@ final class CloudSnapshotMerger {
                         values.put("modifiedAt", storedModified); values.put("videoPageUrl", video); values.put("detailPageUrl", detail); values.put("posterUrl", poster);
                         int updated = id == null ? 0 : db.updateWithOnConflict("records", values, "id = ?", new String[]{id}, SQLiteDatabase.CONFLICT_REPLACE);
                         if (updated == 0 && db.insertWithOnConflict("records", null, values, SQLiteDatabase.CONFLICT_REPLACE) < 0) throw new IllegalStateException("Record write failed");
+                        // This side table is outside Room's entity set and shares
+                        // the same SQLite transaction as the records write.
+                        SyncVersionSqlStore.rememberRemote(db, name, detail, remoteVersion, storedModified);
                         handoffs.add(new Object[]{name, episode, progress, video, storedModified});
                         versions.add(new Object[]{name, detail, remoteVersion});
                         changed = true;
@@ -107,9 +113,11 @@ final class CloudSnapshotMerger {
                 } finally { db.endTransaction(); }
             } finally { db.close(); }
         }
-        for (Object[] handoff : handoffs) LanSyncManager.onRemoteProgress((String) handoff[0], (Long) handoff[4]);
+        // Keep global HLC preference bookkeeping off the merge lock. Per-row HLC
+        // state already committed atomically with records above.
         for (Object[] version : versions) SyncVersionStore.rememberRemote(context, (String) version[0],
                 (String) version[1], (SyncVersion) version[2], localDevice);
+        for (Object[] handoff : handoffs) LanSyncManager.onRemoteProgress((String) handoff[0], (Long) handoff[4]);
         for (Object[] handoff : handoffs) LanSyncManager.offerCloudHandoff((String) handoff[0], (String) handoff[1], (Long) handoff[2], (String) handoff[3], (Long) handoff[4]);
         if (changed) LanSyncManager.bumpSyncVersion();
         return changed;

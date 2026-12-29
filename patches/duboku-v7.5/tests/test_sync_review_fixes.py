@@ -85,6 +85,8 @@ COMMON_JSON_STUBS = {
         public class JSONObject {
             private final Map<String, Object> map = new LinkedHashMap<>();
             public JSONObject() {}
+            public int length() { return map.size(); }
+            public Object opt(String k) { return map.get(k); }
             public JSONObject(String raw) {
                 if (raw == null) return;
                 String s = raw.trim();
@@ -169,6 +171,146 @@ COMMON_JSON_STUBS = {
 
 
 class SyncReviewFixesRuntimeTest(unittest.TestCase):
+    def test_dirty_marker_never_commits_or_runs_under_client_lock(self):
+        source = (PATCH / "CloudSyncClient.java").read_text()
+        dirty = source.split("private static void markDirtyLocked()", 1)[1].split("public static void onNetworkAvailable", 1)[0]
+        self.assertNotIn(".commit()", dirty)
+        self.assertIn(".apply()", dirty)
+        self.assertIn("persistDirtyMarker(context);", dirty)
+        self.assertIn("persistDirtyMarker(context);", source.split("public static void onCommittedSave(boolean immediate)", 1)[1])
+        smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
+        marker = smali.split(".method private static persistDirtyMarker", 1)[1].split(".end method", 1)[0]
+        self.assertIn("SharedPreferences$Editor;->apply()V", marker)
+        self.assertNotIn("SharedPreferences$Editor;->commit()Z", marker)
+
+    def test_sql_hlc_survives_crash_before_legacy_preferences_flush_and_restart(self):
+        stubs = dict(COMMON_JSON_STUBS)
+        stubs.update({
+            "android/content/Context.java": """
+                package android.content;
+                import android.database.sqlite.SQLiteDatabase;
+                public class Context {
+                    public static final int MODE_PRIVATE = 0;
+                    public final SharedPreferences prefs = new SharedPreferences();
+                    public SQLiteDatabase db = new SQLiteDatabase();
+                    public Context getApplicationContext() { return this; }
+                    public SharedPreferences getSharedPreferences(String n, int m) { return prefs; }
+                    public SQLiteDatabase openOrCreateDatabase(String n, int m, Object f) { return db; }
+                }
+            """,
+            "android/content/SharedPreferences.java": """
+                package android.content;
+                import java.util.*;
+                public class SharedPreferences {
+                    private final Map<String,Object> values = new HashMap<>();
+                    public synchronized Map<String,?> getAll() { return new HashMap<>(values); }
+                    public synchronized String getString(String k, String d) { return (String) values.getOrDefault(k, d); }
+                    public synchronized long getLong(String k, long d) { return values.containsKey(k) ? (Long) values.get(k) : d; }
+                    public Editor edit() { return new Editor(); }
+                    public class Editor {
+                        private final Map<String,Object> put = new HashMap<>();
+                        public Editor putString(String k, String v) { put.put(k,v); return this; }
+                        public Editor putLong(String k, long v) { put.put(k,v); return this; }
+                        public void apply() { synchronized (SharedPreferences.this) { values.putAll(put); } }
+                    }
+                }
+            """,
+            "android/database/Cursor.java": """
+                package android.database;
+                public interface Cursor {
+                    boolean moveToFirst(); String getString(int i); long getLong(int i); void close();
+                }
+            """,
+            "android/database/sqlite/SQLiteDatabase.java": """
+                package android.database.sqlite;
+                import android.database.Cursor;
+                import java.util.*;
+                public class SQLiteDatabase {
+                    private final Map<String,Object[]> clocks = new HashMap<>();
+                    public final Map<String,String> records = new HashMap<>();
+                    private Map<String,Object[]> clocksBefore; private Map<String,String> recordsBefore;
+                    private boolean successful;
+                    public void execSQL(String sql) {}
+                    public void execSQL(String sql, Object[] args) {
+                        if (sql.startsWith("INSERT OR REPLACE INTO cloud_sync_versions")) clocks.put((String) args[0], args.clone());
+                        if (sql.startsWith("MERGE_RECORD")) records.put((String) args[0], (String) args[1]);
+                    }
+                    public void beginTransaction() { clocksBefore = new HashMap<>(clocks); recordsBefore = new HashMap<>(records); successful = false; }
+                    public void setTransactionSuccessful() { successful = true; }
+                    public void endTransaction() { if (!successful) { clocks.clear(); clocks.putAll(clocksBefore); records.clear(); records.putAll(recordsBefore); } }
+                    public void close() {}
+                    public Cursor rawQuery(String sql, String[] args) {
+                        final Object[] row = clocks.get(args[0]);
+                        return new Cursor() {
+                            public boolean moveToFirst() { return row != null; }
+                            public String getString(int i) { return (String) row[i + 1]; }
+                            public long getLong(int i) { return ((Number) row[i + 1]).longValue(); }
+                            public void close() {}
+                        };
+                    }
+                }
+            """,
+            "com/supertws/dubokutv/SyncVersionStore.java": """
+                package com.supertws.dubokutv;
+                import org.json.JSONObject;
+                public final class SyncVersionStore {
+                    public static SyncVersion fromJson(JSONObject o) {
+                        if (o == null) return null;
+                        return new SyncVersion(o.optLong("utcMillis", -1), o.optLong("logicalCounter", -1), o.optString("deviceId", ""));
+                    }
+                }
+            """,
+            "com/supertws/dubokutv/SqlHlcCrashHarness.java": """
+                package com.supertws.dubokutv;
+                import android.content.Context;
+                import java.security.MessageDigest;
+                import android.util.Base64;
+                import org.json.JSONObject;
+                public final class SqlHlcCrashHarness {
+                    static String key(String n, String d) throws Exception {
+                        return "row." + Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest((n + String.valueOf((char) 0) + d).getBytes("UTF-8")), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+                    }
+                    public static void main(String[] args) throws Exception {
+                        Context before = new Context();
+                        String name = "show", detail = "https://host/show";
+                        before.prefs.edit().putString(key(name, detail), new JSONObject().put("utcMillis", 100L).put("logicalCounter", 2L).put("deviceId", "legacy").toString()).apply();
+                        SyncVersionSqlStore.migrateLegacy(before);
+                        SyncVersion incoming = new SyncVersion(500L, 7L, "remote");
+                        before.db.beginTransaction();
+                        try {
+                            before.db.execSQL("MERGE_RECORD", new Object[]{name, "new-progress"});
+                            SyncVersionSqlStore.rememberRemote(before.db, name, detail, incoming, 500L);
+                            before.db.setTransactionSuccessful();
+                        } finally { before.db.endTransaction(); }
+                        // Crash now, before the legacy SharedPreferences mirror is flushed.
+                        Context afterRestart = new Context();
+                        afterRestart.db.records.putAll(before.db.records);
+                        afterRestart.db = before.db;
+                        afterRestart.prefs.edit().putString(key(name, detail), new JSONObject().put("utcMillis", 100L).put("logicalCounter", 2L).put("deviceId", "legacy").toString()).apply();
+                        SyncVersion recovered = SyncVersionSqlStore.get(afterRestart.db, name, detail, 500L, "local");
+                        if (recovered.utcMillis != incoming.utcMillis || recovered.logicalCounter != incoming.logicalCounter || !recovered.deviceId.equals(incoming.deviceId)) throw new AssertionError("Restart did not prefer transactionally committed HLC");
+                        SyncVersion unchangedStartup = SyncVersionSqlStore.get(afterRestart.db, name, detail, 500L, "local");
+                        if (unchangedStartup.logicalCounter != incoming.logicalCounter) throw new AssertionError("Startup recapture advanced an unchanged peer row");
+                        SyncVersion localWriteRecovery = SyncVersionSqlStore.get(afterRestart.db, name, detail, 501L, "local");
+                        if (localWriteRecovery.logicalCounter != SyncVersion.MAX_COUNTER || !localWriteRecovery.deviceId.equals("local")) throw new AssertionError("Unclocked newer Room row was not protected from stale peers");
+                        before.db.beginTransaction();
+                        try {
+                            before.db.execSQL("MERGE_RECORD", new Object[]{"rolled-back", "bad"});
+                            SyncVersionSqlStore.rememberRemote(before.db, "rolled-back", detail, new SyncVersion(900L, 1L, "remote"), 900L);
+                        } finally { before.db.endTransaction(); }
+                        if (before.db.records.containsKey("rolled-back")) throw new AssertionError("Row escaped rollback");
+                        SyncVersion absent = SyncVersionSqlStore.get(before.db, "rolled-back", detail, 0L, "local");
+                        if (absent.utcMillis == 900L) throw new AssertionError("HLC escaped row transaction rollback");
+                        System.out.println("SQL_HLC_CRASH_RECOVERY_OK");
+                    }
+                }
+            """,
+        })
+        merger = (PATCH / "CloudSnapshotMerger.java").read_text()
+        self.assertLess(merger.index("SyncVersionSqlStore.rememberRemote(db"), merger.index("db.setTransactionSuccessful();"))
+        compile_and_run_jvm(self, ["SyncVersion.java", "SyncVersionSqlStore.java"], stubs,
+                            "com.supertws.dubokutv.SqlHlcCrashHarness")
+
     def test_cloud_sync_client_family_switch_partial_peer_and_permanent_rejection_in_jvm(self):
         stubs = dict(COMMON_JSON_STUBS)
         stubs.update({
@@ -221,12 +363,14 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                                 data.putAll(puts);
                             }
                         }
+                        public boolean commit() { apply(); return true; }
                     }
                 }
             """,
             "android/database/Cursor.java": """
                 package android.database;
                 public interface Cursor {
+                    boolean moveToFirst();
                     boolean moveToNext();
                     String getString(int i);
                     long getLong(int i);
@@ -239,12 +383,18 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 public class SQLiteDatabase {
                     public Cursor rawQuery(String sql, String[] args) {
                         return new Cursor() {
+                            @Override public boolean moveToFirst() { return false; }
                             @Override public boolean moveToNext() { return false; }
                             @Override public String getString(int i) { return ""; }
                             @Override public long getLong(int i) { return 0L; }
                             @Override public void close() {}
                         };
                     }
+                    public void execSQL(String sql) {}
+                    public void execSQL(String sql, Object[] args) {}
+                    public void beginTransaction() {}
+                    public void setTransactionSuccessful() {}
+                    public void endTransaction() {}
                     public void close() {}
                 }
             """,
@@ -282,7 +432,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 }
             """,
             "com/supertws/dubokutv/ProgressSyncJobService.java": "package com.supertws.dubokutv; import android.content.Context; public final class ProgressSyncJobService { static void schedule(Context c) {} }",
-            "com/supertws/dubokutv/SyncVersionStore.java": "package com.supertws.dubokutv; import android.content.Context; import org.json.JSONObject; public final class SyncVersionStore { public static Object get(Context c, String n, String d, long m, String dev) { return null; } public static JSONObject toJson(Object v) { return new JSONObject(); } }",
+            "com/supertws/dubokutv/SyncVersionStore.java": "package com.supertws.dubokutv; import android.content.Context; import android.database.sqlite.SQLiteDatabase; import org.json.JSONObject; public final class SyncVersionStore { public static void migrateLegacy(Context c) {} public static Object get(Context c, String n, String d, long m, String dev) { return null; } public static Object get(SQLiteDatabase db, Context c, String n, String d, long m, String dev) { return null; } public static JSONObject toJson(Object v) { return new JSONObject(); } }",
+            "com/supertws/dubokutv/SyncVersionSqlStore.java": "package com.supertws.dubokutv; import android.content.Context; import android.database.sqlite.SQLiteDatabase; public final class SyncVersionSqlStore { public static void migrateLegacy(Context c) {} public static Object get(SQLiteDatabase db,String n,String d,long m,String dev){return null;} }",
             "com/supertws/dubokutv/CloudSyncReviewHarness.java": """
                 package com.supertws.dubokutv;
                 import android.content.Context;
@@ -993,18 +1144,32 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             "com/supertws/dubokutv/SyncVersionStore.java": """
                 package com.supertws.dubokutv;
                 import android.content.Context;
+                import android.database.sqlite.SQLiteDatabase;
                 import org.json.JSONObject;
                 public final class SyncVersionStore {
                     public static volatile boolean sawLockHeldInRememberRemote;
                     public static volatile int rememberRemoteCalls;
                     public static SyncVersion fromJson(JSONObject o) { return null; }
                     public static SyncVersion get(Context c, String n, String d, long m, String dev) { return new SyncVersion(m, 0L, dev); }
+                    public static void migrateLegacy(Context c) {}
+                    public static SyncVersion get(SQLiteDatabase db, Context c, String n, String d, long m, String dev) { return new SyncVersion(m, 0L, dev); }
+                    public static void rememberRemote(SQLiteDatabase db, String n, String d, SyncVersion v, long modified) {}
                     public static SyncVersion localCommit(Context c, String n, String d, long m, String dev) { return new SyncVersion(m, 1L, dev); }
                     public static JSONObject toJson(SyncVersion v) { return new JSONObject(); }
                     public static void rememberRemote(Context c, String n, String d, SyncVersion v, String dev) {
                         sawLockHeldInRememberRemote |= Thread.holdsLock(LanSyncManager.class);
                         rememberRemoteCalls++;
                     }
+                }
+            """,
+            "com/supertws/dubokutv/SyncVersionSqlStore.java": """
+                package com.supertws.dubokutv;
+                import android.content.Context;
+                import android.database.sqlite.SQLiteDatabase;
+                public final class SyncVersionSqlStore {
+                    public static void migrateLegacy(Context c) {}
+                    public static SyncVersion get(SQLiteDatabase db, String n, String d, long m, String dev) { return new SyncVersion(m, 0L, dev); }
+                    public static void rememberRemote(SQLiteDatabase db, String n, String d, SyncVersion v, long m) {}
                 }
             """,
             "com/supertws/dubokutv/LanReviewHarness.java": """

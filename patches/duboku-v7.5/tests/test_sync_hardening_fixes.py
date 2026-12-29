@@ -428,6 +428,16 @@ class SyncHardeningFixesTest(unittest.TestCase):
                         public static void rememberRemote(Context c, String n, String d, SyncVersion v, String dev) {}
                     }
                 """,
+                "com/supertws/dubokutv/SyncVersionSqlStore.java": """
+                    package com.supertws.dubokutv;
+                    import android.content.Context;
+                    import android.database.sqlite.SQLiteDatabase;
+                    public final class SyncVersionSqlStore {
+                        public static void migrateLegacy(Context c) {}
+                        public static SyncVersion get(SQLiteDatabase db, String n, String d, long m, String dev) { return new SyncVersion(m, 0, dev); }
+                        public static void rememberRemote(SQLiteDatabase db, String n, String d, SyncVersion v, long m) {}
+                    }
+                """,
                 "com/supertws/dubokutv/HardeningHarness.java": """
                     package com.supertws.dubokutv;
                     import android.app.job.JobParameters;

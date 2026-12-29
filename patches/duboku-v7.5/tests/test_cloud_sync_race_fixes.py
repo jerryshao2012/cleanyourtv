@@ -19,10 +19,88 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
         self.assertIn("private static boolean captureWorkerScheduled;", CLIENT_JAVA)
         self.assertIn("private static long latestVersion;", CLIENT_JAVA)
         self.assertIn("private static long retryVersion;", CLIENT_JAVA)
+        merger = (PATCH / "CloudSnapshotMerger.java").read_text()
+        capture = CLIENT_JAVA[CLIENT_JAVA.index("private static void captureCommittedSnapshot"):CLIENT_JAVA.index("private static String boundedText")]
+        merge_lock = merger.index("synchronized (LanSyncManager.class)")
+        self.assertGreater(merger.index("SyncVersionSqlStore.rememberRemote(db"), merge_lock)
+        self.assertLess(merger.index("SyncVersionSqlStore.rememberRemote(db"), merger.index("db.setTransactionSuccessful();"))
+        self.assertGreater(merger.index("SyncVersionStore.rememberRemote"), merge_lock)
+        self.assertGreater(merger.index("SyncVersionStore.rememberRemote"), merger.index("\n        }\n        // Keep global HLC preference bookkeeping off the merge lock."))
+        self.assertIn("synchronized (LanSyncManager.class)", capture)
+        self.assertIn("cursor.close(); cursor = null;", capture)
+        self.assertIn("db.close(); db = null;", capture)
+        dirty_path = CLIENT_JAVA[CLIENT_JAVA.index("private static void markDirtyLocked"):CLIENT_JAVA.index("public static void onNetworkAvailable")]
+        self.assertNotIn(".commit();", dirty_path)
+        self.assertIn(".apply();", dirty_path)
+        self.assertIn("persistDirtyMarker(context);", dirty_path)
+        startup = CLIENT_JAVA.split("public static void fetchOnStartup", 1)[1].split("public static void fetchOnResume", 1)[0]
+        self.assertIn("onCommittedSave(true);", startup)
         self.assertIn("markDirtyLocked()V", CLIENT_SMALI)
         self.assertIn("captureWorkerScheduled:Z", CLIENT_SMALI)
         self.assertIn("latestVersion:J", CLIENT_SMALI)
         self.assertIn("retryVersion:J", CLIENT_SMALI)
+        self.assertIn("const-class v16, Lcom/supertws/dubokutv/LanSyncManager;", CLIENT_SMALI)
+        marker_smali = CLIENT_SMALI.split(".method private static persistDirtyMarker", 1)[1].split(".end method", 1)[0]
+        self.assertIn("SharedPreferences$Editor;->apply()V", marker_smali)
+        self.assertNotIn("SharedPreferences$Editor;->commit()Z", marker_smali)
+        startup_smali = CLIENT_SMALI.split(".method public static fetchOnStartup", 1)[1].split(".end method", 1)[0]
+        self.assertIn("CloudSyncClient;->onCommittedSave(Z)V", startup_smali)
+        lan_java = (PATCH / "LanSyncManager.java").read_text()
+        self.assertIn("acknowledgedRevision == prefs.getLong(\"cloudDirtyRevision\", 0L)", lan_java)
+        save_smali = (PATCH / "smali_classes3/com/supertws/dubokutv/presentation/screens/videoPlayer/VideoPlayerScreenViewModel$saveRecord$2.smali").read_text()
+        self.assertLess(save_smali.index("CloudSyncClient;->markCloudDirty"), save_smali.index("Landroidx/room/util/a;->m"))
+        self.assertGreater(save_smali.index("LanSyncManager;->onPlaybackSaveCommitted"), save_smali.index("Landroidx/room/util/a;->m"))
+
+    def test_capture_cannot_cross_merge_commit_to_hlc_window(self):
+        merger = (PATCH / "CloudSnapshotMerger.java").read_text()
+        capture = CLIENT_JAVA[CLIENT_JAVA.index("private static void captureCommittedSnapshot"):CLIENT_JAVA.index("private static String boundedText")]
+        self.assertIn("synchronized (LanSyncManager.class)", merger)
+        self.assertIn("synchronized (LanSyncManager.class)", capture)
+        self.assertLess(merger.index("SyncVersionSqlStore.rememberRemote(db"), merger.index("db.setTransactionSuccessful();"))
+        self.assertGreater(merger.index("SyncVersionStore.rememberRemote"), merger.index("\n        }\n        // Keep global HLC preference bookkeeping off the merge lock."))
+        if not shutil.which("javac") or not shutil.which("java"):
+            self.skipTest("JDK not available")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "MergeCaptureRace.java"
+            source.write_text("""
+                import java.util.concurrent.*;
+                public final class MergeCaptureRace {
+                    static final class LanSyncManager {}
+                    static volatile long progress = 100L, version = 1L;
+                    public static void main(String[] args) throws Exception {
+                        CountDownLatch mergedRow = new CountDownLatch(1), releaseHlc = new CountDownLatch(1);
+                        CountDownLatch captureAttempted = new CountDownLatch(1), captureDone = new CountDownLatch(1);
+                        final long[] captured = new long[2];
+                        Thread merge = new Thread(() -> {
+                            synchronized (LanSyncManager.class) {
+                                progress = 200L;
+                                mergedRow.countDown();
+                                try { releaseHlc.await(); } catch (InterruptedException e) { throw new AssertionError(e); }
+                                version = 2L;
+                            }
+                        });
+                        Thread capture = new Thread(() -> {
+                            try { mergedRow.await(); } catch (InterruptedException e) { throw new AssertionError(e); }
+                            captureAttempted.countDown();
+                            synchronized (LanSyncManager.class) { captured[0] = progress; captured[1] = version; }
+                            captureDone.countDown();
+                        });
+                        merge.start();
+                        if (!mergedRow.await(2, TimeUnit.SECONDS)) throw new AssertionError("merge did not reach HLC window");
+                        capture.start();
+                        if (!captureAttempted.await(2, TimeUnit.SECONDS)) throw new AssertionError("capture did not contend");
+                        if (captureDone.await(100, TimeUnit.MILLISECONDS)) throw new AssertionError("capture crossed row/HLC window");
+                        releaseHlc.countDown();
+                        if (!captureDone.await(2, TimeUnit.SECONDS)) throw new AssertionError("capture did not resume");
+                        if (captured[0] != 200L || captured[1] != 2L) throw new AssertionError("mixed progress/HLC snapshot");
+                    }
+                }
+            """)
+            compile_res = subprocess.run(["javac", str(source)], capture_output=True, text=True)
+            self.assertEqual(compile_res.returncode, 0, compile_res.stderr)
+            run_res = subprocess.run(["java", "-cp", str(root), "MergeCaptureRace"], capture_output=True, text=True, timeout=5)
+            self.assertEqual(run_res.returncode, 0, run_res.stderr)
         self.assertIn("Capture worker failed: ", CLIENT_CAPTURE_SMALI)
         self.assertIn("CloudSyncClient;->access$", CLIENT_CAPTURE_SMALI)
         self.assertIn("CloudSyncClient;->access$", CLIENT_DRAIN_SMALI)
@@ -83,6 +161,9 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                     import java.util.function.Consumer;
                     public class SharedPreferences {
                         private final Map<String, Object> data = new HashMap<>();
+                        private final Map<String, Object> durable = new HashMap<>();
+                        public volatile boolean loseNextApply;
+                        public volatile boolean commitFails;
                         public volatile Consumer<Map<String, Object>> onApply;
                         public synchronized boolean contains(String k) { return data.containsKey(k); }
                         public synchronized String getString(String k, String d) { return data.containsKey(k) ? (String) data.get(k) : d; }
@@ -90,6 +171,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                         public synchronized long getLong(String k, long d) { return data.containsKey(k) ? (Long) data.get(k) : d; }
                         public synchronized int getInt(String k, int d) { return data.containsKey(k) ? (Integer) data.get(k) : d; }
                         public synchronized Map<String, ?> getAll() { return new HashMap<>(data); }
+                        public synchronized void dropUncommittedAndRestart() { data.clear(); data.putAll(durable); }
                         public Editor edit() { return new Editor(); }
                         public class Editor {
                             private final Map<String, Object> puts = new HashMap<>();
@@ -101,11 +183,24 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             public Editor remove(String k) { removes.add(k); return this; }
                             public void apply() {
                                 synchronized (SharedPreferences.this) {
-                                    for (String r : removes) data.remove(r);
+                                    for (String r : removes) { data.remove(r); if (!loseNextApply) durable.remove(r); }
                                     data.putAll(puts);
+                                    if (!loseNextApply) durable.putAll(puts);
+                                    loseNextApply = false;
                                 }
                                 Consumer<Map<String, Object>> hook = onApply;
                                 if (hook != null) hook.accept(new HashMap<>(puts));
+                            }
+                            public boolean commit() {
+                                if (commitFails) return false;
+                                synchronized (SharedPreferences.this) {
+                                    for (String r : removes) { data.remove(r); durable.remove(r); }
+                                    data.putAll(puts);
+                                    durable.putAll(puts);
+                                }
+                                Consumer<Map<String, Object>> hook = onApply;
+                                if (hook != null) hook.accept(new HashMap<>(puts));
+                                return true;
                             }
                         }
                     }
@@ -290,6 +385,15 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                         public static boolean mergeCloudSnapshot(JSONObject s, String peer) { return true; }
                     }
                 """,
+                "com/supertws/dubokutv/SyncVersionSqlStore.java": """
+                    package com.supertws.dubokutv;
+                    import android.content.Context;
+                    import android.database.sqlite.SQLiteDatabase;
+                    public final class SyncVersionSqlStore {
+                        public static void migrateLegacy(Context c) {}
+                        public static SyncVersion get(SQLiteDatabase db, String n, String d, long m, String dev) { return new SyncVersion(m, 0L, dev); }
+                    }
+                """,
             }
             for rel, code in stubs.items():
                 target = root / rel
@@ -417,6 +521,20 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             final ThreadPoolExecutor capQueue = (ThreadPoolExecutor) capQueueF.get(null);
                             final SharedPreferences prefs = ctx.getSharedPreferences("r2_sync_identity", 0);
 
+                            // A failing synchronous commit must be irrelevant: the
+                            // playback path uses apply() outside LOCK and still proceeds.
+                            prefs.commitFails = true;
+                            AtomicBoolean markerAppliedOutsideLock = new AtomicBoolean(false);
+                            prefs.onApply = values -> {
+                                if (Thread.holdsLock(lock)) throw new AssertionError("Dirty marker wrote prefs under LOCK");
+                                if (Boolean.TRUE.equals(values.get("cloudDirty"))) markerAppliedOutsideLock.set(true);
+                            };
+                            CloudSyncClient.markCloudDirty(ctx);
+                            prefs.commitFails = false;
+                            if (!markerAppliedOutsideLock.get() || !prefs.getBoolean("cloudDirty", false)) {
+                                throw new AssertionError("P2: asynchronous dirty marker failed to allow save preparation");
+                            }
+
                             // =========================================================================
                             // P1a: Concurrent new onCommittedSave while an older PUT is completing 204
                             // =========================================================================
@@ -440,7 +558,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             };
 
                             // Hook SharedPreferences.apply(): when save 2 applies cloudDirty=true,
-                            // verify LOCK is held and release PUT 1 concurrently so PUT 1 races to clear cloudDirty!
+                            // verify LOCK is not held and release PUT 1 concurrently so ACK races the marker.
                             final AtomicBoolean heldLockOnDirtyWrite = new AtomicBoolean(false);
                             final AtomicBoolean sawPut1Race = new AtomicBoolean(false);
                             prefs.onApply = puts -> {
@@ -456,8 +574,8 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             CloudSyncClient.onCommittedSave(false);
                             if (!put1Done.await(5, TimeUnit.SECONDS)) throw new AssertionError("P1a: PUT 1 did not finish");
                             waitUntil(() -> !drainingF.getBoolean(null), "P1a: PUT 1 drain finishes");
-                            if (!heldLockOnDirtyWrite.get()) {
-                                throw new AssertionError("P1a: onCommittedSave wrote cloudDirty=true outside LOCK");
+                            if (heldLockOnDirtyWrite.get()) {
+                                throw new AssertionError("P1a: onCommittedSave wrote cloudDirty=true under LOCK");
                             }
                             if (!prefs.getBoolean("cloudDirty", false)) {
                                 throw new AssertionError("P1a: Older PUT 1 cleared cloudDirty for concurrent newer save 2!");
@@ -505,7 +623,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             p1bRelease.countDown();
                             if (!p1bDone.await(5, TimeUnit.SECONDS)) throw new AssertionError("P1b: PUT did not finish");
                             waitUntil(() -> !drainingF.getBoolean(null), "P1b: drain finishes");
-                            if (!markHeldLock.get()) throw new AssertionError("P1b: markCloudDirty wrote cloudDirty outside LOCK");
+                            if (markHeldLock.get()) throw new AssertionError("P1b: markCloudDirty wrote cloudDirty under LOCK");
                             if (!prefs.getBoolean("cloudDirty", false) || !CloudSyncClient.needsPersistentSync(ctx)) {
                                 throw new AssertionError("P1b: Older PUT cleared cloudDirty set by markCloudDirty!");
                             }

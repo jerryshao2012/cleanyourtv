@@ -60,10 +60,6 @@ class AuditRound2FixesTest(unittest.TestCase):
 
     def test_02_03_07_10_11_13_lan_sync_manager_defects_and_improvements_in_jvm(self):
         stubs = dict(JSON_STUBS)
-        stubs["org/json/JSONObject.java"] = stubs["org/json/JSONObject.java"].replace(
-            "public String getString(String k)",
-            "public int length() { return map.size(); } public Object opt(String k) { return map.get(k); } public String getString(String k)",
-        )
         stubs.update({
             "android/app/Activity.java": "package android.app; public class Activity extends android.content.Context {}",
             "android/content/ContentValues.java": """
@@ -321,6 +317,16 @@ class AuditRound2FixesTest(unittest.TestCase):
             """,
             "com/supertws/dubokutv/FamilyClock.java": "package com.supertws.dubokutv; import android.content.Context; public final class FamilyClock { public static long now(Context c) { return 1000L; } public static long uncertainty(Context c) { return 0L; } public static boolean isTrusted(Context c) { return true; } public static void observeLanTime(Context c, String p, long t1, long t2, long t3, long t4, long u, boolean tr) {} }",
             "com/supertws/dubokutv/ProgressSyncJobService.java": "package com.supertws.dubokutv; import android.content.Context; public final class ProgressSyncJobService { static void schedule(Context c) {} }",
+            "com/supertws/dubokutv/SyncVersionSqlStore.java": """
+                package com.supertws.dubokutv;
+                import android.content.Context;
+                import android.database.sqlite.SQLiteDatabase;
+                public final class SyncVersionSqlStore {
+                    public static void migrateLegacy(Context c) {}
+                    public static SyncVersion get(SQLiteDatabase db, String n, String d, long m, String dev) { return new SyncVersion(m, 0L, dev); }
+                    public static void rememberRemote(SQLiteDatabase db, String n, String d, SyncVersion v, long m) {}
+                }
+            """,
             "com/supertws/dubokutv/LanRound2Harness.java": """
                 package com.supertws.dubokutv;
                 import android.content.Context;
@@ -582,7 +588,7 @@ class AuditRound2FixesTest(unittest.TestCase):
         stubs = dict(JSON_STUBS)
         stubs.update({
             "android/content/Context.java": "package android.content; import android.database.sqlite.SQLiteDatabase; public class Context { public static final int MODE_PRIVATE = 0; public Context getApplicationContext() { return this; } public SharedPreferences getSharedPreferences(String n, int m) { return null; } public SQLiteDatabase openOrCreateDatabase(String n, int m, Object f) { return null; } public android.content.res.Resources getResources() { return null; } public String getPackageName() { return \"\"; } }",
-            "android/content/SharedPreferences.java": "package android.content; public class SharedPreferences { public String getString(String k, String d) { return d; } public boolean getBoolean(String k, boolean d) { return d; } public long getLong(String k, long d) { return d; } public Editor edit() { return new Editor(); } public static class Editor { public Editor putString(String k, String v){return this;} public Editor putBoolean(String k, boolean v){return this;} public Editor putLong(String k, long v){return this;} public Editor remove(String k){return this;} public void apply(){} } }",
+            "android/content/SharedPreferences.java": "package android.content; public class SharedPreferences { public String getString(String k, String d) { return d; } public boolean getBoolean(String k, boolean d) { return d; } public long getLong(String k, long d) { return d; } public Editor edit() { return new Editor(); } public static class Editor { public Editor putString(String k, String v){return this;} public Editor putBoolean(String k, boolean v){return this;} public Editor putLong(String k, long v){return this;} public Editor remove(String k){return this;} public void apply(){} public boolean commit(){apply();return true;} } }",
             "android/content/res/Resources.java": "package android.content.res; import java.io.InputStream; public class Resources { public int getIdentifier(String n, String t, String p) { return 0; } public InputStream openRawResource(int i) { return null; } }",
             "android/database/Cursor.java": "package android.database; public interface Cursor { boolean moveToNext(); String getString(int i); long getLong(int i); void close(); }",
             "android/database/sqlite/SQLiteDatabase.java": "package android.database.sqlite; import android.database.Cursor; public class SQLiteDatabase { public Cursor rawQuery(String s, String[] a) { return null; } public void close() {} }",
@@ -595,6 +601,7 @@ class AuditRound2FixesTest(unittest.TestCase):
             "com/supertws/dubokutv/ProgressSnapshot.java": "package com.supertws.dubokutv; import org.json.*; public final class ProgressSnapshot { public final String familyId=\"\", deviceId=\"\"; public ProgressSnapshot(String f, String d, long t, JSONArray r) {} public JSONObject toJson() { return new JSONObject(); } public static boolean valid(JSONObject o) { return true; } public static String normalizeUrl(String u) { return u; } }",
             "com/supertws/dubokutv/ProgressSyncJobService.java": "package com.supertws.dubokutv; import android.content.Context; public final class ProgressSyncJobService { static void schedule(Context c) {} }",
             "com/supertws/dubokutv/SyncVersionStore.java": "package com.supertws.dubokutv; import android.content.Context; import org.json.JSONObject; public final class SyncVersionStore { public static Object get(Context c, String n, String d, long m, String dev) { return null; } public static JSONObject toJson(Object v) { return new JSONObject(); } }",
+            "com/supertws/dubokutv/SyncVersionSqlStore.java": "package com.supertws.dubokutv; import android.content.Context; import android.database.sqlite.SQLiteDatabase; public final class SyncVersionSqlStore { public static void migrateLegacy(Context c) {} public static Object get(SQLiteDatabase db,String n,String d,long m,String dev){return null;} }",
             "com/supertws/dubokutv/BoundedReadHarness.java": """
                 package com.supertws.dubokutv;
                 import java.io.*;
