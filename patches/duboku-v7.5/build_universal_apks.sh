@@ -146,7 +146,7 @@ def read_other_entries(zf: zipfile.ZipFile) -> tuple[dict[str, str], dict[str, s
     return non_meta, meta_non_sig
 
 def read_dex_classes(zf: zipfile.ZipFile) -> dict[str, list[tuple[str, bytes, bytes]]]:
-    """Map class_desc -> list[(dex_name, struct_sig_sha256, code_sig_sha256)] across all classes*.dex."""
+    """Map class_desc -> list[(dex_name, struct_sig_sha256, layout_sig_sha256)] across all classes*.dex."""
     classes: dict[str, list[tuple[str, bytes, bytes]]] = {}
     dex_names = sorted(n for n in zf.namelist() if DEX_RE.match(n))
     if not dex_names:
@@ -210,7 +210,7 @@ def read_dex_classes(zf: zipfile.ZipFile) -> dict[str, list[tuple[str, bytes, by
             else:
                 ifaces = ""
             struct_parts = [f"C:{cls}:{access}:{super_desc}:{ifaces}"]
-            code_parts = [struct_parts[0]]
+            layout_parts = [struct_parts[0]]
             if cdata_off:
                 pos = cdata_off
                 sf_cnt, pos = read_uleb128(data, pos)
@@ -226,7 +226,7 @@ def read_dex_classes(zf: zipfile.ZipFile) -> dict[str, list[tuple[str, bytes, by
                         _fc, ft_idx, fn_idx = struct.unpack_from("<HHI", data, f_off + fidx * 8)
                         line = f"{tag}:{get_str(fn_idx)}:{get_type(ft_idx)}:{faccess}"
                         struct_parts.append(line)
-                        code_parts.append(line)
+                        layout_parts.append(line)
                 for tag, cnt in (("DM", dm_cnt), ("VM", vm_cnt)):
                     midx = 0
                     for _ in range(cnt):
@@ -239,12 +239,12 @@ def read_dex_classes(zf: zipfile.ZipFile) -> dict[str, list[tuple[str, bytes, by
                         struct_parts.append(f"{mhead}:{int(code_off != 0)}")
                         if code_off:
                             regs, ins, outs, tries, _dbg, insns_sz = struct.unpack_from("<HHHHII", data, code_off)
-                            code_parts.append(f"{mhead}:{regs},{ins},{outs},{tries},{insns_sz}")
+                            layout_parts.append(f"{mhead}:{regs},{ins},{outs},{tries},{insns_sz}")
                         else:
-                            code_parts.append(f"{mhead}:0")
+                            layout_parts.append(f"{mhead}:0")
             struct_sig = hashlib.sha256("\n".join(struct_parts).encode("utf-8")).digest()
-            code_sig = hashlib.sha256("\n".join(code_parts).encode("utf-8")).digest()
-            classes.setdefault(cls, []).append((name, struct_sig, code_sig))
+            layout_sig = hashlib.sha256("\n".join(layout_parts).encode("utf-8")).digest()
+            classes.setdefault(cls, []).append((name, struct_sig, layout_sig))
     return classes
 
 def read_patch_classes(pdir: Path) -> set[str]:
@@ -343,7 +343,7 @@ for cls, entries in sorted(base_dex_classes.items()):
         raise SystemExit(
             f"Base APK contains unexpected duplicate class descriptor across DEX files: {cls} in {dexes}"
         )
-    if len({code_sig for _, _, code_sig in entries}) != 1:
+    if len({layout_sig for _, _, layout_sig in entries}) != 1:
         raise SystemExit(
             f"Base APK cross-DEX duplicate class {cls} differs between {dexes[0]} and {dexes[1]}"
         )
@@ -383,6 +383,16 @@ SRC="$WORK/source"
 # Restore vanilla non-China files from original APK whenever not overridden by patches
 ORIG_SRC="$WORK/orig"
 "$APKTOOL" d -f "$ORIG_APK" -o "$ORIG_SRC"
+for vanilla in \
+    "smali/androidx/appcompat/widget/s.smali" \
+    "smali_classes3/com/supertws/dubokutv/presentation/update/UpdateScreenViewModel\$checkUpdate\$1.smali" \
+    "res/xml/network_security_config.xml"; do
+    if [ ! -f "$PATCH_DIR/$vanilla" ]; then
+        test -f "$ORIG_SRC/$vanilla" || { echo "Missing vanilla file in original APK: $vanilla" >&2; exit 1; }
+        mkdir -p "$(dirname "$SRC/$vanilla")"
+        cp "$ORIG_SRC/$vanilla" "$SRC/$vanilla"
+    fi
+done
 python3 - "$SRC" "$ORIG_SRC" "$PATCH_DIR" <<'PY'
 import sys
 from pathlib import Path
@@ -404,21 +414,45 @@ if missing_res or extra_res:
         f"Decoded base res/ tree mismatch vs original APK (extra={extra_res[:10]}, missing={missing_res[:10]})"
     )
 
+# AAPT reorders enum/flag declarations within an attr on round-trip.
+def resource_bytes(path, rel):
+    if rel != "values/attrs.xml":
+        return path.read_bytes()
+    import xml.etree.ElementTree as ET
+    root = ET.parse(path).getroot()
+    for attr in root.iter("attr"):
+        if all(child.tag in ("flag", "enum") for child in attr):
+            attr[:] = sorted(attr, key=lambda child: (child.tag, child.get("name")))
+    return ET.canonicalize(ET.tostring(root), strip_text=True)
+
+for rel in sorted(orig_res - patch_res):
+    if resource_bytes(src_dir / "res" / rel, rel) != resource_bytes(orig_dir / "res" / rel, rel):
+        raise SystemExit(f"Decoded base resource mismatch: res/{rel}")
+
+# Reapply the scripted listener patch from pristine input, even when the
+# previous release already moved it from classes3 to classes4.
+listener = Path("com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali")
+original_listener = orig_dir / "smali_classes3" / listener
+if original_listener.is_file():
+    (src_dir / "smali_classes4" / listener).unlink(missing_ok=True)
+    (src_dir / "smali_classes3" / listener).write_bytes(original_listener.read_bytes())
+
+# Raw instruction operands and encoded values index DEX-local pools that
+# change during assembly. Compare complete baksmali output with references
+# resolved, including instructions, try/catch targets, annotations and fields.
+for original in orig_dir.glob("smali*/**/*.smali"):
+    rel = original.relative_to(orig_dir)
+    if (patch_dir / rel).is_file():
+        continue
+    candidate = src_dir / rel
+    if not candidate.is_file() or candidate.read_bytes() != original.read_bytes():
+        raise SystemExit(f"Decoded base code mismatch: {rel}")
+
 fi3 = src_dir / "smali_classes3/com/supertws/dubokutv/FamilyIdentity.smali"
 fi6 = src_dir / "smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali"
 if fi3.is_file() and fi6.is_file() and fi3.read_bytes() != fi6.read_bytes():
     raise SystemExit("Decoded base FamilyIdentity.smali differs between smali_classes3 and smali_classes6")
 PY
-for vanilla in \
-    "smali/androidx/appcompat/widget/s.smali" \
-    "smali_classes3/com/supertws/dubokutv/presentation/update/UpdateScreenViewModel\$checkUpdate\$1.smali" \
-    "res/xml/network_security_config.xml"; do
-    if [ ! -f "$PATCH_DIR/$vanilla" ]; then
-        test -f "$ORIG_SRC/$vanilla" || { echo "Missing vanilla file in original APK: $vanilla" >&2; exit 1; }
-        mkdir -p "$(dirname "$SRC/$vanilla")"
-        cp "$ORIG_SRC/$vanilla" "$SRC/$vanilla"
-    fi
-done
 FAMILY_PANEL_CLASSES="$SRC/smali_classes5/com/supertws/dubokutv"
 mkdir -p "$FAMILY_PANEL_CLASSES"
 find "$FAMILY_PANEL_CLASSES" -maxdepth 1 -type f \
@@ -714,6 +748,12 @@ cmp "$PATCH_DIR/shim/libdubokushim.v7a.so" <(unzip -p "$WORK/release.apk" "lib/a
     exit 1
 }
 
+if [ "${VERIFY_DELIVERY:-0}" = 1 ]; then
+    cmp "$WORK/release.apk" "$BASE"
+    cmp "$WORK/release.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
+    shasum -a 256 "$BASE"
+    exit 0
+fi
 cp "$WORK/release.apk" "$ROOT/apks/common/Updated独播库TV_v7.5.apk"
 cp "$WORK/release.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"
 cmp "$ROOT/apks/common/Updated独播库TV_v7.5.apk" "$ROOT/devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk"

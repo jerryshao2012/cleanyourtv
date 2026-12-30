@@ -209,6 +209,74 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         self.assertEqual(db.execute("SELECT rowName,rowDetail FROM cloud_sync_version_deletions WHERE rowName='old-show'").fetchone(), ("old-show", "detail-old"))
         db.close()
 
+    def test_dirty_revision_serializes_competing_saves(self):
+        source = (PATCH / "CloudSyncClient.java").read_text()
+        marker = source[source.index("    private static void persistDirtyMarker"):source.index("    public static void markCloudDirty")]
+        lock = re.search(r"private static final Object MARKER_LOCK = new Object\(\);", source).group()
+        compile_and_run_jvm(self, [], {"Race.java": """
+            import java.util.concurrent.*;
+            public class Race {
+                static final String TAG = "";
+                static class Log { static void w(String tag, String message) { throw new AssertionError(message); } }
+                static final CyclicBarrier start = new CyclicBarrier(2);
+                static final Thread[] writers = new Thread[2];
+                static class Context {
+                    static final int MODE_PRIVATE = 0;
+                    final SharedPreferences prefs = new SharedPreferences();
+                    Context getApplicationContext() { return this; }
+                    SharedPreferences getSharedPreferences(String key, int mode) {
+                        try { start.await(); } catch (Exception e) { throw new AssertionError(e); }
+                        return prefs;
+                    }
+                }
+                static class SharedPreferences {
+                    volatile long revision;
+                    volatile boolean dirty;
+                    long getLong(String key, long fallback) {
+                        long snapshot = revision;
+                        // Force both unlocked writers to read the same revision.
+                        if (!Thread.holdsLock(MARKER_LOCK)) {
+                            try { start.await(); } catch (Exception e) { throw new AssertionError(e); }
+                        }
+                        return snapshot;
+                    }
+                    Editor edit() { return new Editor(); }
+                    class Editor {
+                        long value;
+                        Editor putLong(String k, long v) { value = v; return this; }
+                        Editor putBoolean(String k, boolean v) { dirty = v; return this; }
+                        void apply() { assert Thread.holdsLock(MARKER_LOCK); revision = value; }
+                    }
+                }
+                """ + lock + marker + """
+                public static void main(String[] args) throws Exception {
+                    Context c = new Context();
+                    for (int i = 0; i < 2; i++) {
+                        writers[i] = new Thread(() -> persistDirtyMarker(c));
+                        writers[i].start();
+                    }
+                    for (Thread writer : writers) writer.join();
+                    assert c.prefs.revision == 2 && c.prefs.dirty;
+                }
+            }
+        """}, "Race", timeout=10)
+        smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
+        body = smali.split(".method private static persistDirtyMarker")[1].split(".end method")[0]
+        self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter p0.*->getLong.*->apply.*monitor-exit p0.*\.catchall.*monitor-exit p0")
+
+    def test_incoming_transaction_cleanup_on_return_and_throw(self):
+        source = (PATCH / "LanSyncManager.java").read_text()
+        tx = source.split("db.beginTransaction();", 1)[1].split('if ("applied".equals(ackStatus))', 1)[0]
+        self.assertRegex(tx, r"(?s)^\s*try \{.*if \(!isLanSyncEnabled\(\)\) return;.*db.setTransactionSuccessful\(\);\s*\} finally \{\s*db.endTransaction\(\);\s*\}\s*$")
+        smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$2.smali").read_text()
+        early = smali.split("if-nez v4, :cond_361")[1].split("->close()V")[0]
+        self.assertIn("->endTransaction()V", early)
+        for label in ("catchall_c4", "catchall_1d0"):
+            handler = smali.split("\n    :" + label + "\n")[1].split("\n    :", 1)[0]
+            self.assertIn(":rollback", handler)
+        self.assertRegex(smali, r":goto_4dc\s+move-object v2, v0\s+move-object v4, v14\s+:rollback")
+        self.assertRegex(smali, r":rollback\s+invoke-virtual \{v4\}, .*->endTransaction\(\)V\s+:rollback_done\s+\.catchall .* :catchall_4df")
+
     def test_dirty_marker_never_commits_or_runs_under_client_lock(self):
         source = (PATCH / "CloudSyncClient.java").read_text()
         dirty = source.split("private static void markDirtyLocked()", 1)[1].split("public static void onNetworkAvailable", 1)[0]

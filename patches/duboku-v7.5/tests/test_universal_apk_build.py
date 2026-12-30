@@ -760,6 +760,26 @@ class UniversalApkBuildTest(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
+            for rel, clean, changed in [
+                ("res/raw/omsdk_v1_6_2.js", "original", "tampered"),
+                ("smali/example/A.smali", "const/4 v0, 0x1", "const/4 v0, 0x2"),
+                ("smali/example/A.smali", ".catchall :a", ".catchall :b"),
+                ("smali/example/A.smali", ".annotation runtime LA;", ".annotation runtime LB;"),
+                ("smali/example/A.smali", ".field static x:I = 1", ".field static x:I = 2"),
+            ]:
+                with self.subTest(rel=rel, change=changed):
+                    for root in (orig_dir, src_dir):
+                        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                        (root / rel).write_text(clean)
+                    (src_dir / rel).write_text(changed)
+                    proc = subprocess.run(
+                        [sys.executable, "-c", res_gate_code, str(src_dir), str(orig_dir), str(patch_dir)],
+                        capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn(rel, proc.stderr)
+                    (src_dir / rel).write_text(clean)
+
             # 2. Stale extra decoded res/ file fails closed
             stale_res = src_dir / "res/raw/stale_extra.txt"
             stale_res.write_text("stale\n")
