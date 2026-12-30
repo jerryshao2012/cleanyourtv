@@ -1,6 +1,7 @@
 import hashlib
 from pathlib import Path
 import re
+import shutil
 import stat
 import struct
 import subprocess
@@ -850,7 +851,7 @@ class UniversalApkBuildTest(unittest.TestCase):
                 (bt / "zipalign").chmod(0o755)
                 (bt / "apksigner").write_text("#!/usr/bin/env bash\necho '0.9'\n")
                 (bt / "apksigner").chmod(0o755)
-                (bt / "d8").write_text("#!/usr/bin/env bash\necho 'D8 8.2.2-dev (build test)'\n")
+                (bt / "d8").write_text("#!/usr/bin/env bash\necho 'D8 8.2.2-dev (build facedf41bbd28b563d1e9e09c5f72d7c5ca598d5 from test)'\n")
                 (bt / "d8").chmod(0o755)
                 (bt / "aapt").write_text(
                     "#!/usr/bin/env bash\n"
@@ -864,11 +865,17 @@ class UniversalApkBuildTest(unittest.TestCase):
 
             # 1. Expected versions pass toolchain gate cleanly by default (REQUIRE_EXPECTED_TOOLCHAIN unset -> 1)
             bt_ok, apktool_ok = make_fake_tools("34.0.0", "3.0.3")
+            for name, version in (("python3", "Python 3.14.11"),
+                                  ("java", 'openjdk version "17.0.21.1" 2026-11-17')):
+                tool = bt_ok / name
+                tool.write_text(f"#!/bin/sh\necho '{version}'\n")
+                tool.chmod(0o755)
             env_ok = {
                 "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
                 "ANDROID_BUILD_TOOLS": str(bt_ok),
                 "APKTOOL_BIN": str(apktool_ok),
             }
+            env_ok["PATH"] = str(bt_ok) + ":" + env_ok["PATH"]
             proc_ok = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_ok)
             self.assertIn(
                 "Toolchain: apktool=3.0.3 build-tools=34.0.0 (apksigner=0.9) d8=D8 8.2.2-dev",
@@ -878,6 +885,14 @@ class UniversalApkBuildTest(unittest.TestCase):
             self.assertIn("java=", proc_ok.stdout)
             self.assertNotIn("WARNING:", proc_ok.stderr)
             self.assertIn("Refusing unexpected base APK identity", proc_ok.stderr)
+
+            for name in ("python3", "java", "d8", "apksigner"):
+                tool = bt_ok / name
+                original = tool.read_text()
+                tool.write_text("#!/bin/sh\necho wrong\n")
+                bad = subprocess.run(["bash", str(staged)], capture_output=True, text=True, env=env_ok)
+                tool.write_text(original)
+                self.assertIn("Refusing build due to toolchain version mismatch", bad.stderr, name)
 
             # 2. Mismatched versions fail closed by default (when REQUIRE_EXPECTED_TOOLCHAIN is unset)
             bt_bad, apktool_bad = make_fake_tools("35.0.0", "2.9.3")
@@ -936,6 +951,26 @@ class UniversalApkBuildTest(unittest.TestCase):
                     z2.create_system = 3
                     zf.writestr(z2, b"dex-payload" * 30, compress_type=zipfile.ZIP_DEFLATED)
 
+            # apktool marks even ASCII names UTF-8. Patch both headers because
+            # Python 3.13 silently clears the flag when constructing fixtures.
+            data = bytearray(apk2.read_bytes())
+            for signature, offset in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+                headers = list(re.finditer(re.escape(signature), data))
+                self.assertEqual(len(headers), 2)
+                for header in headers:
+                    struct.pack_into("<H", data, header.start() + offset, 0x800)
+            apk2.write_bytes(data)
+            with zipfile.ZipFile(apk2) as archive:
+                self.assertEqual([i.flag_bits for i in archive.infolist()], [0x800] * 2)
+
+            for version in ("python3.13", "python3.14"):
+                interpreter = shutil.which(version)
+                if interpreter:
+                    other = td_path / version
+                    shutil.copyfile(apk2, other)
+                    subprocess.run([interpreter, "-c", norm_code, str(other), str(other) + ".norm"],
+                                   check=True)
+
             for apk in (apk1, apk2):
                 proc = subprocess.run(
                     [sys.executable, "-c", norm_code, str(apk), str(apk) + ".norm"],
@@ -945,8 +980,11 @@ class UniversalApkBuildTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stderr)
 
             self.assertEqual(apk1.read_bytes(), apk2.read_bytes())
+            for other in td_path.glob("python3.*"):
+                self.assertEqual(other.read_bytes(), apk1.read_bytes(), other.name)
             with zipfile.ZipFile(apk1, "r") as zf:
                 infos = zf.infolist()
+                self.assertEqual([i.flag_bits for i in infos], [0x800] * 2)
                 self.assertEqual([i.filename for i in infos], ["resources.arsc", "classes.dex"])
                 self.assertEqual([i.compress_type for i in infos], [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED])
                 self.assertEqual([i.date_time for i in infos], [(2008, 2, 29, 0, 0, 0)] * 2)
