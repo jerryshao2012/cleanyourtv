@@ -865,7 +865,7 @@ class UniversalApkBuildTest(unittest.TestCase):
 
             # 1. Expected versions pass toolchain gate cleanly by default (REQUIRE_EXPECTED_TOOLCHAIN unset -> 1)
             bt_ok, apktool_ok = make_fake_tools("34.0.0", "3.0.3")
-            for name, version in (("python3", "Python 3.14.11"),
+            for name, version in (("python3", "Python 3.13.1"),
                                   ("java", 'openjdk version "17.0.21.1" 2026-11-17')):
                 tool = bt_ok / name
                 tool.write_text(f"#!/bin/sh\necho '{version}'\n")
@@ -885,6 +885,14 @@ class UniversalApkBuildTest(unittest.TestCase):
             self.assertIn("java=", proc_ok.stdout)
             self.assertNotIn("WARNING:", proc_ok.stderr)
             self.assertIn("Refusing unexpected base APK identity", proc_ok.stderr)
+
+            override = bt_ok / "python-alt"
+            override.write_text("#!/bin/sh\necho Python 3.14.2\n")
+            override.chmod(0o755)
+            alternate = subprocess.run(["bash", str(staged)], capture_output=True, text=True,
+                                       env=dict(env_ok, PYTHON_BIN=str(override)))
+            self.assertIn("python=Python 3.14.2", alternate.stdout)
+            self.assertNotIn("WARNING:", alternate.stderr)
 
             for name in ("python3", "java", "d8", "apksigner"):
                 tool = bt_ok / name
