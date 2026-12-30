@@ -99,7 +99,9 @@ class DeliveryFixtures(unittest.TestCase):
                 apk.parent.mkdir(parents=True, exist_ok=True)
                 fixture_apk(apk, cloud_dex())
         self.notes = self.repo / delivery.NOTES
-        self.notes.write_text("History\n- 本次 APK SHA-256 为 stale\n")
+        self.notes.write_text("History\n" + "".join(
+            f"- 本次 APK SHA-256 为 stale。构建源码：`cleanyourtv {variant} {self.original}`。\n"
+            for variant in delivery.PATHS))
         self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
 
     def git(self, *args):

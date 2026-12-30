@@ -93,7 +93,7 @@ def release_notes(candidate, revision):
     digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
     line = (f"- 本次 APK SHA-256 为 `{digest}`。classes.dex / classes3.dex 剩余方法 ID 为 {free}。"
             f"已用方法 ID 为 {used}。构建源码：`cleanyourtv {VARIANT} {revision}`。")
-    notes, replacements = re.subn(r"^- 本次 APK SHA-256 为 .*?$", line,
+    notes, replacements = re.subn(rf"^- 本次 APK SHA-256 为 .*构建源码：`cleanyourtv {re.escape(VARIANT)} .*$", line,
                                   (PATCH / NOTES).read_text(), flags=re.MULTILINE)
     if replacements != 1:
         raise ValueError("expected one current APK entry in patch notes")
