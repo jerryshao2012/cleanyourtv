@@ -491,6 +491,8 @@ find "$FAMILY_PANEL_CLASSES" -maxdepth 1 -type f \
     \( -name 'FamilySyncPanel.smali' -o -name 'FamilySyncPanel$*.smali' \) -delete
 find "$SRC" -type f -path '*/com/supertws/dubokutv/Dbg$*.smali' -delete
 find "$SRC" -type f -path '*/com/supertws/dubokutv/presentation/screens/profile/FamilyPanelFocusListener.smali' -delete
+# The base may already contain a relocated LAN implementation.
+rm -f "$SRC/smali_classes4/com/supertws/dubokutv/LanSyncManager"*.smali
 rm -f "$SRC/smali_classes3/com/supertws/dubokutv/LanSyncManager"*.smali \
       "$SRC/smali_classes3/com/supertws/dubokutv/ProgressSyncJobService"*.smali \
       "$SRC/smali_classes3/com/supertws/dubokutv/FamilySyncActivity"*.smali \
@@ -499,6 +501,10 @@ rm -f "$SRC/smali_classes3/com/supertws/dubokutv/LanSyncManager"*.smali \
 for part in smali smali_classes3 smali_classes4; do
     cp -R "$PATCH_DIR/$part/." "$SRC/$part/"
 done
+# Keep the source overlay intact for Java/Smali checks. Move the entire
+# family together after overlay to preserve classes3 method-ID headroom.
+mv "$SRC/smali_classes3/com/supertws/dubokutv/LanSyncManager"*.smali \
+   "$SRC/smali_classes4/com/supertws/dubokutv/"
 PLAYER_LISTENER="$SRC/smali_classes3/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"
 if [ ! -f "$PLAYER_LISTENER" ]; then
     PLAYER_LISTENER="$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"
