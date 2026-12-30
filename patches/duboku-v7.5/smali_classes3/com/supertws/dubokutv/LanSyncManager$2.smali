@@ -294,6 +294,9 @@
     .line 613
     invoke-virtual {v5}, Landroid/database/sqlite/SQLiteDatabase;->beginTransaction()V
 
+    :before_tx_end
+    .catchall {:try_start_5b .. :before_tx_end} :before_tx_failure
+    :tx_start
     .line 615
     const-string v6, "SELECT id, episode, progressInMillis, modifiedAt, durationInMillis, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR (detailPageUrl != \'\' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1"
 
@@ -315,7 +318,7 @@
 
     move-result-object v6
     :try_end_77
-    .catchall {:try_start_5b .. :try_end_77} :catchall_4da
+    .catchall {:tx_start .. :try_end_77} :catchall_4da
 
     .line 617
     nop
@@ -450,7 +453,7 @@
 
     move-object v4, v5
 
-    goto/16 :goto_4e1
+    goto/16 :rollback
 
     .line 638
     :catchall_c9
@@ -801,7 +804,7 @@
 
     move-object/from16 v4, v40
 
-    goto/16 :goto_4e1
+    goto/16 :rollback
 
     .line 664
     :cond_1d6
@@ -1290,6 +1293,11 @@
 
     if-nez v4, :cond_361
 
+    :early_end
+    invoke-virtual {v14}, Landroid/database/sqlite/SQLiteDatabase;->endTransaction()V
+    :early_done
+    .catchall {:early_end .. :early_done} :after_tx_failure
+
     .line 750
     if-eqz v14, :cond_348
 
@@ -1537,6 +1545,9 @@
     :goto_3ec
     invoke-virtual {v14}, Landroid/database/sqlite/SQLiteDatabase;->setTransactionSuccessful()V
 
+    :tx_commit_end
+    .catchall {:try_start_363 .. :tx_commit_end} :catchall_4d4
+    :after_tx
     .line 743
     invoke-virtual {v14}, Landroid/database/sqlite/SQLiteDatabase;->endTransaction()V
 
@@ -1552,7 +1563,7 @@
     .line 746
     invoke-virtual {v14}, Landroid/database/sqlite/SQLiteDatabase;->close()V
     :try_end_3fd
-    .catchall {:try_start_363 .. :try_end_3fd} :catchall_4d4
+    .catchall {:after_tx .. :try_end_3fd} :after_tx_failure
 
     .line 747
     goto :goto_3ff
@@ -1828,6 +1839,20 @@
 
     move-object v4, v14
 
+    :rollback
+    invoke-virtual {v4}, Landroid/database/sqlite/SQLiteDatabase;->endTransaction()V
+    :rollback_done
+    .catchall {:rollback .. :rollback_done} :catchall_4df
+    goto :goto_4e1
+
+    :before_tx_failure
+    move-exception v2
+    move-object v4, v5
+    goto :goto_4e1
+
+    :after_tx_failure
+    move-exception v2
+    move-object v4, v14
     goto :goto_4e1
 
     :catchall_4df

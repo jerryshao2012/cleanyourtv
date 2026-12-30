@@ -611,136 +611,139 @@ public class LanSyncManager {
                                 // Migrate legacy preference clocks before acquiring the record transaction.
                                 SyncVersionSqlStore.migrateLegacy(mContext);
                                 db.beginTransaction();
+                                try {
 
-                                Cursor c = db.rawQuery("SELECT id, episode, progressInMillis, modifiedAt, durationInMillis, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1",
-                                        new String[]{name, queryDetailUrl});
-                                String existingId = null;
-                                String existingEp = null;
-                                long existingProg = 0;
-                                long existingModAt = 0;
-                                long existingDur = 0;
-                                String existingVideo = null;
-                                String existingDetail = null;
-                                String existingPoster = null;
-                                if (c != null) {
-                                    try {
-                                        if (c.moveToFirst()) {
-                                            existingId = c.getString(0);
-                                            existingEp = c.getString(1);
-                                            existingProg = c.getLong(2);
-                                            existingModAt = c.getLong(3);
-                                            existingDur = c.getLong(4);
-                                            existingVideo = c.getString(5);
-                                            existingDetail = c.getString(6);
-                                            existingPoster = c.getString(7);
+                                    Cursor c = db.rawQuery("SELECT id, episode, progressInMillis, modifiedAt, durationInMillis, videoPageUrl, detailPageUrl, posterUrl FROM records WHERE name = ? OR (detailPageUrl != '' AND detailPageUrl = ?) ORDER BY modifiedAt DESC LIMIT 1",
+                                            new String[]{name, queryDetailUrl});
+                                    String existingId = null;
+                                    String existingEp = null;
+                                    long existingProg = 0;
+                                    long existingModAt = 0;
+                                    long existingDur = 0;
+                                    String existingVideo = null;
+                                    String existingDetail = null;
+                                    String existingPoster = null;
+                                    if (c != null) {
+                                        try {
+                                            if (c.moveToFirst()) {
+                                                existingId = c.getString(0);
+                                                existingEp = c.getString(1);
+                                                existingProg = c.getLong(2);
+                                                existingModAt = c.getLong(3);
+                                                existingDur = c.getLong(4);
+                                                existingVideo = c.getString(5);
+                                                existingDetail = c.getString(6);
+                                                existingPoster = c.getString(7);
+                                            }
+                                        } finally {
+                                            c.close();
                                         }
-                                    } finally {
-                                        c.close();
                                     }
-                                }
 
-                                SyncVersion remoteVersion = SyncVersionStore.fromJson(versionJson);
-                                if (remoteVersion == null) remoteVersion = new SyncVersion(Math.max(0L, remoteModifiedAt), 0L, fromDevice);
-                                localDeviceId = identity.deviceId();
-                                SyncVersion localVersion = SyncVersionSqlStore.get(db, name,
-                                        existingDetail == null || existingDetail.isEmpty() ? queryDetailUrl : existingDetail,
-                                        existingModAt, localDeviceId);
+                                    SyncVersion remoteVersion = SyncVersionStore.fromJson(versionJson);
+                                    if (remoteVersion == null) remoteVersion = new SyncVersion(Math.max(0L, remoteModifiedAt), 0L, fromDevice);
+                                    localDeviceId = identity.deviceId();
+                                    SyncVersion localVersion = SyncVersionSqlStore.get(db, name,
+                                            existingDetail == null || existingDetail.isEmpty() ? queryDetailUrl : existingDetail,
+                                            existingModAt, localDeviceId);
 
-                                boolean accept = false;
-                                if (existingId == null) {
-                                    accept = true;
-                                } else {
-                                    int versionOrder = SyncVersion.compare(remoteVersion.utcMillis, remoteVersion.logicalCounter,
-                                            remoteVersion.deviceId, localVersion.utcMillis, localVersion.logicalCounter,
-                                            localVersion.deviceId);
-                                    if (versionOrder > 0) accept = true;
-                                }
-
-                                if (!accept) {
-                                    ackStatus = "already_current";
-                                    Log.d(TAG, "Ignored progress for: " + name + " (remote: " + episode + " @" + (progressInMillis/1000) + "s [mod=" + remoteModifiedAt + "], local: " + existingEp + " @" + (existingProg/1000) + "s [mod=" + existingModAt + "])");
-                                } else {
-                                    // Preserve valid local URLs if incoming remote values are empty or invalid
-                                    String finalPoster = CloudSnapshotMerger.resolveHttpUrl(posterUrl, existingPoster);
-                                    finalDetail = CloudSnapshotMerger.resolveHttpUrl(detailPageUrl, existingDetail);
-                                    finalVideo = CloudSnapshotMerger.resolveHttpUrl(videoPageUrl, existingVideo);
-
-                                    String remoteId = id != null ? id.trim() : "";
-                                    if (remoteId.length() > 512) remoteId = "";
-                                    for (int ci = 0; ci < remoteId.length(); ci++) {
-                                        char ch = remoteId.charAt(ci);
-                                        if (ch < 32 || ch == 127) { remoteId = ""; break; }
+                                    boolean accept = false;
+                                    if (existingId == null) {
+                                        accept = true;
+                                    } else {
+                                        int versionOrder = SyncVersion.compare(remoteVersion.utcMillis, remoteVersion.logicalCounter,
+                                                remoteVersion.deviceId, localVersion.utcMillis, localVersion.logicalCounter,
+                                                localVersion.deviceId);
+                                        if (versionOrder > 0) accept = true;
                                     }
-                                    boolean deleteSameShowDup = false;
-                                    if (!remoteId.isEmpty() && !remoteId.equals(existingId)) {
-                                        Cursor clash = db.rawQuery("SELECT name FROM records WHERE id = ? LIMIT 1", new String[]{remoteId});
-                                        if (clash != null) {
-                                            try {
-                                                if (clash.moveToFirst()) {
-                                                    if (!name.equals(clash.getString(0))) remoteId = "";
-                                                    else if (existingId != null) deleteSameShowDup = true;
+
+                                    if (!accept) {
+                                        ackStatus = "already_current";
+                                        Log.d(TAG, "Ignored progress for: " + name + " (remote: " + episode + " @" + (progressInMillis/1000) + "s [mod=" + remoteModifiedAt + "], local: " + existingEp + " @" + (existingProg/1000) + "s [mod=" + existingModAt + "])");
+                                    } else {
+                                        // Preserve valid local URLs if incoming remote values are empty or invalid
+                                        String finalPoster = CloudSnapshotMerger.resolveHttpUrl(posterUrl, existingPoster);
+                                        finalDetail = CloudSnapshotMerger.resolveHttpUrl(detailPageUrl, existingDetail);
+                                        finalVideo = CloudSnapshotMerger.resolveHttpUrl(videoPageUrl, existingVideo);
+
+                                        String remoteId = id != null ? id.trim() : "";
+                                        if (remoteId.length() > 512) remoteId = "";
+                                        for (int ci = 0; ci < remoteId.length(); ci++) {
+                                            char ch = remoteId.charAt(ci);
+                                            if (ch < 32 || ch == 127) { remoteId = ""; break; }
+                                        }
+                                        boolean deleteSameShowDup = false;
+                                        if (!remoteId.isEmpty() && !remoteId.equals(existingId)) {
+                                            Cursor clash = db.rawQuery("SELECT name FROM records WHERE id = ? LIMIT 1", new String[]{remoteId});
+                                            if (clash != null) {
+                                                try {
+                                                    if (clash.moveToFirst()) {
+                                                        if (!name.equals(clash.getString(0))) remoteId = "";
+                                                        else if (existingId != null) deleteSameShowDup = true;
+                                                    }
+                                                } finally {
+                                                    clash.close();
                                                 }
-                                            } finally {
-                                                clash.close();
                                             }
                                         }
-                                    }
-                                    String finalId = !remoteId.isEmpty() ? remoteId
-                                            : (existingId != null && !existingId.isEmpty() ? existingId : name);
-                                    if (existingId == null && finalId.equals(name)) {
-                                        Cursor nameClash = db.rawQuery("SELECT name FROM records WHERE id = ? LIMIT 1", new String[]{finalId});
-                                        if (nameClash != null) {
-                                            try {
-                                                if (nameClash.moveToFirst() && !name.equals(nameClash.getString(0))) {
-                                                    finalId = name + ":" + UUID.randomUUID().toString();
+                                        String finalId = !remoteId.isEmpty() ? remoteId
+                                                : (existingId != null && !existingId.isEmpty() ? existingId : name);
+                                        if (existingId == null && finalId.equals(name)) {
+                                            Cursor nameClash = db.rawQuery("SELECT name FROM records WHERE id = ? LIMIT 1", new String[]{finalId});
+                                            if (nameClash != null) {
+                                                try {
+                                                    if (nameClash.moveToFirst() && !name.equals(nameClash.getString(0))) {
+                                                        finalId = name + ":" + UUID.randomUUID().toString();
+                                                    }
+                                                } finally {
+                                                    nameClash.close();
                                                 }
-                                            } finally {
-                                                nameClash.close();
+                                            }
+                                        }
+
+                                        ContentValues cv = new ContentValues();
+                                        cv.put("id", finalId);
+                                        cv.put("name", name);
+                                        cv.put("episode", episode);
+                                        cv.put("progressInMillis", progressInMillis);
+                                        cv.put("durationInMillis", durationInMillis > 0 ? durationInMillis : existingDur);
+                                        cv.put("createdAt", System.currentTimeMillis());
+                                        long storedModifiedAt = Math.max(remoteModifiedAt, remoteVersion.utcMillis);
+                                        effectiveModifiedAt = storedModifiedAt > 0 ? storedModifiedAt : FamilyClock.now(mContext);
+                                        cv.put("modifiedAt", effectiveModifiedAt);
+                                        cv.put("videoPageUrl", finalVideo);
+                                        cv.put("detailPageUrl", finalDetail);
+                                        cv.put("posterUrl", finalPoster);
+                                        if (!isLanSyncEnabled()) return;
+                                        if (deleteSameShowDup) {
+                                            db.execSQL("DELETE FROM records WHERE id = ? AND name = ?", new Object[]{finalId, name});
+                                        }
+                                        int updated = existingId == null ? 0 : db.updateWithOnConflict(
+                                                "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_ABORT);
+                                        if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_ABORT) < 0) {
+                                            throw new IllegalStateException("Record write failed");
+                                        }
+                                        SyncVersionSqlStore.rememberRemote(db, name, finalDetail, remoteVersion, effectiveModifiedAt);
+                                        ackStatus = "applied";
+                                        committedRemoteVersion = remoteVersion;
+
+                                        // Throttle UI recomposition: if same episode, only bump UI if integer percentage changed
+                                        shouldBumpUi = true;
+                                        if (existingId != null && episode != null && episode.equals(existingEp)) {
+                                            long effDur = durationInMillis > 0 ? durationInMillis : existingDur;
+                                            if (effDur > 0) {
+                                                int oldPct = (int) (existingProg * 100 / effDur);
+                                                int newPct = (int) (progressInMillis * 100 / effDur);
+                                                if (oldPct == newPct) {
+                                                    shouldBumpUi = false;
+                                                }
                                             }
                                         }
                                     }
-
-                                    ContentValues cv = new ContentValues();
-                                    cv.put("id", finalId);
-                                    cv.put("name", name);
-                                    cv.put("episode", episode);
-                                    cv.put("progressInMillis", progressInMillis);
-                                    cv.put("durationInMillis", durationInMillis > 0 ? durationInMillis : existingDur);
-                                    cv.put("createdAt", System.currentTimeMillis());
-                                    long storedModifiedAt = Math.max(remoteModifiedAt, remoteVersion.utcMillis);
-                                    effectiveModifiedAt = storedModifiedAt > 0 ? storedModifiedAt : FamilyClock.now(mContext);
-                                    cv.put("modifiedAt", effectiveModifiedAt);
-                                    cv.put("videoPageUrl", finalVideo);
-                                    cv.put("detailPageUrl", finalDetail);
-                                    cv.put("posterUrl", finalPoster);
-                                    if (!isLanSyncEnabled()) return;
-                                    if (deleteSameShowDup) {
-                                        db.execSQL("DELETE FROM records WHERE id = ? AND name = ?", new Object[]{finalId, name});
-                                    }
-                                    int updated = existingId == null ? 0 : db.updateWithOnConflict(
-                                            "records", cv, "id = ?", new String[]{existingId}, SQLiteDatabase.CONFLICT_ABORT);
-                                    if (updated == 0 && db.insertWithOnConflict("records", null, cv, SQLiteDatabase.CONFLICT_ABORT) < 0) {
-                                        throw new IllegalStateException("Record write failed");
-                                    }
-                                    SyncVersionSqlStore.rememberRemote(db, name, finalDetail, remoteVersion, effectiveModifiedAt);
-                                    ackStatus = "applied";
-                                    committedRemoteVersion = remoteVersion;
-
-                                    // Throttle UI recomposition: if same episode, only bump UI if integer percentage changed
-                                    shouldBumpUi = true;
-                                    if (existingId != null && episode != null && episode.equals(existingEp)) {
-                                        long effDur = durationInMillis > 0 ? durationInMillis : existingDur;
-                                        if (effDur > 0) {
-                                            int oldPct = (int) (existingProg * 100 / effDur);
-                                            int newPct = (int) (progressInMillis * 100 / effDur);
-                                            if (oldPct == newPct) {
-                                                shouldBumpUi = false;
-                                            }
-                                        }
-                                    }
+                                    db.setTransactionSuccessful();
+                                } finally {
+                                    db.endTransaction();
                                 }
-                                db.setTransactionSuccessful();
-                                db.endTransaction();
                                 if ("applied".equals(ackStatus)) {
                                     // Release SQLite before notifying Room and playback observers.
                                     db.close();
