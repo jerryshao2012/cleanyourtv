@@ -189,7 +189,7 @@ def _lan_stubs(extra_stubs):
                 public static void onNetworkAvailable(Context c) {}
                 public static void markPauseUrgent() {}
                 public static void onActivityPause() {}
-                public static void markCloudDirty(Context c) {}
+                public static void markCloudDirty(Context c) {} public static long markCloudDirtyRevision(Context c) { return 1L; } public static void acknowledgeDirtyRevision(Context c, long r) {}
                 public static void onCommittedSave() {}
                 public static void onCommittedSave(boolean u) {}
             }

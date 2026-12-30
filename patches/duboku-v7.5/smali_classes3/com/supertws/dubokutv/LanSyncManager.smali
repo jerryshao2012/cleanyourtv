@@ -3324,11 +3324,7 @@
 
     move-object/from16 v0, p2
 
-    const-string v1, "cloudDirtyRevision"
-
     const-string v2, ":"
-
-    const-string v3, "cloudDirty"
 
     const-string v14, "LanSyncManager"
 
@@ -4386,86 +4382,7 @@
     .line 534
     iget-object v0, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
 
-    invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->initialize(Landroid/content/Context;)V
-
-    .line 535
-    iget-object v0, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
-
-    const-string v2, "r2_sync_identity"
-
-    const/4 v6, 0x0
-
-    invoke-virtual {v0, v2, v6}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
-
-    move-result-object v0
-
-    .line 536
-    const-wide/16 v6, 0x0
-
-    invoke-interface {v0, v1, v6, v7}, Landroid/content/SharedPreferences;->getLong(Ljava/lang/String;J)J
-
-    move-result-wide v8
-
-    cmp-long v2, v4, v8
-
-    if-nez v2, :cond_1f
-
-    .line 537
-    const/4 v2, 0x0
-
-    invoke-interface {v0, v3, v2}, Landroid/content/SharedPreferences;->getBoolean(Ljava/lang/String;Z)Z
-
-    move-result v6
-
-    if-eqz v6, :cond_1f
-
-    .line 538
-    invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v6
-
-    invoke-interface {v6, v3, v2}, Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v2
-
-    invoke-interface {v2}, Landroid/content/SharedPreferences$Editor;->apply()V
-
-    .line 539
-    const-wide/16 v6, 0x0
-
-    invoke-interface {v0, v1, v6, v7}, Landroid/content/SharedPreferences;->getLong(Ljava/lang/String;J)J
-
-    move-result-wide v1
-
-    cmp-long v6, v1, v4
-
-    if-eqz v6, :cond_1e
-
-    .line 540
-    invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v0
-
-    const/4 v1, 0x1
-
-    invoke-interface {v0, v3, v1}, Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v0
-
-    invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
-
-    .line 541
-    iget-object v0, v15, Lcom/supertws/dubokutv/LanSyncManager;->mContext:Landroid/content/Context;
-
-    invoke-static {v0}, Lcom/supertws/dubokutv/ProgressSyncJobService;->schedule(Landroid/content/Context;)V
-
-    .line 543
-    :cond_1e
-    const-string v0, "R2Sync"
-
-    const-string v1, "LAN ACK satisfied cloud dirty revision"
-
-    invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {v0, v4, v5}, Lcom/supertws/dubokutv/CloudSyncClient;->acknowledgeDirtyRevision(Landroid/content/Context;J)V
 
     .line 549
     :cond_1f
@@ -6265,7 +6182,7 @@
 .end method
 
 .method private static publishPlaybackProgress(Ljava/lang/Object;ZLcom/supertws/dubokutv/SyncVersion;)V
-    .locals 3
+    .locals 8
 
     .line 963
     if-nez p0, :cond_0
@@ -6279,7 +6196,8 @@
     move-result-object v0
 
     .line 965
-    invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->markCloudDirty(Landroid/content/Context;)V
+    invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->markCloudDirtyRevision(Landroid/content/Context;)J
+    move-result-wide v5
 
     .line 966
     invoke-static {}, Lcom/supertws/dubokutv/LanSyncManager;->isLanSyncEnabled()Z
@@ -6311,7 +6229,10 @@
 
     new-instance v2, Lcom/supertws/dubokutv/LanSyncManager$5;
 
-    invoke-direct {v2, p1, p0, v0, p2}, Lcom/supertws/dubokutv/LanSyncManager$5;-><init>(ZLjava/lang/Object;Landroid/content/Context;Lcom/supertws/dubokutv/SyncVersion;)V
+    move v3, p1
+    move-object v4, p0
+    move-object v7, p2
+    invoke-direct/range {v2 .. v7}, Lcom/supertws/dubokutv/LanSyncManager$5;-><init>(ZLjava/lang/Object;JLcom/supertws/dubokutv/SyncVersion;)V
 
     invoke-direct {v1, v2}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
 

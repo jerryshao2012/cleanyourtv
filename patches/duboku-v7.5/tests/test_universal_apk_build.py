@@ -440,6 +440,17 @@ class UniversalApkBuildTest(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("cross-DEX duplicate class", proc.stderr)
 
+    def test_provenance_exemptions_match_overlay_commands(self):
+        source = SCRIPT.read_text()
+        copies = re.findall(r'^\s*cp "\$PATCH_DIR/(res/[^"]+)"', source, re.M)
+        manifest = source.split("resource_overlays = {", 1)[1].split("}", 1)[0]
+        self.assertCountEqual(copies, re.findall(r'"(res/[^"]+)"', manifest))
+        roots = re.search(r"for part in (smali .*?); do", source).group(1).split()
+        roots += re.findall(r'cp -R "\$PATCH_DIR/(smali\w*)/\."', source)
+        for prefix in ("for part in (", "if rel.parts[0] in ("):
+            allowed = source.split(prefix, 1)[1].split(")", 1)[0]
+            self.assertCountEqual(roots, re.findall(r'"(smali\w*)"', allowed))
+
     def test_base_provenance_gate_accepts_valid_base_and_rejects_stale_class_or_mismatched_lib(self):
         source = SCRIPT.read_text()
         match = re.search(
@@ -561,6 +572,10 @@ class UniversalApkBuildTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            unsupported = patch_dir / "smali_classes5/com/supertws/dubokutv/StaleChinaProxy.smali"
+            unsupported.parent.mkdir(parents=True)
+            unsupported.write_text(".class public Lcom/supertws/dubokutv/StaleChinaProxy;\n")
 
             # 2. Stale/unaccounted extra class (including purged FamilyPanelFocusListener) fails closed
             for stale_cls, apk_name in (
@@ -760,7 +775,12 @@ class UniversalApkBuildTest(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
+            # A same-path patch file in an uncopied location grants no exemption.
+            for rel in ("res/raw/omsdk_v1_6_2.js", "smali_classes5/example/B.smali"):
+                (patch_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+                (patch_dir / rel).write_text("unused")
             for rel, clean, changed in [
+                ("smali_classes5/example/B.smali", "original", "tampered"),
                 ("res/raw/omsdk_v1_6_2.js", "original", "tampered"),
                 ("smali/example/A.smali", "const/4 v0, 0x1", "const/4 v0, 0x2"),
                 ("smali/example/A.smali", ".catchall :a", ".catchall :b"),

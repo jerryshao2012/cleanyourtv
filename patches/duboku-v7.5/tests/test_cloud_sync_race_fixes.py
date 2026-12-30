@@ -46,7 +46,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
         startup_smali = CLIENT_SMALI.split(".method public static fetchOnStartup", 1)[1].split(".end method", 1)[0]
         self.assertIn("CloudSyncClient;->onCommittedSave(Z)V", startup_smali)
         lan_java = (PATCH / "LanSyncManager.java").read_text()
-        self.assertIn("acknowledgedRevision == prefs.getLong(\"cloudDirtyRevision\", 0L)", lan_java)
+        self.assertIn("acknowledgeDirtyRevision(mContext, acknowledgedRevision)", lan_java)
         save_smali = (PATCH / "smali_classes3/com/supertws/dubokutv/presentation/screens/videoPlayer/VideoPlayerScreenViewModel$saveRecord$2.smali").read_text()
         self.assertLess(save_smali.index("CloudSyncClient;->markCloudDirty"), save_smali.index("Landroidx/room/util/a;->m"))
         self.assertGreater(save_smali.index("LanSyncManager;->onPlaybackSaveCommitted"), save_smali.index("Landroidx/room/util/a;->m"))
