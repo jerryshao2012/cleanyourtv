@@ -3,9 +3,14 @@ import argparse
 import hashlib
 from pathlib import Path
 import re
+import struct
 import subprocess
 import zipfile
 
+from test_smali_invoke_abi import _parse_dex_bytes
+from verify_dex_method_capacity import DEX_METHOD_LIMIT, method_counts
+
+NOTES = "duboku-v7.5-patch-notes.md"
 PATCH = Path(__file__).resolve().parents[1]
 ROOT = PATCH.parents[2]
 VARIANT = "main"
@@ -19,10 +24,13 @@ PATHS = {
 
 def check_markers(apk):
     with zipfile.ZipFile(apk) as archive:
-        for dex, marker in (("classes3.dex", b"markCloudDirtyRevision"),
-                            ("classes4.dex", b"acknowledgeDirtyRevision")):
-            if marker + b"\0" not in archive.read(dex):
-                raise ValueError(f"{apk}: stale {dex}, missing {marker.decode()}")
+        classes = {}
+        _parse_dex_bytes(archive.read("classes4.dex"), classes)
+        cloud = classes.get("Lcom/supertws/dubokutv/CloudSyncClient;")
+        for name, descriptor in (("markCloudDirtyRevision", "(Landroid/content/Context;)J"),
+                                 ("acknowledgeDirtyRevision", "(Landroid/content/Context;J)V")):
+            if not cloud or (name, descriptor) not in cloud.static_methods:
+                raise ValueError(f"{apk}: stale classes4.dex, missing static CloudSyncClient.{name}{descriptor}")
 
 
 def source_revision(recorded=None):
@@ -51,32 +59,71 @@ def render(root, revisions):
     return "".join(lines).encode()
 
 
+def read_manifest(root, rebuilding=False):
+    # Require the complete canonical layout, even when replacing our own hashes.
+    lines = iter((root / MANIFEST).read_bytes().decode().splitlines(keepends=True))
+    revisions = {}
+    for variant, paths in PATHS.items():
+        header = re.fullmatch(rf"# cleanyourtv {re.escape(variant)} ([0-9a-f]{{40}})\n", next(lines, ""))
+        if not header:
+            raise ValueError(f"invalid checksum header for {variant}")
+        revisions[variant] = header[1]
+        for path in paths:
+            match = re.fullmatch(rf"([0-9a-f]{{64}})  {re.escape(path)}\n", next(lines, ""))
+            if not match:
+                raise ValueError(f"invalid checksum line for {path}")
+            if rebuilding and variant != VARIANT:
+                if match[1] != hashlib.sha256((root / path).read_bytes()).hexdigest():
+                    raise ValueError(f"other variant checksum mismatch for {path}")
+    if next(lines, None) is not None:
+        raise ValueError("unexpected checksum manifest entries")
+    return revisions
+
+
+def release_notes(candidate, revision):
+    counts = method_counts(candidate)
+    names = ("classes.dex", "classes3.dex")
+    used = " / ".join(str(counts[name]) for name in names)
+    free = " / ".join(str(DEX_METHOD_LIMIT - counts[name]) for name in names)
+    digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+    line = (f"- 本次 APK SHA-256 为 `{digest}`。classes.dex / classes3.dex 剩余方法 ID 为 {free}。"
+            f"已用方法 ID 为 {used}。构建源码：`cleanyourtv {VARIANT} {revision}`。")
+    notes, replacements = re.subn(r"^- 本次 APK SHA-256 为 .*?$", line,
+                                  (PATCH / NOTES).read_text(), flags=re.MULTILINE)
+    if replacements != 1:
+        raise ValueError("expected one current APK entry in patch notes")
+    return notes
+
+
+def preflight(root, candidate):
+    revisions = read_manifest(root, rebuilding=True)
+    check_markers(candidate)
+    revisions[VARIANT] = source_revision()
+    return revisions, release_notes(candidate, revisions[VARIANT])
+
+
 def delivery(root, candidate=None):
     manifest = root / MANIFEST
-    previous = manifest.read_bytes()
-    revisions = dict(re.findall(r"^# cleanyourtv (\S+) ([0-9a-f]{40})$",
-                                previous.decode(), re.MULTILINE))
-    # Never attribute the other branch's existing binary to our HEAD.
-    # Only the variant being rebuilt may change its hashes or revision.
+    tracked = root / PATHS[VARIANT][0]
+    if candidate is None:
+        revisions = read_manifest(root)
+        if manifest.read_bytes() != render(root, revisions):
+            raise ValueError(f"{manifest}: checksum or format mismatch")
+        check_markers(tracked)
+        source_revision(revisions[VARIANT])
+        return
+
+    revisions, notes = preflight(root, candidate)
+    if candidate.read_bytes() != tracked.read_bytes():
+        raise ValueError("published APK differs from build candidate")
     expected = render(root, revisions)
-    if candidate is not None:
-        check_markers(candidate)
-        if candidate.read_bytes() != (root / PATHS[VARIANT][0]).read_bytes():
-            raise ValueError("published APK differs from build candidate")
-        def sibling(data):
-            return [line for line in data.splitlines(keepends=True)
-                    if not line.startswith(f"# cleanyourtv {VARIANT} ".encode())
-                    and not any(line.endswith(f"  {path}\n".encode()) for path in PATHS[VARIANT])]
-        if sibling(previous) != sibling(expected):
-            raise ValueError("other variant checksum mismatch, restore its tracked delivery first")
-        revisions[VARIANT] = source_revision()
-        tmp = manifest.with_suffix(".sha256.tmp")
-        tmp.write_bytes(render(root, revisions))
-        tmp.replace(manifest)
-    elif previous != expected:
-        raise ValueError(f"{manifest}: checksum or format mismatch")
-    check_markers(root / PATHS[VARIANT][0])
-    source_revision(revisions[VARIANT])
+    tmp = manifest.with_suffix(".sha256.tmp")
+    tmp.write_bytes(expected)
+    tmp.replace(manifest)
+    notes_path = PATCH / NOTES
+    tmp = notes_path.with_suffix(".md.tmp")
+    tmp.write_text(notes)
+    tmp.replace(notes_path)
 
 
 if __name__ == "__main__":
@@ -86,10 +133,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         if args.candidate:
-            check_markers(args.candidate)
-            source_revision()
+            preflight(ROOT, args.candidate)
         else:
             delivery(ROOT, args.publish)
-    except (ValueError, OSError, KeyError, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
+    except (ValueError, OSError, KeyError, IndexError, struct.error, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
         raise SystemExit(f"Delivery failed: {exc}. Restore tracked files or rebuild {VARIANT} "
                          "with VERIFY_DELIVERY=0 bash build_universal_apks.sh")
