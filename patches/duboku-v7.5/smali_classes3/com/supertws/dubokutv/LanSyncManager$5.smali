@@ -20,7 +20,7 @@
 # instance fields
 .field final synthetic val$committedVersion:Lcom/supertws/dubokutv/SyncVersion;
 
-.field final synthetic val$context:Landroid/content/Context;
+.field final synthetic val$dirtyRevision:J
 
 .field final synthetic val$critical:Z
 
@@ -28,7 +28,7 @@
 
 
 # direct methods
-.method constructor <init>(ZLjava/lang/Object;Landroid/content/Context;Lcom/supertws/dubokutv/SyncVersion;)V
+.method constructor <init>(ZLjava/lang/Object;JLcom/supertws/dubokutv/SyncVersion;)V
     .locals 0
     .annotation system Ldalvik/annotation/Signature;
         value = {
@@ -41,9 +41,9 @@
 
     iput-object p2, p0, Lcom/supertws/dubokutv/LanSyncManager$5;->val$recordObj:Ljava/lang/Object;
 
-    iput-object p3, p0, Lcom/supertws/dubokutv/LanSyncManager$5;->val$context:Landroid/content/Context;
+    iput-wide p3, p0, Lcom/supertws/dubokutv/LanSyncManager$5;->val$dirtyRevision:J
 
-    iput-object p4, p0, Lcom/supertws/dubokutv/LanSyncManager$5;->val$committedVersion:Lcom/supertws/dubokutv/SyncVersion;
+    iput-object p5, p0, Lcom/supertws/dubokutv/LanSyncManager$5;->val$committedVersion:Lcom/supertws/dubokutv/SyncVersion;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
@@ -149,22 +149,7 @@
     move-result-object v7
 
     .line 980
-    iget-object v8, v1, Lcom/supertws/dubokutv/LanSyncManager$5;->val$context:Landroid/content/Context;
-
-    const-string v9, "r2_sync_identity"
-
-    invoke-virtual {v8, v9, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
-
-    move-result-object v8
-
-    const-string v9, "cloudDirtyRevision"
-
-    .line 981
-    const-wide/16 v10, 0x0
-
-    invoke-interface {v8, v9, v10, v11}, Landroid/content/SharedPreferences;->getLong(Ljava/lang/String;J)J
-
-    move-result-wide v8
+    iget-wide v8, v1, Lcom/supertws/dubokutv/LanSyncManager$5;->val$dirtyRevision:J
 
     .line 983
     sget-object v10, Lcom/supertws/dubokutv/LanSyncManager;->sSendDedupeLock:Ljava/lang/Object;

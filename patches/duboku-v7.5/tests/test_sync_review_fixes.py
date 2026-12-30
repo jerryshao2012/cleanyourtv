@@ -211,7 +211,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
 
     def test_dirty_revision_serializes_competing_saves(self):
         source = (PATCH / "CloudSyncClient.java").read_text()
-        marker = source[source.index("    private static void persistDirtyMarker"):source.index("    public static void markCloudDirty")]
+        marker = source[source.index("    private static long persistDirtyMarker"):source.index("    public static void markCloudDirty")]
         lock = re.search(r"private static final Object MARKER_LOCK = new Object\(\);", source).group()
         compile_and_run_jvm(self, [], {"Race.java": """
             import java.util.concurrent.*;
@@ -263,6 +263,87 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
         body = smali.split(".method private static persistDirtyMarker")[1].split(".end method")[0]
         self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter p0.*->getLong.*->apply.*monitor-exit p0.*\.catchall.*monitor-exit p0")
+
+    def test_ack_cannot_persist_a_clean_newer_revision(self):
+        source = (PATCH / "CloudSyncClient.java").read_text()
+        marker = source[source.index("    private static long persistDirtyMarker"):
+                        source.index("    public static void markCloudDirty")]
+        ack = source[source.index("    static void acknowledgeDirtyRevision"):
+                     source.index("    public static void onNetworkAvailable")]
+        compile_and_run_jvm(self, [], {"AckRace.java": """
+            import java.util.*;
+            import java.util.concurrent.*;
+            public class AckRace {
+                static final Object MARKER_LOCK = new Object();
+                static final String TAG = "";
+                static class Log { static void w(String t, String m) { throw new AssertionError(m); } }
+                static class ProgressSyncJobService {
+                    static void schedule(Context c) { assert !Thread.holdsLock(MARKER_LOCK); }
+                }
+                static final CountDownLatch compared = new CountDownLatch(1);
+                static final CountDownLatch writerReady = new CountDownLatch(1);
+                static class Context {
+                    static final int MODE_PRIVATE = 0;
+                    final SharedPreferences prefs = new SharedPreferences();
+                    Context getApplicationContext() { return this; }
+                    SharedPreferences getSharedPreferences(String key, int mode) {
+                        if (compared.getCount() == 0) writerReady.countDown();
+                        return prefs;
+                    }
+                }
+                static class SharedPreferences {
+                    long revision = 1;
+                    boolean dirty = true;
+                    int reads;
+                    final List<String> snapshots = new ArrayList<>();
+                    long getLong(String key, long fallback) {
+                        assert Thread.holdsLock(MARKER_LOCK);
+                        reads++;
+                        return revision;
+                    }
+                    boolean getBoolean(String key, boolean fallback) {
+                        assert Thread.holdsLock(MARKER_LOCK);
+                        compared.countDown();
+                        try { writerReady.await(); } catch (InterruptedException e) { throw new AssertionError(e); }
+                        return dirty;
+                    }
+                    Editor edit() { return new Editor(); }
+                    class Editor {
+                        Long next;
+                        boolean flag;
+                        Editor putLong(String key, long v) { next = v; return this; }
+                        Editor putBoolean(String key, boolean v) { flag = v; return this; }
+                        void apply() {
+                            assert Thread.holdsLock(MARKER_LOCK);
+                            if (next != null) revision = next;
+                            dirty = flag;
+                            // A crash can leave any one of these writes as the last durable state.
+                            snapshots.add(revision + "/" + dirty);
+                        }
+                    }
+                }
+                """ + marker + ack + """
+                public static void main(String[] args) throws Exception {
+                    Context c = new Context();
+                    FutureTask<Long> writer = new FutureTask<>(() -> {
+                        compared.await();
+                        return persistDirtyMarker(c);
+                    });
+                    new Thread(writer).start();
+                    acknowledgeDirtyRevision(c, 1);
+                    assert writer.get() == 2;
+                    assert c.prefs.reads == 3;
+                    acknowledgeDirtyRevision(c, 1);
+                    acknowledgeDirtyRevision(c, -1);
+                    assert c.prefs.snapshots.equals(Arrays.asList("1/false", "2/true")) : c.prefs.snapshots;
+                    assert c.prefs.dirty;
+                }
+            }
+        """}, "AckRace", timeout=10)
+        smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
+        body = smali.split(".method static acknowledgeDirtyRevision")[1].split(".end method")[0]
+        self.assertNotIn("->LOCK:", body)
+        self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter v6.*->getLong.*->apply.*->getLong.*monitor-exit v6.*\.catchall.*monitor-exit v6")
 
     def test_incoming_transaction_cleanup_on_return_and_throw(self):
         source = (PATCH / "LanSyncManager.java").read_text()
@@ -1182,6 +1263,9 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         )
 
     def test_lan_sync_manager_queue_recovery_dedupe_and_lock_narrowing_in_jvm(self):
+        client = (PATCH / "CloudSyncClient.java").read_text()
+        marker_methods = client[client.index("    private static long persistDirtyMarker"):
+                                client.index("    public static void onNetworkAvailable")]
         stubs = dict(COMMON_JSON_STUBS)
         stubs.update({
             "android/app/Activity.java": "package android.app; public class Activity extends android.content.Context {}",
@@ -1276,12 +1360,15 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public static final int CONFLICT_ABORT = 2;
                     public static final int CONFLICT_REPLACE = 5;
                     public volatile int inserts;
-                    public void beginTransaction() {}
-                    public void setTransactionSuccessful() {}
-                    public void endTransaction() {}
+                    public volatile String events = "";
+                    public Runnable onQuery;
+                    public void beginTransaction() { events += "begin "; }
+                    public void setTransactionSuccessful() { events += "success "; }
+                    public void endTransaction() { events += "end "; }
                     public void execSQL(String sql, Object[] args) {}
-                    public void close() {}
+                    public void close() { events += "close"; }
                     public Cursor rawQuery(String sql, String[] args) {
+                        if (onQuery != null) onQuery.run();
                         return new Cursor() {
                             @Override public boolean moveToFirst() { return false; }
                             @Override public boolean moveToNext() { return false; }
@@ -1315,6 +1402,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             "com/supertws/dubokutv/CloudSyncClient.java": """
                 package com.supertws.dubokutv;
                 import android.content.Context;
+                import android.content.SharedPreferences;
+                import android.util.Log;
                 import java.util.*;
                 public final class CloudSyncClient {
                     public static final List<String> EVENTS = Collections.synchronizedList(new ArrayList<>());
@@ -1324,7 +1413,11 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public static void fetchOnStartup(Context c) {}
                     public static void fetchOnResume(Context c) {}
                     public static void fetchOnHistory(Context c) {}
-                    public static void markCloudDirty(Context c) {}
+                    static final String TAG = "test";
+                    static final Object LOCK = new Object(), MARKER_LOCK = new Object();
+                    static boolean cloudSyncEnabled() { return true; }
+                    static void markDirtyLocked() {}
+                    """ + marker_methods + """
                     public static void markPauseUrgent() {}
                     public static void onActivityPause() {}
                     public static void onCommittedSave() {}
@@ -1579,6 +1672,22 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         waitUntil(() -> !LanSyncManager.sIncomingProgress.containsKey(claimKey), "pending cleared after Error");
                         ctx.throwErrorOnOpenDb = null;
 
+                        // Exercise both exits after begin through the actual incoming worker.
+                        ctx.db = new SQLiteDatabase();
+                        ctx.db.onQuery = () -> { throw new IllegalStateException("query failed"); };
+                        handle.invoke(mgr, progressPacket, "127.0.0.1");
+                        waitUntil(() -> !LanSyncManager.sIncomingProgress.containsKey(claimKey), "query rollback");
+                        assert ctx.db.events.equals("begin end close") : ctx.db.events;
+
+                        ctx.db = new SQLiteDatabase();
+                        ctx.db.onQuery = () -> ctx.prefs.edit().putBoolean("lanSyncEnabled", false).apply();
+                        handle.invoke(mgr, progressPacket, "127.0.0.1");
+                        waitUntil(() -> !LanSyncManager.sIncomingProgress.containsKey(claimKey), "disabled rollback");
+                        assert ctx.db.events.equals("begin end close") : ctx.db.events;
+                        assert ctx.db.inserts == 0;
+                        ctx.prefs.edit().putBoolean("lanSyncEnabled", true).apply();
+                        ctx.db = new SQLiteDatabase();
+
                         // === Finding 9: Post-commit side effects run OUTSIDE LanSyncManager.class monitor ===
                         qa.f0 activeAddr = new qa.f0();
                         activeAddr.b = "TestDrama";
@@ -1593,6 +1702,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         // Retransmission of same messageId now succeeds!
                         handle.invoke(mgr, progressPacket, "127.0.0.1");
                         waitUntil(() -> "applied".equals(LanSyncManager.sIncomingProgress.get(claimKey)) && fakeRoom.tracker.calls > 0, "retransmission applied and UI bumped");
+                        assert ctx.db.events.equals("begin success end close") : ctx.db.events;
                         if (PlaybackSaveGuard.INSTANCE.remoteUpdatedCalls != 1) throw new AssertionError("Expected onRemoteProgress call");
                         if (PlaybackSaveGuard.INSTANCE.sawLockHeldInRemoteUpdated) throw new AssertionError("onRemoteProgress ran while holding LanSyncManager.class lock!");
                         if (SyncVersionStore.rememberRemoteCalls != 1) throw new AssertionError("Expected rememberRemote call");
@@ -1614,6 +1724,33 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                             throw new AssertionError("Failed UDP send poisoned sLastSent* dedupe state: "
                                     + LanSyncManager.sLastSentName + "/" + LanSyncManager.sLastSentEpisode + "/" + LanSyncManager.sLastSentProgressMs);
                         }
+
+                        // Pause the sender before it reads the record. A second marker
+                        // must never be attributed to this delayed packet.
+                        CountDownLatch paused = new CountDownLatch(1), resume = new CountDownLatch(1);
+                        Thread caller = Thread.currentThread();
+                        ctx.prefs.onLanEnabledRead = () -> {
+                            if (Thread.currentThread() != caller && paused.getCount() > 0) {
+                                paused.countDown();
+                                try { resume.await(); } catch (InterruptedException e) { throw new AssertionError(e); }
+                            }
+                        };
+                        LanSyncManager.broadcastProgress(rec);
+                        assert paused.await(2, TimeUnit.SECONDS);
+                        long old = ctx.prefs.getLong("cloudDirtyRevision", -1);
+                        long newer = CloudSyncClient.markCloudDirtyRevision(ctx);
+                        assert newer == old + 1;
+                        ctx.prefs.onLanEnabledRead = null;
+                        resume.countDown();
+                        waitUntil(() -> LanSyncManager.sLastSentProgressMs == 15_000L, "delayed payload sent");
+                        String pending = LanSyncManager.sPendingProgressRevision.keys().nextElement();
+                        assert LanSyncManager.sPendingProgressRevision.get(pending)[0] == old;
+                        String ack = new JSONObject().put("action", "PROGRESS_ACK").put("from", peerId)
+                                .put("to", LanSyncManager.sCurrentDeviceId).put("status", "applied")
+                                .put("messageId", pending).toString();
+                        handle.invoke(mgr, ack, "127.0.0.1");
+                        assert !LanSyncManager.sPendingProgressRevision.containsKey(pending);
+                        assert ctx.prefs.getBoolean("cloudDirty", false);
 
                         // === Polish 3: Concurrent dedupe check -> send -> sLastSent* update serialized under sSendDedupeLock ===
                         // 3a: Concurrent identical/within-2s broadcasts send only once (no duplicate send) without holding LanSyncManager.class

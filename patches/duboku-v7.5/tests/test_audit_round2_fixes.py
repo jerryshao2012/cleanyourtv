@@ -301,7 +301,7 @@ class AuditRound2FixesTest(unittest.TestCase):
                 public final class CloudSyncClient {
                     public static final List<Boolean> COMMIT_CALLS = Collections.synchronizedList(new ArrayList<>());
                     public static void initialize(Context c) {}
-                    public static void markCloudDirty(Context c) {}
+                    public static void markCloudDirty(Context c) {} public static long markCloudDirtyRevision(Context c) { return 1L; } public static void acknowledgeDirtyRevision(Context c, long r) {}
                     public static void onCommittedSave() { COMMIT_CALLS.add(false); }
                     public static void onCommittedSave(boolean immediate) { COMMIT_CALLS.add(immediate); }
                     public static void fetchKnownPeers(Context c) {}
