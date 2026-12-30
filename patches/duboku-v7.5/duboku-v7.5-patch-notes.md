@@ -671,5 +671,5 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 - 恢复原版文件后比对未覆盖资源的内容，允许 attrs.xml 中同一属性的枚举和标志重排。逐文件比对未修改类的完整反汇编结果，覆盖指令、异常处理、注解和静态值。播放器监听器从原包重新打补丁。
 - 反汇编分发包，核对最终播放位置采样、迁移失败重试、待清理删除记录和上述同步修复。未在电视上安装测试。
 - 在补丁目录运行 `VERIFY_DELIVERY=1 bash build_universal_apks.sh`，重新构建并逐字节比对现有分发包，校验时不覆盖文件。
-- 本次 APK SHA-256 为 `9281a2adf9d34394bcd77d05627361eb2d0dde29d79f066dc5a42b3ba547c4c9`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 76。已用方法 ID 为 65504 / 65460。构建源码：`cleanyourtv main f15d975f5d20ac10696a9b1708eacd7c4105a10c`。
-- 本次 APK SHA-256 为 `222c8d9a80b741ca9f9362247b43ebc6fea8ec494ff78e7fc73769d3264896fb`。classes.dex / classes3.dex 剩余方法 ID 为 30 / 23。已用方法 ID 为 65506 / 65513。构建源码：`cleanyourtv hisense-suzhou 5732dfd73eacc51609d472a7ce29dd283019c391`。
+- 本次 APK SHA-256 为 `6580c9942a1e4592855d96189553c9860bc918ae25a0f71209b06da6e0461156`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 220。已用方法 ID 为 65504 / 65316。构建源码：`cleanyourtv main 21787e46556db76a3d0803b8c11a662c8e52c318`。
+- 本次 APK SHA-256 为 `063cc05159343c7e2257faabfc2d30467de60e0898d935fd969484cd3c2e546d`。classes.dex / classes3.dex 剩余方法 ID 为 30 / 164。已用方法 ID 为 65506 / 65372。构建源码：`cleanyourtv hisense-suzhou 6c2175dfefab7561b50385140963f158f24168ab`。
