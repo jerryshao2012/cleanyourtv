@@ -21,6 +21,32 @@ class TrackedDelivery(unittest.TestCase):
 
 
 class DeliveryEvidence(unittest.TestCase):
+    def test_lan_definitions_relocated_intact(self):
+        from test_smali_invoke_abi import _parse_dex_bytes, parse_smali_declaration
+        from verify_dex_method_capacity import DEX_METHOD_LIMIT, method_counts
+
+        package = "com/supertws/dubokutv"
+        expected = {}
+        for path in (delivery.PATCH / "smali_classes3" / package).glob("LanSyncManager*.smali"):
+            info = parse_smali_declaration(path.read_text(), path)
+            self.assertNotIn(info.descriptor, expected)
+            expected[info.descriptor] = info
+        self.assertIn(f"L{package}/LanSyncManager;", expected)
+        for paths in delivery.PATHS.values():
+            apk = delivery.ROOT / paths[0]
+            counts = method_counts(apk)
+            self.assertGreater(DEX_METHOD_LIMIT - counts["classes3.dex"], 128,
+                               f"{apk}: move more definitions out of classes3 before shipping")
+            with zipfile.ZipFile(apk) as archive:
+                for dex in counts:
+                    with self.subTest(apk=apk, dex=dex):
+                        classes = {}
+                        _parse_dex_bytes(archive.read(dex), classes)
+                        actual = {key: info for key, info in classes.items()
+                                  if key.startswith(f"L{package}/LanSyncManager")}
+                        self.assertEqual(actual, expected if dex == "classes4.dex" else {})
+
+
     def test_gate_matches_source_and_tracked_method_definitions(self):
         from test_smali_invoke_abi import _parse_dex_bytes
 
@@ -100,8 +126,8 @@ class DeliveryFixtures(unittest.TestCase):
                 fixture_apk(apk, cloud_dex())
         self.notes = self.repo / delivery.NOTES
         self.notes.write_text("History\n" + "".join(
-            f"- 本次 APK SHA-256 为 stale。构建源码：`cleanyourtv {variant} {self.original}`。\n"
-            for variant in delivery.PATHS))
+            delivery.release_line(self.root / paths[0], variant, self.original) + "\n"
+            for variant, paths in delivery.PATHS.items()))
         self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
 
     def git(self, *args):
@@ -242,24 +268,63 @@ class DeliveryFixtures(unittest.TestCase):
                         delivery.delivery(self.root)
         delivery.delivery(self.root)
 
-    def test_late_publish_failure_restores_release(self):
+    def test_patch_notes_drift(self):
+        original = self.notes.read_text()
+        delivery.delivery(self.root)
+        for variant, paths in delivery.PATHS.items():
+            apk = self.root / paths[0]
+            line = delivery.release_line(apk, variant, self.original)
+            for field, changed in (
+                (hashlib.sha256(apk.read_bytes()).hexdigest(), "0" * 64),
+                (self.original, "0" * 40),
+                ("15 / 24", "16 / 24"), ("15 / 24", "15 / 25"),
+                ("65521 / 65512", "65520 / 65512"), ("65521 / 65512", "65521 / 65511"),
+                ("classes3.dex", "classes4.dex"),
+            ):
+                with self.subTest(variant=variant, field=field, changed=changed):
+                    self.notes.write_text(original.replace(line, line.replace(field, changed)))
+                    with self.assertRaisesRegex(ValueError, "patch-notes"):
+                        delivery.delivery(self.root)
+            for bad in ("", line + "\n" + line, line + "\n" + line + " stale"):
+                with self.subTest(variant=variant, bad=bad):
+                    self.notes.write_text(original.replace(line, bad))
+                    with self.assertRaisesRegex(ValueError, "patch-notes"):
+                        delivery.delivery(self.root)
+
+    def test_publish_failure_restores_release(self):
+        self.commit("new inputs")
         candidate = self.root / "candidate.apk"
         fixture_apk(candidate, cloud_dex())
         with candidate.open("ab") as stream:
             stream.write(b"new")
-        files = [self.manifest, self.notes, *(self.root / path for paths in delivery.PATHS.values()
-                                             for path in paths)]
-        snapshot = [file.read_bytes() for file in files]
-        replace = Path.replace
 
-        def fail_notes(source, target):
-            if target == self.notes:
-                raise OSError("notes unavailable")
-            return replace(source, target)
+        def snapshot():
+            return {path: path.read_bytes() if path.is_file() else None
+                    for path in self.root.rglob("*") if ".git" not in path.parts}
 
-        with patch.object(Path, "replace", fail_notes), self.assertRaisesRegex(OSError, "notes unavailable"):
-            delivery.delivery(self.root, candidate)
-        self.assertEqual(snapshot, [file.read_bytes() for file in files])
+        before = snapshot()
+        for variant, paths in delivery.PATHS.items():
+            targets = [*(self.root / path for path in paths), self.manifest, self.notes]
+            for operation in ("write_bytes", "hardlink_to", "replace"):
+                original = getattr(Path, operation)
+                for index, target in enumerate(targets):
+                    calls = []
+
+                    def inject(source, arg):
+                        # Rollback uses old.replace and must still succeed.
+                        if source.name != "old" or operation == "hardlink_to":
+                            calls.append(arg)
+                            if len(calls) == index + 1:
+                                if operation != "write_bytes":
+                                    self.assertEqual(arg, target)
+                                raise OSError("injected failure")
+                        return original(source, arg)
+
+                    with self.subTest(variant=variant, operation=operation, target=target):
+                        with patch.object(delivery, "VARIANT", variant), patch.object(Path, operation, inject):
+                            with self.assertRaisesRegex(OSError, "injected failure"):
+                                delivery.delivery(self.root, candidate)
+                        self.assertEqual(before, snapshot())
 
     def test_matching_checksum_cannot_hide_old_dex(self):
         for path in delivery.PATHS[delivery.VARIANT]:

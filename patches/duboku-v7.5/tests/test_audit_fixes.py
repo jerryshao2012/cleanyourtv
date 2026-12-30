@@ -7,7 +7,7 @@ import unittest
 PATCH = Path(__file__).resolve().parents[1]
 
 
-def compile_and_run_jvm(test_case, real_sources, stubs, main_class, timeout=30):
+def compile_and_run_jvm(test_case, real_sources, stubs, main_class, timeout=30, check_classes=None):
     if not shutil.which("javac") or not shutil.which("java"):
         test_case.skipTest("JDK not available")
     with tempfile.TemporaryDirectory() as tmp:
@@ -25,6 +25,8 @@ def compile_and_run_jvm(test_case, real_sources, stubs, main_class, timeout=30):
             capture_output=True, text=True,
         )
         test_case.assertEqual(compile_res.returncode, 0, f"javac failed:\n{compile_res.stderr}")
+        if check_classes:
+            check_classes(out)
         run_res = subprocess.run(
             ["java", "-ea", "-cp", str(out), main_class],
             capture_output=True, text=True, timeout=timeout,
@@ -176,6 +178,19 @@ JSON_STUBS = {
 
 
 class DubokuAuditFixesTest(unittest.TestCase):
+    def check_lan_abi(self, out):
+        from test_smali_invoke_abi import _parse_jvm_class_bytes, parse_smali_declaration
+
+        name = "com/supertws/dubokutv/LanSyncManager"
+        java = _parse_jvm_class_bytes((out / (name + ".class")).read_bytes())
+        smali = parse_smali_declaration((PATCH / "smali_classes3" / (name + ".smali")).read_text())
+        self.assertEqual(java.descriptor, smali.descriptor)
+        for kind in ("static_methods", "instance_methods", "static_fields", "instance_fields"):
+            # javac and D8 generate different synthetic accessors and lambdas.
+            def declared(info):
+                return {sig for sig in getattr(info, kind) if not sig[0].startswith(("access$", "lambda$", "$"))}
+            self.assertEqual(declared(java), declared(smali), kind)
+
     def test_item3_udp_send_isolates_global_interface_and_per_port_failures(self):
         stubs = dict(JSON_STUBS)
         stubs.update({
@@ -352,7 +367,7 @@ class DubokuAuditFixesTest(unittest.TestCase):
                 "SyncVersion.java",
             ],
             stubs,
-            "com.supertws.dubokutv.UdpIsolationHarness",
+            "com.supertws.dubokutv.UdpIsolationHarness", check_classes=self.check_lan_abi,
         )
 
     def test_item4_family_identity_losing_offer_does_not_mutate_peers_and_caps_roster(self):
