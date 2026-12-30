@@ -383,8 +383,9 @@ class SyncHardeningFixesTest(unittest.TestCase):
                         public static volatile CountDownLatch enteredNetworkLatch;
                         public static volatile boolean dirty;
                         public static void onNetworkAvailable(Context c) {
-                            if (enteredNetworkLatch != null) enteredNetworkLatch.countDown();
+                            // Capture this run's gate before the caller can reset it for run 2.
                             CountDownLatch latch = blockNetworkLatch;
+                            if (enteredNetworkLatch != null) enteredNetworkLatch.countDown();
                             if (latch != null) { try { latch.await(); } catch (InterruptedException ignored) {} }
                         }
                         public static boolean needsPersistentSync(Context c) { return dirty; }
