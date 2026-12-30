@@ -373,8 +373,16 @@ if [ ! "$ORIG_APK" -ef "$BASE" ]; then
     python3 "$PATCH_DIR/tests/test_smali_invoke_abi.py" --check --require-android-jar "$ORIG_APK" "$PATCH_DIR"
 fi
 
+if [ "${VERIFY_DELIVERY:-0}" = 1 ]; then
+    python3 "$PATCH_DIR/tests/delivery.py"
+fi
 for test_file in "$PATCH_DIR"/tests/test_*.py; do
-    python3 "$test_file"
+    # A stale tracked release must be repairable. Check it at delivery below.
+    if [ "${test_file##*/}" = test_delivery.py ]; then
+        python3 "$test_file" DeliveryFixtures
+    else
+        python3 "$test_file"
+    fi
 done
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/duboku-universal.XXXXXX")"
@@ -716,9 +724,12 @@ cmp "$PATCH_DIR/shim/libdubokushim.v7a.so" <(unzip -p "$WORK/release.apk" "lib/a
 }
 
 OUT_APK="$ROOT/apks/common/Updated独播库TV_v7.5-china.apk"
+python3 "$PATCH_DIR/tests/delivery.py" --candidate "$WORK/release.apk"
 if [ "${VERIFY_DELIVERY:-0}" = 1 ]; then
+    python3 "$PATCH_DIR/tests/delivery.py"
     cmp "$WORK/release.apk" "$OUT_APK"
 else
     cp "$WORK/release.apk" "$OUT_APK"
+    python3 "$PATCH_DIR/tests/delivery.py" --publish "$WORK/release.apk"
 fi
 shasum -a 256 "$OUT_APK"

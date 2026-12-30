@@ -278,7 +278,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 static final String TAG = "";
                 static class Log { static void w(String t, String m) { throw new AssertionError(m); } }
                 static class ProgressSyncJobService {
-                    static void schedule(Context c) { assert !Thread.holdsLock(MARKER_LOCK); }
+                    static int jobs;
+                    static void schedule(Context c) { assert !Thread.holdsLock(MARKER_LOCK); jobs++; }
                 }
                 static final CountDownLatch compared = new CountDownLatch(1);
                 static final CountDownLatch writerReady = new CountDownLatch(1);
@@ -294,6 +295,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 static class SharedPreferences {
                     long revision = 1;
                     boolean dirty = true;
+                    Runnable listener;
                     int reads;
                     final List<String> snapshots = new ArrayList<>();
                     long getLong(String key, long fallback) {
@@ -319,6 +321,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                             dirty = flag;
                             // A crash can leave any one of these writes as the last durable state.
                             snapshots.add(revision + "/" + dirty);
+                            if (listener != null) listener.run();
                         }
                     }
                 }
@@ -337,6 +340,20 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     acknowledgeDirtyRevision(c, -1);
                     assert c.prefs.snapshots.equals(Arrays.asList("1/false", "2/true")) : c.prefs.snapshots;
                     assert c.prefs.dirty;
+
+                    Thread caller = Thread.currentThread();
+                    c.prefs.listener = () -> {
+                        assert Thread.currentThread() == caller;
+                        assert !c.prefs.dirty;
+                        c.prefs.listener = null;
+                        long revision = persistDirtyMarker(c);
+                        assert revision == 3;
+                    };
+                    acknowledgeDirtyRevision(c, 2);
+                    assert c.prefs.revision == 3 && c.prefs.dirty;
+                    assert c.prefs.snapshots.equals(Arrays.asList(
+                        "1/false", "2/true", "2/false", "3/true", "3/true")) : c.prefs.snapshots;
+                    assert ProgressSyncJobService.jobs == 1;
                 }
             }
         """}, "AckRace", timeout=10)
