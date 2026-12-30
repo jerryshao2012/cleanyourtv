@@ -5,9 +5,13 @@ public final class FamilyIdentityTest {
         assert FamilyIdentity.validId("00000000-0000-0000-0000-000000000001");
         assert !FamilyIdentity.validId("not-a-uuid");
         assert !FamilyIdentity.validId("00000000-0000-0000-0000-00000000000A");
-        assert ProgressSnapshot.winsEqualTimestamp(7, 6, 0, 999);
-        assert ProgressSnapshot.winsEqualTimestamp(7, 7, 1001, 1000);
-        assert !ProgressSnapshot.winsEqualTimestamp(6, 7, 9999, 0);
-        assert !ProgressSnapshot.winsEqualTimestamp(7, 7, 1000, 1000);
+
+        // Equal timestamps use the logical counter and device ID, never playback position.
+        String first = "00000000-0000-0000-0000-000000000001";
+        String second = "00000000-0000-0000-0000-000000000002";
+        assert SyncVersion.compare(100, 7, first, 100, 6, second) > 0;
+        assert SyncVersion.compare(100, 7, second, 100, 7, first) > 0;
+        assert SyncVersion.compare(100, 6, second, 100, 7, first) < 0;
+        assert SyncVersion.compare(100, 7, first, 100, 7, first) == 0;
     }
 }
