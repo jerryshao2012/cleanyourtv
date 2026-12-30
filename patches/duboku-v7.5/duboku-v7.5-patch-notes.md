@@ -665,10 +665,11 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
   - `build_universal_apks.sh` 将 `REQUIRE_EXPECTED_TOOLCHAIN` 默认值切换为 `1`（fail-closed）并同步记录 `d8` 版本。
 - **可复现构建验证与分发 APK 同步（ZIP 时间戳归一化）**：`build_universal_apks.sh` 在 `zipalign` 与 `apksigner` 之前将 `$WORK/unsigned.apk` 内所有 ZIP 条目时间戳统一为 `(2008, 2, 29, 0, 0, 0)`（严格保持条目顺序与 `ZIP_STORED`/`ZIP_DEFLATED` 压缩类型），build-tools `34.0.0` 的 `apksigner` 会将同一归一化时间戳继承至 `META-INF/*` 签名条目。已完成 `FamilyPanelFocusListener` 清除、P1/P2/P3 修复并刷新同步当前分发非中国通用包：`apks/common/Updated独播库TV_v7.5.apk` 与 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk` 逐字节一致（`16,184,830` 字节，SHA-256 `54cade831759ebc7b907b748ef2c16caed079ebf71f9774b2a00634f55abc8b3`，v1+v2+v3 签名通过，6 个 DEX / 25,931 类定义 / 25,930 唯一类 / `classes3.dex` `65,455/65,536`（余量 `81`）/ `classes4.dex` `17,096/65,536` / `cleartextTrafficPermitted=0x0` / 0 中国或调试标记 / `FamilyPanelFocusListener` 已清除 / 全部 846 条目统一为 `(2008, 2, 29, 0, 0, 0)`），默认严格 `REQUIRE_EXPECTED_TOOLCHAIN=1` 构建可确定性复现（中国大陆专项包 `apks/common/Updated独播库TV_v7.5-china.apk` 由 `hisense-suzhou` 分支独立构建与维护：`16,188,926` 字节，SHA-256 `e5eb401ecb242eb1d7eae0e1df4baae9655222ef8ebd67b3bcbc0caddb8222cf`，`classes3.dex` `65,508/65,536`（余量 `28`）/ `classes4.dex` `17,096/65,536`，v1+v2+v3 签名通过，全部 846 条目统一为 `(2008, 2, 29, 0, 0, 0)`，二次构建确定性复现）。
 
-## v7.5 同步修复与分发校验（main）
+## v7.5 同步修复与分发校验（main / hisense-suzhou）
 
 - LAN 接收端在事务成功、提前返回和抛出异常时均先结束事务再关闭数据库。云同步使用独立的 MARKER_LOCK 串行更新脏标记和版本号。
 - 恢复原版文件后比对未覆盖资源的内容，允许 attrs.xml 中同一属性的枚举和标志重排。逐文件比对未修改类的完整反汇编结果，覆盖指令、异常处理、注解和静态值。播放器监听器从原包重新打补丁。
 - 反汇编分发包，核对最终播放位置采样、迁移失败重试、待清理删除记录和上述同步修复。未在电视上安装测试。
 - 在补丁目录运行 `VERIFY_DELIVERY=1 bash build_universal_apks.sh`，重新构建并逐字节比对现有分发包，校验时不覆盖文件。
-- 本次 APK SHA-256 为 `9281a2adf9d34394bcd77d05627361eb2d0dde29d79f066dc5a42b3ba547c4c9`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 76。已用方法 ID 为 65504 / 65460。构建源码：`cleanyourtv main 0d935b9d18a0fd09e865295d1b76fe87522b69a6`。
+- 本次 APK SHA-256 为 `9281a2adf9d34394bcd77d05627361eb2d0dde29d79f066dc5a42b3ba547c4c9`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 76。已用方法 ID 为 65504 / 65460。构建源码：`cleanyourtv main f15d975f5d20ac10696a9b1708eacd7c4105a10c`。
+- 本次 APK SHA-256 为 `222c8d9a80b741ca9f9362247b43ebc6fea8ec494ff78e7fc73769d3264896fb`。classes.dex / classes3.dex 剩余方法 ID 为 30 / 23。已用方法 ID 为 65506 / 65513。构建源码：`cleanyourtv hisense-suzhou 5732dfd73eacc51609d472a7ce29dd283019c391`。
