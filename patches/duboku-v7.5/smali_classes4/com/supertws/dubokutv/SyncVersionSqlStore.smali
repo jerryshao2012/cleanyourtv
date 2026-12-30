@@ -324,9 +324,7 @@
 
     .line 32
     :try_start_3a
-    invoke-interface {p0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
-
-    move-result-object v5
+    const/4 v5, 0x0
 
     .line 33
     :goto_3e
@@ -335,6 +333,14 @@
     move-result v6
 
     if-eqz v6, :cond_8a
+
+    if-nez v5, :cleanup_ready
+
+    invoke-interface {p0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+
+    move-result-object v5
+
+    :cleanup_ready
 
     .line 34
     new-instance v6, Ljava/lang/StringBuilder;
@@ -408,7 +414,22 @@
 
     .line 37
     :cond_8a
+    if-eqz v5, :cleanup_done
+
     invoke-interface {v5}, Landroid/content/SharedPreferences$Editor;->commit()Z
+    move-result v6
+
+    if-nez v6, :cleanup_done
+
+    new-instance v5, Ljava/lang/IllegalStateException;
+
+    const-string v6, "sync_cleanup_failed"
+
+    invoke-direct {v5, v6}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
+
+    throw v5
+
+    :cleanup_done
     :try_end_8d
     .catchall {:try_start_3a .. :try_end_8d} :catchall_11f
 

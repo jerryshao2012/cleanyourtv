@@ -242,6 +242,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                 import java.util.*;
                 public class SharedPreferences {
                     private final Map<String,Object> values = new HashMap<>();
+                    public boolean failCommit;
                     public synchronized Map<String,?> getAll() { return new HashMap<>(values); }
                     public synchronized String getString(String k, String d) { return (String) values.getOrDefault(k, d); }
                     public synchronized long getLong(String k, long d) { return values.containsKey(k) ? (Long) values.get(k) : d; }
@@ -252,7 +253,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         public Editor putLong(String k, long v) { put.put(k,v); return this; }
                         public Editor remove(String k) { put.put(k, null); return this; }
                         public void apply() { synchronized (SharedPreferences.this) { values.putAll(put); } }
-                        public boolean commit() { apply(); return true; }
+                        public boolean commit() { if (failCommit) return false; apply(); return true; }
                     }
                 }
             """,
