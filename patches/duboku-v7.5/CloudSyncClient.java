@@ -132,25 +132,31 @@ public final class CloudSyncClient {
         captureVersion++;
     }
 
-    private static void persistDirtyMarker(final Context context) {
-        if (context == null) return;
+    private static long persistDirtyMarker(final Context context) {
+        if (context == null) return -1L;
         try {
             SharedPreferences prefs = context.getApplicationContext()
                     .getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
             synchronized (MARKER_LOCK) {
-                long revision = prefs.getLong("cloudDirtyRevision", 0L);
+                long revision = prefs.getLong("cloudDirtyRevision", 0L) + 1L;
                 // apply() updates memory immediately and queues disk I/O asynchronously.
                 // Callers invoke this only after releasing LOCK; a failed preference
                 // write cannot abort the Room save and the post-save callback retries.
-                prefs.edit().putLong("cloudDirtyRevision", revision + 1L)
+                prefs.edit().putLong("cloudDirtyRevision", revision)
                         .putBoolean("cloudDirty", true).apply();
+                return revision;
             }
         } catch (RuntimeException e) {
             Log.w(TAG, "Dirty marker persistence deferred: " + e.getClass().getSimpleName());
+            return -1L;
         }
     }
 
     public static void markCloudDirty(Context context) {
+        markCloudDirtyRevision(context);
+    }
+
+    static long markCloudDirtyRevision(Context context) {
         initialize(context);
         boolean shouldSchedule = false;
         synchronized (LOCK) {
@@ -159,10 +165,24 @@ public final class CloudSyncClient {
                 shouldSchedule = true;
             }
         }
-        if (shouldSchedule) {
-            persistDirtyMarker(context);
-            ProgressSyncJobService.schedule(context);
+        if (!shouldSchedule) return -1L;
+        long revision = persistDirtyMarker(context);
+        ProgressSyncJobService.schedule(context);
+        return revision;
+    }
+
+    static void acknowledgeDirtyRevision(Context context, long acknowledgedRevision) {
+        if (acknowledgedRevision < 0L) return;
+        SharedPreferences prefs = context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
+        synchronized (MARKER_LOCK) {
+            if (acknowledgedRevision != prefs.getLong("cloudDirtyRevision", 0L)
+                    || !prefs.getBoolean("cloudDirty", false)) return;
+            prefs.edit().putBoolean("cloudDirty", false).apply();
+            if (prefs.getLong("cloudDirtyRevision", 0L) == acknowledgedRevision) return;
+            // A synchronous preference listener can re-enter the marker writer.
+            prefs.edit().putBoolean("cloudDirty", true).apply();
         }
+        ProgressSyncJobService.schedule(context);
     }
 
     public static void onNetworkAvailable(Context context) {

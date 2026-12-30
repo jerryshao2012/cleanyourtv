@@ -249,7 +249,8 @@ def read_dex_classes(zf: zipfile.ZipFile) -> dict[str, list[tuple[str, bytes, by
 
 def read_patch_classes(pdir: Path) -> set[str]:
     classes: set[str] = set()
-    for smali_root in sorted(pdir.glob("smali*")):
+    for part in ("smali", "smali_classes3", "smali_classes4", "smali_classes6"):
+        smali_root = pdir / part
         if not smali_root.is_dir():
             continue
         for smali_file in smali_root.rglob("*.smali"):
@@ -395,7 +396,20 @@ def rel_files(root: Path) -> set[str]:
 
 base_res = rel_files(src_dir / "res")
 orig_res = rel_files(orig_dir / "res")
-patch_res = rel_files(patch_dir / "res")
+# Only files actually copied below may replace decoded baseline inputs.
+resource_overlays = {
+    "res/xml/network_security_config.xml",
+    "res/color/family_sync_button_text.xml",
+    "res/drawable/family_sync_button_focus.xml",
+    "res/drawable/ic_profile_family.xml",
+    "res/drawable/ic_rewind_30_seconds_forward.xml",
+    "res/raw/isrg_root_x1.pem",
+    "res/values/strings.xml",
+    "res/values-zh-rTW/strings.xml",
+    "res/values/family_icon_public.xml",
+    "res/values/public.xml",
+}
+patch_res = {path[4:] for path in resource_overlays if (patch_dir / path).is_file()}
 missing_res = sorted(orig_res - base_res)
 extra_res = sorted(base_res - orig_res - patch_res)
 if missing_res or extra_res:
@@ -431,7 +445,7 @@ if original_listener.is_file():
 # resolved, including instructions, try/catch targets, annotations and fields.
 for original in orig_dir.glob("smali*/**/*.smali"):
     rel = original.relative_to(orig_dir)
-    if (patch_dir / rel).is_file():
+    if rel.parts[0] in ("smali", "smali_classes3", "smali_classes4", "smali_classes6") and (patch_dir / rel).is_file():
         continue
     candidate = src_dir / rel
     if not candidate.is_file() or candidate.read_bytes() != original.read_bytes():

@@ -531,17 +531,7 @@ public class LanSyncManager {
                             if (sPendingProgress.isEmpty()) {
                                 long acknowledgedRevision = sLatestAckedDirtyRevision;
                                 sLatestAckedDirtyRevision = -1L;
-                                CloudSyncClient.initialize(mContext);
-                                android.content.SharedPreferences prefs = mContext.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
-                                if (acknowledgedRevision == prefs.getLong("cloudDirtyRevision", 0L)
-                                        && prefs.getBoolean("cloudDirty", false)) {
-                                    prefs.edit().putBoolean("cloudDirty", false).apply();
-                                    if (prefs.getLong("cloudDirtyRevision", 0L) != acknowledgedRevision) {
-                                        prefs.edit().putBoolean("cloudDirty", true).apply();
-                                        ProgressSyncJobService.schedule(mContext);
-                                    }
-                                    Log.i("R2Sync", "LAN ACK satisfied cloud dirty revision");
-                                }
+                                CloudSyncClient.acknowledgeDirtyRevision(mContext, acknowledgedRevision);
                             }
                         }
                     }
@@ -963,7 +953,7 @@ public class LanSyncManager {
                                                 final SyncVersion committedVersion) {
         if (recordObj == null) return;
         Context context = getAppContext();
-        CloudSyncClient.markCloudDirty(context);
+        final long dirtyRevision = CloudSyncClient.markCloudDirtyRevision(context);
         if (!isLanSyncEnabled()) {
             if (!critical && SyncDecision.requiresCloudUpload(false, false, false)) CloudSyncClient.onCommittedSave(false);
             return;
@@ -978,8 +968,6 @@ public class LanSyncManager {
                     String episodeName = rec.c;
                     long progressMs = rec.d;
                     String messageId = UUID.randomUUID().toString();
-                    long dirtyRevision = context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE)
-                            .getLong("cloudDirtyRevision", 0L);
 
                     synchronized (sSendDedupeLock) {
                         // Only filter if BOTH episode AND progress within 2 seconds are identical
