@@ -12,8 +12,8 @@ DEX_METHOD_LIMIT = 65_536
 DEFAULT_FREE_WARNING = 128
 
 
-def inspect_apk(apk_path, free_warning=DEFAULT_FREE_WARNING):
-    warnings = []
+def method_counts(apk_path):
+    counts = {}
     with zipfile.ZipFile(apk_path) as apk:
         names = sorted(name for name in apk.namelist() if DEX_RE.fullmatch(name))
         if not names:
@@ -25,12 +25,19 @@ def inspect_apk(apk_path, free_warning=DEFAULT_FREE_WARNING):
             method_count = struct.unpack_from("<I", data, 88)[0]
             if method_count > DEX_METHOD_LIMIT:
                 raise ValueError(f"{name}: method_ids_size {method_count} exceeds DEX limit {DEX_METHOD_LIMIT}")
-            free = DEX_METHOD_LIMIT - method_count
-            if free <= free_warning:
-                warnings.append(
-                    f"WARNING: {name}: method_ids_size={method_count}, free={free} "
-                    f"(warning threshold <= {free_warning})"
-                )
+            counts[name] = method_count
+    return counts
+
+
+def inspect_apk(apk_path, free_warning=DEFAULT_FREE_WARNING):
+    warnings = []
+    for name, method_count in method_counts(apk_path).items():
+        free = DEX_METHOD_LIMIT - method_count
+        if free <= free_warning:
+            warnings.append(
+                f"WARNING: {name}: method_ids_size={method_count}, free={free} "
+                f"(warning threshold <= {free_warning})"
+            )
     return warnings
 
 
