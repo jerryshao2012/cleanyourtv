@@ -99,7 +99,9 @@ class DeliveryFixtures(unittest.TestCase):
                 apk.parent.mkdir(parents=True, exist_ok=True)
                 fixture_apk(apk, cloud_dex())
         self.notes = self.repo / delivery.NOTES
-        self.notes.write_text("History\n- 本次 APK SHA-256 为 stale\n")
+        self.notes.write_text("History\n" + "".join(
+            f"- 本次 APK SHA-256 为 stale。构建源码：`cleanyourtv {variant} {self.original}`。\n"
+            for variant in delivery.PATHS))
         self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
 
     def git(self, *args):
@@ -181,8 +183,10 @@ class DeliveryFixtures(unittest.TestCase):
                         delivery.preflight(self.root, candidate)
                     self.assertEqual(snapshot, [file.read_bytes() for file in files])
                 self.manifest.write_bytes(original)
-                with self.assertRaisesRegex(ValueError, "differs from build candidate"):
+                fixture_apk(candidate, cloud_dex(0))
+                with self.assertRaisesRegex(ValueError, "missing static"):
                     delivery.delivery(self.root, candidate)
+                fixture_apk(candidate, cloud_dex())
                 self.assertEqual(before, self.notes.read_bytes())
                 self.assertEqual(original, self.manifest.read_bytes())
 
@@ -222,16 +226,40 @@ class DeliveryFixtures(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing static CloudSyncClient.markCloudDirtyRevision"):
                 delivery.check_markers(apk)
 
-    def test_main_rejects_checksum_matching_stale_china(self):
-        with patch.object(delivery, "VARIANT", "main"):
-            china = self.root / delivery.PATHS["hisense-suzhou"][0]
-            fixture_apk(china, cloud_dex(definitions=1))
-            self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
-            main = self.root / delivery.PATHS["main"][0]
-            for gate, args in ((delivery.delivery, ()), (delivery.preflight, (main,)),
-                               (delivery.delivery, (main,))):
-                with self.assertRaisesRegex(ValueError, "china.apk.*acknowledgeDirtyRevision"):
-                    gate(self.root, *args)
+    def test_recover_both_stale_one_at_a_time(self):
+        for paths in delivery.PATHS.values():
+            for path in paths:
+                fixture_apk(self.root / path, cloud_dex(1))
+        self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
+        candidate = self.root / "candidate.apk"
+        fixture_apk(candidate, cloud_dex())
+        for variant in delivery.PATHS:
+            with patch.object(delivery, "VARIANT", variant):
+                delivery.preflight(self.root, candidate)
+                delivery.delivery(self.root, candidate)
+                if variant == "main":
+                    with self.assertRaisesRegex(ValueError, "china.apk.*acknowledgeDirtyRevision"):
+                        delivery.delivery(self.root)
+        delivery.delivery(self.root)
+
+    def test_late_publish_failure_restores_release(self):
+        candidate = self.root / "candidate.apk"
+        fixture_apk(candidate, cloud_dex())
+        with candidate.open("ab") as stream:
+            stream.write(b"new")
+        files = [self.manifest, self.notes, *(self.root / path for paths in delivery.PATHS.values()
+                                             for path in paths)]
+        snapshot = [file.read_bytes() for file in files]
+        replace = Path.replace
+
+        def fail_notes(source, target):
+            if target == self.notes:
+                raise OSError("notes unavailable")
+            return replace(source, target)
+
+        with patch.object(Path, "replace", fail_notes), self.assertRaisesRegex(OSError, "notes unavailable"):
+            delivery.delivery(self.root, candidate)
+        self.assertEqual(snapshot, [file.read_bytes() for file in files])
 
     def test_matching_checksum_cannot_hide_old_dex(self):
         for path in delivery.PATHS[delivery.VARIANT]:

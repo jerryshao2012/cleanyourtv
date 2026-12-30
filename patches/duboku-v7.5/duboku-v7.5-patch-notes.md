@@ -656,8 +656,8 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
     - 非 DEX / 非 `lib/` / 非 `res/` / 非签名条目：99 个非 `META-INF` 条目（`assets/*`、`firebase/*`、`google/*`、`kotlin/*`、`okhttp3/*` 与 26 个根目录文件）与原包在条目集合和 SHA-256 上完全一致；非签名 `META-INF/*` 仅允许 `apktool` 重建剥离后的空集或与原包完全一致，拒绝任何注入或篡改条目；
     - 解包 `res/` 树一致性：`apktool d` 后核验 `$BASE` 解包 `res/` 零缺失原包资源、零多余陈旧资源，且 `FamilyIdentity.smali` 在 `smali_classes3` 与 `smali_classes6` 逐字节一致；
     - 逐 DEX 类校验与结构签名校验：拒绝除 `FamilyIdentity`（仅限 `classes3.dex` + `classes6.dex` 且一致）外的任何跨 DEX 重复类定义，核验全部未打补丁原包类（`patches/duboku-v7.5/` 与 `n0.smali` 之外）在 DEX 归属与类结构签名上与原包零偏差；`ALLOWED_BASE_LEGACY_CLASSES` 收紧为仅保留 `Lcom/android/tools/r8/annotations/LambdaMethod;`，在 `$BASE` 门禁与构建后校验中均严格禁止已清除的零引用遗留死类 `FamilyPanelFocusListener`；
-  - 发布工具链锁定为 Python 3.14.11（命令 `python3`）、OpenJDK 17.0.21.1（2026-11-17）、apktool 3.0.3、Android build-tools 34.0.0、apksigner 0.9 和该目录下的 D8 8.2.2-dev（构建 `facedf41bbd28b563d1e9e09c5f72d7c5ca598d5`）。脚本通过 `D8_BIN` 指定同一 D8。ABI 检查需要 android.jar，建议使用 platforms/android-34，脚本不校验该文件的精确版本。默认版本不符即停止；`REQUIRE_EXPECTED_TOOLCHAIN=0` 仅允许诊断，版本不符时禁止覆盖分发件。
-  - ZIP 本地头与中央目录统一设置 UTF-8 标志 `0x800`（包括 ASCII 文件名），消除 Python 3.13 与 3.14 的差异。校验及发布前检查所有分发变体的 classes4.dex 静态方法定义；中国版未更新前，即使校验和匹配，整体交付仍会失败。
+  - 发布工具链锁定为 Python 3.13.x 或 3.14.x（默认 `python3`，可用 `PYTHON_BIN=python3.13 bash build_universal_apks.sh` 发布）、OpenJDK 17.0.21.1（2026-11-17）、apktool 3.0.3、Android build-tools 34.0.0、apksigner 0.9 和该目录下的 D8 8.2.2-dev（构建 `facedf41bbd28b563d1e9e09c5f72d7c5ca598d5`）。脚本通过 `D8_BIN` 指定同一 D8。ABI 检查需要 android.jar，建议使用 platforms/android-34，脚本不校验该文件的精确版本。默认版本不符即停止；`REQUIRE_EXPECTED_TOOLCHAIN=0` 仅允许诊断，版本不符时禁止覆盖分发件。
+  - ZIP 本地头与中央目录统一设置 UTF-8 标志 `0x800`（包括 ASCII 文件名），消除 Python 3.13 与 3.14 的差异。跨版本 ZIP 测试在 PATH 中按可用性运行，完整 CI 环境需同时安装 `python3.13` 和 `python3.14`。发布前检查候选包静态方法、清单格式和其他变体校验和。若两版均过期，分别在对应分支依次发布，再在两分支运行 `VERIFY_DELIVERY=1 PYTHON_BIN=python3.14 bash build_universal_apks.sh` 校验所有变体的 classes4.dex 静态方法及本分支构建结果。
   - 构建前后双基包运行 `--require-android-jar` Smali ABI 门禁，并在打包后校验全包 DEX 零悬空 `DubokuCompat` 调用、零非法跨 DEX 重复类、`FamilyPanelFocusListener` 已清除以及 `network_security_config` XML 树一致；
   - `shim/compile_compat.py --check` 支持在临时目录完整执行 `javac` + `d8 --min-api 22` + `apktool` + 双基包 ABI 校验并与仓库 `DubokuCompat.smali` 逐字节比对（不改写文件，漂移时非零退出），由 `tests/test_compile_compat.py` 覆盖。
 - **CloudSyncClient 并发竞态修复（P1/P2）与默认严格工具链门禁（P3）**：
@@ -665,10 +665,11 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
   - `build_universal_apks.sh` 将 `REQUIRE_EXPECTED_TOOLCHAIN` 默认值切换为 `1`（fail-closed）并同步记录 `d8` 版本。
 - **可复现构建验证与分发 APK 同步（ZIP 时间戳归一化）**：`build_universal_apks.sh` 在 `zipalign` 与 `apksigner` 之前将 `$WORK/unsigned.apk` 内所有 ZIP 条目时间戳统一为 `(2008, 2, 29, 0, 0, 0)`（严格保持条目顺序与 `ZIP_STORED`/`ZIP_DEFLATED` 压缩类型），build-tools `34.0.0` 的 `apksigner` 会将同一归一化时间戳继承至 `META-INF/*` 签名条目。已完成 `FamilyPanelFocusListener` 清除、P1/P2/P3 修复并刷新同步当前分发非中国通用包：`apks/common/Updated独播库TV_v7.5.apk` 与 `devices/xiaomi-mibox3/usb-pack/01_独播库TV_v7.5.apk` 逐字节一致（`16,184,830` 字节，SHA-256 `54cade831759ebc7b907b748ef2c16caed079ebf71f9774b2a00634f55abc8b3`，v1+v2+v3 签名通过，6 个 DEX / 25,931 类定义 / 25,930 唯一类 / `classes3.dex` `65,455/65,536`（余量 `81`）/ `classes4.dex` `17,096/65,536` / `cleartextTrafficPermitted=0x0` / 0 中国或调试标记 / `FamilyPanelFocusListener` 已清除 / 全部 846 条目统一为 `(2008, 2, 29, 0, 0, 0)`），默认严格 `REQUIRE_EXPECTED_TOOLCHAIN=1` 构建可确定性复现（中国大陆专项包 `apks/common/Updated独播库TV_v7.5-china.apk` 由 `hisense-suzhou` 分支独立构建与维护：`16,188,926` 字节，SHA-256 `e5eb401ecb242eb1d7eae0e1df4baae9655222ef8ebd67b3bcbc0caddb8222cf`，`classes3.dex` `65,508/65,536`（余量 `28`）/ `classes4.dex` `17,096/65,536`，v1+v2+v3 签名通过，全部 846 条目统一为 `(2008, 2, 29, 0, 0, 0)`，二次构建确定性复现）。
 
-## v7.5 同步修复与分发校验（main）
+## v7.5 同步修复与分发校验（main / hisense-suzhou）
 
 - LAN 接收端在事务成功、提前返回和抛出异常时均先结束事务再关闭数据库。云同步使用独立的 MARKER_LOCK 串行更新脏标记和版本号。
 - 恢复原版文件后比对未覆盖资源的内容，允许 attrs.xml 中同一属性的枚举和标志重排。逐文件比对未修改类的完整反汇编结果，覆盖指令、异常处理、注解和静态值。播放器监听器从原包重新打补丁。
 - 反汇编分发包，核对最终播放位置采样、迁移失败重试、待清理删除记录和上述同步修复。未在电视上安装测试。
 - 在补丁目录运行 `VERIFY_DELIVERY=1 bash build_universal_apks.sh`，重新构建并逐字节比对现有分发包，校验时不覆盖文件。
-- 本次 APK SHA-256 为 `f93148c2892bc2635efb50e8b97380066ce18632164d15a44d6998f323c1c1ef`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 78。
+- 本次 APK SHA-256 为 `9281a2adf9d34394bcd77d05627361eb2d0dde29d79f066dc5a42b3ba547c4c9`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 76。已用方法 ID 为 65504 / 65460。构建源码：`cleanyourtv main f15d975f5d20ac10696a9b1708eacd7c4105a10c`。
+- 本次 APK SHA-256 为 `222c8d9a80b741ca9f9362247b43ebc6fea8ec494ff78e7fc73769d3264896fb`。classes.dex / classes3.dex 剩余方法 ID 为 30 / 23。已用方法 ID 为 65506 / 65513。构建源码：`cleanyourtv hisense-suzhou 5732dfd73eacc51609d472a7ce29dd283019c391`。

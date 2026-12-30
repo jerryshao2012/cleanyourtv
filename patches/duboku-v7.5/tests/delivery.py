@@ -1,5 +1,7 @@
 """Validate tracked Duboku deliveries and record the variant just built."""
 import argparse
+from contextlib import ExitStack
+from tempfile import TemporaryDirectory
 import hashlib
 from pathlib import Path
 import re
@@ -48,11 +50,14 @@ def source_revision(recorded=None):
     return head
 
 
-def render(root, revisions):
+def render(root, revisions, candidate=None):
     lines = []
     for variant, paths in PATHS.items():
         lines.append(f"# cleanyourtv {variant} {revisions[variant]}\n")
-        hashes = {path: hashlib.sha256((root / path).read_bytes()).hexdigest() for path in paths}
+        hashes = {}
+        for path in paths:
+            data = candidate if variant == VARIANT and candidate is not None else (root / path).read_bytes()
+            hashes[path] = hashlib.sha256(data).hexdigest()
         if len(set(hashes.values())) != 1:
             raise ValueError(f"{variant} APK and USB copy differ")
         lines.extend(f"{digest}  {path}\n" for path, digest in hashes.items())
@@ -88,49 +93,50 @@ def release_notes(candidate, revision):
     digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
     line = (f"- 本次 APK SHA-256 为 `{digest}`。classes.dex / classes3.dex 剩余方法 ID 为 {free}。"
             f"已用方法 ID 为 {used}。构建源码：`cleanyourtv {VARIANT} {revision}`。")
-    notes, replacements = re.subn(r"^- 本次 APK SHA-256 为 .*?$", line,
+    notes, replacements = re.subn(rf"^- 本次 APK SHA-256 为 .*构建源码：`cleanyourtv {re.escape(VARIANT)} .*$", line,
                                   (PATCH / NOTES).read_text(), flags=re.MULTILINE)
     if replacements != 1:
         raise ValueError("expected one current APK entry in patch notes")
     return notes
 
 
-def check_variants(root, candidate=None):
-    # render() enforces byte identity of the USB copy with the primary APK.
-    for variant, paths in PATHS.items():
-        apk = candidate if candidate is not None and variant == VARIANT else root / paths[0]
-        check_markers(apk)
-
-
 def preflight(root, candidate):
     revisions = read_manifest(root, rebuilding=True)
-    check_variants(root, candidate)
+    check_markers(candidate)
     revisions[VARIANT] = source_revision()
     return revisions, release_notes(candidate, revisions[VARIANT])
 
 
 def delivery(root, candidate=None):
     manifest = root / MANIFEST
-    tracked = root / PATHS[VARIANT][0]
     if candidate is None:
         revisions = read_manifest(root)
         if manifest.read_bytes() != render(root, revisions):
             raise ValueError(f"{manifest}: checksum or format mismatch")
-        check_variants(root)
+        for paths in PATHS.values():
+            check_markers(root / paths[0])
         source_revision(revisions[VARIANT])
         return
 
     revisions, notes = preflight(root, candidate)
-    if candidate.read_bytes() != tracked.read_bytes():
-        raise ValueError("published APK differs from build candidate")
-    expected = render(root, revisions)
-    tmp = manifest.with_suffix(".sha256.tmp")
-    tmp.write_bytes(expected)
-    tmp.replace(manifest)
-    notes_path = PATCH / NOTES
-    tmp = notes_path.with_suffix(".md.tmp")
-    tmp.write_text(notes)
-    tmp.replace(notes_path)
+    data = candidate.read_bytes()
+    changes = {root / path: data for path in PATHS[VARIANT]}
+    changes[manifest] = render(root, revisions, data)
+    changes[PATCH / NOTES] = notes.encode()
+    # Stage on each destination filesystem. Keep the originals until every
+    # replacement succeeds so a late write failure cannot split a release.
+    with ExitStack() as staging, ExitStack() as rollback:
+        pending = []
+        for target, content in changes.items():
+            folder = Path(staging.enter_context(TemporaryDirectory(dir=target.parent)))
+            new, old = folder / "new", folder / "old"
+            new.write_bytes(content)
+            old.hardlink_to(target)
+            pending.append((target, new, old))
+        for target, new, old in pending:
+            new.replace(target)
+            rollback.callback(old.replace, target)
+        rollback.pop_all()
 
 
 if __name__ == "__main__":
