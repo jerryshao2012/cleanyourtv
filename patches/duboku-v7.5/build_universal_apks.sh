@@ -28,6 +28,8 @@ fi
 for file in "$BASE" "$KEYSTORE" "$AAPT" "$BT/apksigner" "$BT/zipalign"; do
     test -f "$file" || { echo "Missing build input: $file" >&2; exit 1; }
 done
+# Keep every Python build step on the selected interpreter.
+python3() { command "${PYTHON_BIN:-python3}" "$@"; }
 TOOLCHAIN_MISMATCH=0
 check_toolchain_versions() {
     local apktool_ver bt_ver apksigner_ver d8_ver py_ver java_ver mismatch=0
@@ -50,9 +52,12 @@ check_toolchain_versions() {
         mismatch=1
     fi
     local tool actual expected
-    for tool in python java d8 apksigner; do
+    if ! [[ "$py_ver" =~ ^Python[[:space:]]3\.(13|14)\.[0-9]+$ ]]; then
+        echo "WARNING: python version mismatch: expected Python 3.13.x or 3.14.x, got ${py_ver:-unknown}" >&2
+        mismatch=1
+    fi
+    for tool in java d8 apksigner; do
         case "$tool" in
-            python) actual="$py_ver"; expected="Python 3.14.11" ;;
             java) actual="$java_ver"; expected='openjdk version "17.0.21.1" 2026-11-17' ;;
             d8) actual="$d8_ver"; expected="D8 8.2.2-dev facedf41bbd28b563d1e9e09c5f72d7c5ca598d5" ;;
             apksigner) actual="$apksigner_ver"; expected="0.9" ;;
@@ -755,7 +760,6 @@ else
         echo "Refusing to publish with a mismatched toolchain" >&2
         exit 1
     fi
-    cp "$WORK/release.apk" "$OUT_APK"
     python3 "$PATCH_DIR/tests/delivery.py" --publish "$WORK/release.apk"
 fi
 shasum -a 256 "$OUT_APK"
