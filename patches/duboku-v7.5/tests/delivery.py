@@ -85,14 +85,18 @@ def read_manifest(root, rebuilding=False):
     return revisions
 
 
-def release_notes(candidate, revision):
+def release_line(candidate, variant, revision):
     counts = method_counts(candidate)
     names = ("classes.dex", "classes3.dex")
     used = " / ".join(str(counts[name]) for name in names)
     free = " / ".join(str(DEX_METHOD_LIMIT - counts[name]) for name in names)
     digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
-    line = (f"- 本次 APK SHA-256 为 `{digest}`。classes.dex / classes3.dex 剩余方法 ID 为 {free}。"
-            f"已用方法 ID 为 {used}。构建源码：`cleanyourtv {VARIANT} {revision}`。")
+    return (f"- 本次 APK SHA-256 为 `{digest}`。classes.dex / classes3.dex 剩余方法 ID 为 {free}。"
+            f"已用方法 ID 为 {used}。构建源码：`cleanyourtv {variant} {revision}`。")
+
+
+def release_notes(candidate, revision):
+    line = release_line(candidate, VARIANT, revision)
     notes, replacements = re.subn(rf"^- 本次 APK SHA-256 为 .*构建源码：`cleanyourtv {re.escape(VARIANT)} .*$", line,
                                   (PATCH / NOTES).read_text(), flags=re.MULTILINE)
     if replacements != 1:
@@ -116,6 +120,15 @@ def delivery(root, candidate=None):
         for paths in PATHS.values():
             check_markers(root / paths[0])
         source_revision(revisions[VARIANT])
+        # Compare complete records, allowing either order and unrelated history.
+        records = [line for line in (PATCH / NOTES).read_text().splitlines()
+                   if line.startswith("- 本次 APK SHA-256")]
+        for variant, paths in PATHS.items():
+            expected = release_line(root / paths[0], variant, revisions[variant])
+            if records.count(expected) != 1:
+                raise ValueError(f"{NOTES}: expected exactly one matching {variant} record: {expected}")
+        if len(records) != len(PATHS):
+            raise ValueError(f"{NOTES}: unexpected APK record")
         return
 
     revisions, notes = preflight(root, candidate)
