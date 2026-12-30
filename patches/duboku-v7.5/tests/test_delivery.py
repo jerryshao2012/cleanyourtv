@@ -1,6 +1,8 @@
 import hashlib
 import os
 from pathlib import Path
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -40,12 +42,41 @@ class DeliveryEvidence(unittest.TestCase):
                 # Identify the old release independently by its void return type.
                 if ("persistDirtyMarker", "(Landroid/content/Context;)V") in methods:
                     self.assertTrue(required.isdisjoint(methods))
-                    self.assertNotIn(b"markCloudDirtyRevision\0", archive.read("classes3.dex"))
-                    with self.assertRaisesRegex(ValueError, "stale classes3.dex, missing markCloudDirtyRevision"):
+                    with self.assertRaisesRegex(ValueError, "missing static CloudSyncClient.markCloudDirtyRevision"):
                         delivery.check_markers(apk)
                 else:
                     self.assertTrue(required <= methods, required - methods)
                     delivery.check_markers(apk)
+
+
+def cloud_dex(definitions=2, flags=8):
+    # Minimal tables consumed by the ABI parser. Both method IDs and strings
+    # remain present even if class_data omits one or both definitions.
+    strings = [b"Lcom/supertws/dubokutv/CloudSyncClient;", b"Landroid/content/Context;",
+               b"J", b"V", b"markCloudDirtyRevision", b"acknowledgeDirtyRevision"]
+    data = bytearray(252)
+    data[:8] = b"dex\n035\0"
+    struct.pack_into("<12I", data, 56, 6, 112, 4, 136, 2, 152, 0, 0, 2, 176, 1, 192)
+    struct.pack_into("<4I", data, 136, 0, 1, 2, 3)
+    struct.pack_into("<6I", data, 152, 0, 2, 224, 0, 3, 232)
+    struct.pack_into("<HHIHHI", data, 176, 0, 0, 4, 0, 1, 5)
+    struct.pack_into("<8I", data, 192, 0, 0, 0xffffffff, 0, 0, 0, 240, 0)
+    struct.pack_into("<IHHIHH", data, 224, 1, 1, 0, 2, 1, 2)
+    data[240:250] = bytes([0, 0, definitions, 0, 0, flags, 0, 1, flags, 0])
+    for index, value in enumerate(strings):
+        struct.pack_into("<I", data, 112 + index * 4, len(data))
+        data.extend(bytes([len(value)]) + value + b"\0")
+    return data
+
+
+def fixture_apk(path, cloud):
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, count in (("classes.dex", 65521), ("classes3.dex", 65512)):
+            header = bytearray(112)
+            header[:4] = b"dex\n"
+            struct.pack_into("<I", header, 88, count)
+            archive.writestr(name, header + b"markCloudDirtyRevision\0")
+        archive.writestr("classes4.dex", cloud)
 
 
 class DeliveryFixtures(unittest.TestCase):
@@ -66,9 +97,9 @@ class DeliveryFixtures(unittest.TestCase):
             for path in paths:
                 apk = self.root / path
                 apk.parent.mkdir(parents=True, exist_ok=True)
-                with zipfile.ZipFile(apk, "w") as archive:
-                    archive.writestr("classes3.dex", b"markCloudDirtyRevision\0")
-                    archive.writestr("classes4.dex", b"acknowledgeDirtyRevision\0")
+                fixture_apk(apk, cloud_dex())
+        self.notes = self.repo / delivery.NOTES
+        self.notes.write_text("History\n- 本次 APK SHA-256 为 stale\n")
         self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
 
     def git(self, *args):
@@ -95,6 +126,12 @@ class DeliveryFixtures(unittest.TestCase):
                         apk.write(variant.encode())
                 delivery.delivery(self.root, self.root / paths[0])
                 first = self.manifest.read_bytes()
+                notes = self.notes.read_text()
+                self.assertIn(hashlib.sha256((self.root / paths[0]).read_bytes()).hexdigest(), notes)
+                self.assertIn(f"{variant} {revisions[variant]}", notes)
+                self.assertIn("15 / 24", notes)
+                self.assertIn("65521 / 65512", notes)
+                self.assertTrue(notes.startswith("History\n"))
                 expected = []
                 for branch, artifacts in delivery.PATHS.items():
                     expected.append(f"# cleanyourtv {branch} {revisions[branch]}\n")
@@ -106,6 +143,7 @@ class DeliveryFixtures(unittest.TestCase):
                 delivery.delivery(self.root, self.root / paths[0])
                 self.assertEqual(first, self.manifest.read_bytes())
                 delivery.delivery(self.root)
+                self.assertEqual(notes, self.notes.read_text())
 
     def test_reject_changed_sibling_and_usb(self):
         with patch.object(delivery, "VARIANT", "main"):
@@ -117,11 +155,76 @@ class DeliveryFixtures(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "USB"):
                 delivery.delivery(self.root)
 
+    def test_preflight_rejects_bad_sibling_before_copy(self):
+        candidate = self.root / "candidate.apk"
+        fixture_apk(candidate, cloud_dex())
+        with candidate.open("ab") as stream:
+            stream.write(b"new")
+        original = self.manifest.read_bytes()
+        for variant, paths in delivery.PATHS.items():
+            sibling = next(key for key in delivery.PATHS if key != variant)
+            header = f"# cleanyourtv {sibling} {self.original}\n".encode()
+            path = delivery.PATHS[sibling][0]
+            line = next(row for row in original.splitlines(True) if row.endswith(f"  {path}\n".encode()))
+            with patch.object(delivery, "VARIANT", variant):
+                self.manifest.write_bytes(original)
+                before = self.notes.read_bytes()
+                delivery.preflight(self.root, candidate)
+                self.assertEqual(before, self.notes.read_bytes())
+                for bad in (original.replace(header, b""), original.replace(header, header * 2),
+                            original.replace(line, b""), original.replace(line, b"0" * 64 + line[64:]),
+                            original.replace(line, line.rstrip() + b"\r\n"), original + b"extra\n"):
+                    self.manifest.write_bytes(bad)
+                    files = [self.manifest, self.notes, *(self.root / path for path in paths)]
+                    snapshot = [file.read_bytes() for file in files]
+                    with self.assertRaisesRegex(ValueError, "checksum"):
+                        delivery.preflight(self.root, candidate)
+                    self.assertEqual(snapshot, [file.read_bytes() for file in files])
+                self.manifest.write_bytes(original)
+                with self.assertRaisesRegex(ValueError, "differs from build candidate"):
+                    delivery.delivery(self.root, candidate)
+                self.assertEqual(before, self.notes.read_bytes())
+                self.assertEqual(original, self.manifest.read_bytes())
+
+    def test_shell_candidate_failure_stops_before_tracked_copy(self):
+        source = Path(delivery.__file__).resolve().parent
+        patch_dir = self.root / "source/patches/duboku"
+        scripts = patch_dir / "tests"
+        scripts.mkdir(parents=True)
+        for name in ("delivery.py", "verify_dex_method_capacity.py", "test_smali_invoke_abi.py"):
+            shutil.copy(source / name, scripts)
+        shutil.copy(self.notes, patch_dir)
+        candidate = self.root / "release.apk"
+        fixture_apk(candidate, cloud_dex())
+        with candidate.open("ab") as stream:
+            stream.write(b"new")
+        sibling = next(key for key in delivery.PATHS if key != delivery.VARIANT)
+        header = f"# cleanyourtv {sibling} ".encode()
+        self.manifest.write_bytes(self.manifest.read_bytes().replace(header, header + b"invalid"))
+        files = [self.manifest, patch_dir / delivery.NOTES,
+                 *(self.root / path for path in delivery.PATHS[delivery.VARIANT])]
+        snapshot = [file.read_bytes() for file in files]
+        script = (source.parent / "build_universal_apks.sh").read_text()
+        start = script.index('python3 "$PATCH_DIR/tests/delivery.py" --candidate')
+        self.assertNotIn('cp "$WORK/release.apk"', script[:start])
+        result = subprocess.run(["bash", "-ec", script[start:]], capture_output=True, text=True,
+                                env=dict(os.environ, PATCH_DIR=str(patch_dir), ROOT=str(self.root),
+                                         WORK=str(self.root), VERIFY_DELIVERY="0",
+                                         OUT_APK=str(self.root / delivery.PATHS[delivery.VARIANT][0])))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid checksum header", result.stderr)
+        self.assertEqual(snapshot, [file.read_bytes() for file in files])
+
+    def test_marker_strings_and_ids_are_insufficient(self):
+        apk = self.root / "strings.apk"
+        for dex in (cloud_dex(0), cloud_dex(flags=0), cloud_dex().replace(b"J\0", b"I\0")):
+            fixture_apk(apk, dex)
+            with self.assertRaisesRegex(ValueError, "missing static CloudSyncClient.markCloudDirtyRevision"):
+                delivery.check_markers(apk)
+
     def test_matching_checksum_cannot_hide_old_dex(self):
         for path in delivery.PATHS[delivery.VARIANT]:
-            with zipfile.ZipFile(self.root / path, "w") as archive:
-                archive.writestr("classes3.dex", b"markCloudDirtyRevision\0")
-                archive.writestr("classes4.dex", b"obsolete")
+            fixture_apk(self.root / path, cloud_dex(definitions=1))
         self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
         with self.assertRaisesRegex(ValueError, "acknowledgeDirtyRevision"):
             delivery.delivery(self.root)
