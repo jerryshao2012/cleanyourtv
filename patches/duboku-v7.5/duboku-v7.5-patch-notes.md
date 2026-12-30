@@ -671,4 +671,4 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 - 恢复原版文件后比对未覆盖资源的内容，允许 attrs.xml 中同一属性的枚举和标志重排。逐文件比对未修改类的完整反汇编结果，覆盖指令、异常处理、注解和静态值。播放器监听器从原包重新打补丁。
 - 反汇编分发包，核对最终播放位置采样、迁移失败重试、待清理删除记录和上述同步修复。未在电视上安装测试。
 - 在补丁目录运行 `VERIFY_DELIVERY=1 bash build_universal_apks.sh`，重新构建并逐字节比对现有分发包，校验时不覆盖文件。
-- 本次 APK SHA-256 为 `9281a2adf9d34394bcd77d05627361eb2d0dde29d79f066dc5a42b3ba547c4c9`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 76。已用方法 ID 为 65504 / 65460。构建源码：`cleanyourtv main 3add235e3c3062f6882bb8cb2d4dfa045b42e677`。
+- 本次 APK SHA-256 为 `9281a2adf9d34394bcd77d05627361eb2d0dde29d79f066dc5a42b3ba547c4c9`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 76。已用方法 ID 为 65504 / 65460。构建源码：`cleanyourtv main 0d935b9d18a0fd09e865295d1b76fe87522b69a6`。
