@@ -29,7 +29,7 @@ class LanSyncAckTimeoutTest(unittest.TestCase):
         self.assertIn(".field private static final ACK_TIMEOUT_MS:J = 0xbb8L", smali)
         self.assertIn('"Progress ACK received"', smali)
         self.assertIn("->acknowledgeDirtyRevision(Landroid/content/Context;J)V", smali)
-        self.assertRegex(smali, r"(?s)->markCloudDirtyRevision.*?move-result-wide v5.*?invoke-direct/range \{v2 \.\. v7\}, .*?LanSyncManager\$5;-><init>\(ZLjava/lang/Object;J")
+        self.assertRegex(smali, r"(?s)->markCloudDirtyRevision.*?move-result-wide v5.*?invoke-direct/range \{v1 \.\. v6\}, .*?LanSyncManager\$5;-><init>\(ZLjava/lang/Object;Lcom/supertws/dubokutv/SyncVersion;J\)V")
         self.assertIn('"Progress ACK sent"', smali)
         ack_runnable = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$5.smali").read_text()
         self.assertNotIn('"cloudDirtyRevision"', ack_runnable)

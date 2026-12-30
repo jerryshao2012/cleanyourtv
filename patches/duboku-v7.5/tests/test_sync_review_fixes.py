@@ -262,7 +262,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         """}, "Race", timeout=10)
         smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
         body = smali.split(".method private static persistDirtyMarker")[1].split(".end method")[0]
-        self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter p0.*->getLong.*->apply.*monitor-exit p0.*\.catchall.*monitor-exit p0")
+        self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter (v\d+).*->getLong.*->apply.*monitor-exit \1.*monitor-exit \1.*\.catchall")
 
     def test_ack_cannot_persist_a_clean_newer_revision(self):
         source = (PATCH / "CloudSyncClient.java").read_text()
@@ -343,7 +343,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
         body = smali.split(".method static acknowledgeDirtyRevision")[1].split(".end method")[0]
         self.assertNotIn("->LOCK:", body)
-        self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter v6.*->getLong.*->apply.*->getLong.*monitor-exit v6.*\.catchall.*monitor-exit v6")
+        self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter (v\d+).*->getLong.*->apply.*->getLong.*monitor-exit \1.*\.catchall.*monitor-exit \1")
 
     def test_incoming_transaction_cleanup_on_return_and_throw(self):
         source = (PATCH / "LanSyncManager.java").read_text()
