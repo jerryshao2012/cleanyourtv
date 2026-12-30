@@ -28,6 +28,7 @@ fi
 for file in "$BASE" "$KEYSTORE" "$AAPT" "$BT/apksigner" "$BT/zipalign"; do
     test -f "$file" || { echo "Missing build input: $file" >&2; exit 1; }
 done
+TOOLCHAIN_MISMATCH=0
 check_toolchain_versions() {
     local apktool_ver bt_ver apksigner_ver d8_ver py_ver java_ver mismatch=0
     apktool_ver="$("$APKTOOL" --version 2>/dev/null | head -n 1 | tr -d '\r' || true)"
@@ -35,7 +36,7 @@ check_toolchain_versions() {
     apksigner_ver="$("$BT/apksigner" version 2>/dev/null | head -n 1 | tr -d '\r' || true)"
     d8_ver=""
     if [ -x "$BT/d8" ]; then
-        d8_ver="$("$BT/d8" --version 2>/dev/null | head -n 1 | awk '{print $1, $2}' | tr -d '\r' || true)"
+        d8_ver="$("$BT/d8" --version 2>/dev/null | head -n 1 | awk '{print $1, $2, $4}' | tr -d '\r' || true)"
     fi
     py_ver="$(python3 --version 2>&1 | head -n 1 | tr -d '\r' || true)"
     java_ver="$(java -version 2>&1 | head -n 1 | tr -d '\r' || true)"
@@ -48,12 +49,27 @@ check_toolchain_versions() {
         echo "WARNING: build-tools version mismatch: expected $EXPECTED_BUILD_TOOLS_VERSION, got ${bt_ver:-unknown}" >&2
         mismatch=1
     fi
+    local tool actual expected
+    for tool in python java d8 apksigner; do
+        case "$tool" in
+            python) actual="$py_ver"; expected="Python 3.14.11" ;;
+            java) actual="$java_ver"; expected='openjdk version "17.0.21.1" 2026-11-17' ;;
+            d8) actual="$d8_ver"; expected="D8 8.2.2-dev facedf41bbd28b563d1e9e09c5f72d7c5ca598d5" ;;
+            apksigner) actual="$apksigner_ver"; expected="0.9" ;;
+        esac
+        if [ "$actual" != "$expected" ]; then
+            echo "WARNING: $tool version mismatch: expected $expected, got ${actual:-unknown}" >&2
+            mismatch=1
+        fi
+    done
+    TOOLCHAIN_MISMATCH="$mismatch"
     if [ "$mismatch" -ne 0 ] && [ "$REQUIRE_EXPECTED_TOOLCHAIN" != "0" ]; then
-        echo "Refusing build due to toolchain version mismatch (REQUIRE_EXPECTED_TOOLCHAIN=${REQUIRE_EXPECTED_TOOLCHAIN}; set REQUIRE_EXPECTED_TOOLCHAIN=0 to override)" >&2
+        echo "Refusing build due to toolchain version mismatch (REQUIRE_EXPECTED_TOOLCHAIN=${REQUIRE_EXPECTED_TOOLCHAIN}; set REQUIRE_EXPECTED_TOOLCHAIN=0 for diagnostics only)" >&2
         exit 1
     fi
 }
 check_toolchain_versions
+export D8_BIN="$BT/d8"
 cmp "$PATCH_DIR/smali_classes3/com/supertws/dubokutv/FamilyIdentity.smali" \
     "$PATCH_DIR/smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali" || {
     echo "FamilyIdentity dex copies differ; sync classes3 and classes6 before building" >&2
@@ -529,13 +545,19 @@ import os, sys, zipfile
 src_apk, dst_apk = sys.argv[1:3]
 FIXED_DATE_TIME = (2008, 2, 29, 0, 0, 0)
 
+# 3.13 clears flag_bits before writing, 3.14 retains the UTF-8 bit.
+# Force the published encoding in both local and central headers.
+class ApkInfo(zipfile.ZipInfo):
+    def _encodeFilenameFlags(self):
+        return self.filename.encode("utf-8"), self.flag_bits | 0x800
+
 with zipfile.ZipFile(src_apk, "r") as zin, zipfile.ZipFile(dst_apk, "w") as zout:
     for info in zin.infolist():
-        zi = zipfile.ZipInfo(info.filename, date_time=FIXED_DATE_TIME)
+        zi = ApkInfo(info.filename, date_time=FIXED_DATE_TIME)
         zi.compress_type = info.compress_type
         zi.external_attr = info.external_attr
         zi.create_system = info.create_system
-        zi.flag_bits = info.flag_bits & ~0x08
+        zi.flag_bits = 0x800
         zi.comment = info.comment
         zout.writestr(zi, zin.read(info.filename), compress_type=info.compress_type)
 
@@ -729,6 +751,10 @@ if [ "${VERIFY_DELIVERY:-0}" = 1 ]; then
     python3 "$PATCH_DIR/tests/delivery.py"
     cmp "$WORK/release.apk" "$OUT_APK"
 else
+    if [ "$TOOLCHAIN_MISMATCH" != 0 ]; then
+        echo "Refusing to publish with a mismatched toolchain" >&2
+        exit 1
+    fi
     cp "$WORK/release.apk" "$OUT_APK"
     python3 "$PATCH_DIR/tests/delivery.py" --publish "$WORK/release.apk"
 fi

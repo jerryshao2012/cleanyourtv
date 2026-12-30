@@ -95,9 +95,16 @@ def release_notes(candidate, revision):
     return notes
 
 
+def check_variants(root, candidate=None):
+    # render() enforces byte identity of the USB copy with the primary APK.
+    for variant, paths in PATHS.items():
+        apk = candidate if candidate is not None and variant == VARIANT else root / paths[0]
+        check_markers(apk)
+
+
 def preflight(root, candidate):
     revisions = read_manifest(root, rebuilding=True)
-    check_markers(candidate)
+    check_variants(root, candidate)
     revisions[VARIANT] = source_revision()
     return revisions, release_notes(candidate, revisions[VARIANT])
 
@@ -109,7 +116,7 @@ def delivery(root, candidate=None):
         revisions = read_manifest(root)
         if manifest.read_bytes() != render(root, revisions):
             raise ValueError(f"{manifest}: checksum or format mismatch")
-        check_markers(tracked)
+        check_variants(root)
         source_revision(revisions[VARIANT])
         return
 
@@ -137,5 +144,5 @@ if __name__ == "__main__":
         else:
             delivery(ROOT, args.publish)
     except (ValueError, OSError, KeyError, IndexError, struct.error, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
-        raise SystemExit(f"Delivery failed: {exc}. Restore tracked files or rebuild {VARIANT} "
+        raise SystemExit(f"Delivery failed: {exc}. Restore tracked files or rebuild the affected variant "
                          "with VERIFY_DELIVERY=0 bash build_universal_apks.sh")

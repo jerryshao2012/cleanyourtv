@@ -222,6 +222,17 @@ class DeliveryFixtures(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing static CloudSyncClient.markCloudDirtyRevision"):
                 delivery.check_markers(apk)
 
+    def test_main_rejects_checksum_matching_stale_china(self):
+        with patch.object(delivery, "VARIANT", "main"):
+            china = self.root / delivery.PATHS["hisense-suzhou"][0]
+            fixture_apk(china, cloud_dex(definitions=1))
+            self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
+            main = self.root / delivery.PATHS["main"][0]
+            for gate, args in ((delivery.delivery, ()), (delivery.preflight, (main,)),
+                               (delivery.delivery, (main,))):
+                with self.assertRaisesRegex(ValueError, "china.apk.*acknowledgeDirtyRevision"):
+                    gate(self.root, *args)
+
     def test_matching_checksum_cannot_hide_old_dex(self):
         for path in delivery.PATHS[delivery.VARIANT]:
             fixture_apk(self.root / path, cloud_dex(definitions=1))
