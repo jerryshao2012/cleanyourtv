@@ -29,12 +29,14 @@ final class SyncVersionSqlStore {
             try {
                 Cursor deleted = db.rawQuery("SELECT rowName,rowDetail FROM cloud_sync_version_deletions", null);
                 try {
-                    SharedPreferences.Editor cleanup = prefs.edit();
+                    SharedPreferences.Editor cleanup = null;
                     while (deleted.moveToNext()) {
+                        if (cleanup == null) cleanup = prefs.edit();
                         cleanup.remove(ROW + rowKey(deleted.getString(0), deleted.getString(1)))
                                 .remove("used." + rowKey(deleted.getString(0), deleted.getString(1)));
                     }
-                    cleanup.commit();
+                    // Retain the deletion queue until stale mirrors are removed durably.
+                    if (cleanup != null && !cleanup.commit()) throw new IllegalStateException("sync_cleanup_failed");
                 } finally { deleted.close(); }
                 db.execSQL("DELETE FROM cloud_sync_version_deletions");
                 Cursor rows = db.rawQuery("SELECT name,detailPageUrl,modifiedAt FROM records", null);

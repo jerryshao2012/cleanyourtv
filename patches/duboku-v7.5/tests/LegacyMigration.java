@@ -44,8 +44,23 @@ public class LegacyMigration {
         assert count.moveToFirst() && count.getLong(0) == 1;
         count.close();
         ctx.db.execSQL("DROP TRIGGER fail_write");
+        ctx.db.execSQL("INSERT INTO cloud_sync_version_deletions VALUES('deleted','detail')");
+        ctx.db.execSQL("INSERT INTO records VALUES('deleted','detail',45)");
+        ctx.prefs.edit().putString("row." + key("deleted"), valid).apply();
+        ctx.prefs.failCommit = true;
+        try {
+            SyncVersionSqlStore.migrateLegacy(ctx);
+            throw new AssertionError("migration ignored preference cleanup failure");
+        } catch (IllegalStateException e) {
+            assert "sync_cleanup_failed".equals(e.getMessage());
+        }
+        assert ctx.prefs.getString("sql_version_migrated", null) == null;
+        ctx.db = new SQLiteDatabase();
+        ctx.prefs.failCommit = false;
         SyncVersionSqlStore.migrateLegacy(ctx);
+        assert ctx.prefs.getAll().get("row." + key("deleted")) == null;
         assert "1".equals(ctx.prefs.getString("sql_version_migrated", null));
+        ctx.prefs.failCommit = true; // No pending deletions should require no commit.
         ctx.prefs.edit().putString("row." + key("row1"), valid).apply();
         ctx.db = new SQLiteDatabase();
         SyncVersionSqlStore.migrateLegacy(ctx);

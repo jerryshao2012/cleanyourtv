@@ -317,10 +317,10 @@ export async function handleImageProxy(
       continue;
     }
 
-    if (!upstream.ok) {
+    if (upstream.status !== 200) {
       clearTimeout(timer);
       try { await upstream.body?.cancel(); } catch { /* ignore */ }
-      return errorResponse("Upstream error", upstream.status);
+      return errorResponse("Upstream error", upstream.ok ? 502 : upstream.status);
     }
 
     const safeMime = isAllowedImageContentType(upstream.headers.get("content-type"));
@@ -358,6 +358,8 @@ export async function handleImageProxy(
     if (bytes === null) {
       return errorResponse("Image too large", 413);
     }
+
+    if (bytes.byteLength === 0) return errorResponse("Empty image", 502);
 
     return new Response(bytes as BodyInit, {
       status: 200,

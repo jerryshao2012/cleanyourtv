@@ -204,3 +204,27 @@ Deno.test("rejects SVG and non-image responses, enforces size cap and timeout, a
   assertEquals(resTimeout.status, 504);
   assertEquals(resTimeout.headers.get("cache-control"), "no-store");
 });
+
+Deno.test("does not cache empty or partial images as complete GET responses", async () => {
+  for (const [status, body] of [[200, ""], [204, null], [206, "partial"]] as const) {
+    const upstream = (async () => new Response(body, {
+      status, headers: { "Content-Type": "image/jpeg" },
+    })) as typeof fetch;
+    const response = await handleImageProxy(proxyReq("https://image.tmdb.org/x.jpg"), upstream);
+    assertEquals(response.status, 502);
+    assertEquals(response.headers.get("cache-control"), "no-store");
+  }
+});
+
+Deno.test("keeps complete GET and bodyless HEAD image responses cacheable", async () => {
+  for (const method of ["GET", "HEAD"]) {
+    const body = method === "GET" ? "image bytes" : null;
+    const upstream = (async () => new Response(body, {
+      status: 200, headers: { "Content-Type": "image/jpeg" },
+    })) as typeof fetch;
+    const response = await handleImageProxy(proxyReq("https://image.tmdb.org/x.jpg", method), upstream);
+    assertEquals(response.status, 200);
+    assertEquals(response.headers.get("cache-control"), "public, max-age=604800");
+    assertEquals(await response.text(), body ?? "");
+  }
+});
