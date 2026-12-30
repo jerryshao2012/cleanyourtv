@@ -17,6 +17,7 @@
 
 .field private static final CAPTURE_QUEUE:Ljava/util/concurrent/ExecutorService;
 
+.field private static final MARKER_LOCK:Ljava/lang/Object;
 .field private static final LOCK:Ljava/lang/Object;
 
 .field private static final MAX_BODY_BYTES:I = 0x10000
@@ -147,6 +148,12 @@
     sput-object v0, Lcom/supertws/dubokutv/CloudSyncClient;->CAPTURE_QUEUE:Ljava/util/concurrent/ExecutorService;
 
     .line 50
+    new-instance v0, Ljava/lang/Object;
+
+    invoke-direct {v0}, Ljava/lang/Object;-><init>()V
+
+    sput-object v0, Lcom/supertws/dubokutv/CloudSyncClient;->MARKER_LOCK:Ljava/lang/Object;
+
     new-instance v0, Ljava/lang/Object;
 
     invoke-direct {v0}, Ljava/lang/Object;-><init>()V
@@ -2660,6 +2667,11 @@
     const/4 v2, 0x0
     invoke-virtual {v0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
     move-result-object v0
+    sget-object p0, Lcom/supertws/dubokutv/CloudSyncClient;->MARKER_LOCK:Ljava/lang/Object;
+    monitor-enter p0
+    :try_end_0
+    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
+    :marker_start
     const-string v1, "cloudDirtyRevision"
     const-wide/16 v2, 0x0
     invoke-interface {v0, v1, v2, v3}, Landroid/content/SharedPreferences;->getLong(Ljava/lang/String;J)J
@@ -2675,9 +2687,17 @@
     invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
     move-result-object v0
     invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
-    :try_end_0
-    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
+    monitor-exit p0
+    :marker_end
+    .catchall {:marker_start .. :marker_end} :marker_failed
     goto :done
+    :marker_failed
+    move-exception v0
+    monitor-exit p0
+    :rethrow
+    throw v0
+    :rethrow_end
+    .catch Ljava/lang/RuntimeException; {:rethrow .. :rethrow_end} :catch_0
     :catch_0
     move-exception v0
     const-string v1, "R2Sync"

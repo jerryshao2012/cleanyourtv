@@ -47,6 +47,7 @@ public final class CloudSyncClient {
     private static final ExecutorService CAPTURE_QUEUE = new ThreadPoolExecutor(
             1, 1, 0L, TimeUnit.MILLISECONDS,
             new LinkedBlockingQueue<Runnable>(8));
+    private static final Object MARKER_LOCK = new Object();
     private static final Object LOCK = new Object();
     private static final CloudSyncGate READ_GATE = new CloudSyncGate();
     private static boolean readScheduled;
@@ -136,12 +137,14 @@ public final class CloudSyncClient {
         try {
             SharedPreferences prefs = context.getApplicationContext()
                     .getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
-            long revision = prefs.getLong("cloudDirtyRevision", 0L);
-            // apply() updates memory immediately and queues disk I/O asynchronously.
-            // Callers invoke this only after releasing LOCK; a failed preference
-            // write cannot abort the Room save and the post-save callback retries.
-            prefs.edit().putLong("cloudDirtyRevision", revision + 1L)
-                    .putBoolean("cloudDirty", true).apply();
+            synchronized (MARKER_LOCK) {
+                long revision = prefs.getLong("cloudDirtyRevision", 0L);
+                // apply() updates memory immediately and queues disk I/O asynchronously.
+                // Callers invoke this only after releasing LOCK; a failed preference
+                // write cannot abort the Room save and the post-save callback retries.
+                prefs.edit().putLong("cloudDirtyRevision", revision + 1L)
+                        .putBoolean("cloudDirty", true).apply();
+            }
         } catch (RuntimeException e) {
             Log.w(TAG, "Dirty marker persistence deferred: " + e.getClass().getSimpleName());
         }
