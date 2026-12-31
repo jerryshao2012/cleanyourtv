@@ -46,6 +46,9 @@ class PlaybackWriteOrderTest(unittest.TestCase):
         self.assertEqual(commit('id', '28', 200), 1)
         for key in ('id', 'other'):
             self.assertEqual(commit(key, '47', 100), 0)
+            self.assertEqual(commit(key, '47', 200), 0)
+        db.execute(insert, ('alias', 'alias', '47', 90000, 100000, 1, 200, '', 'detail', ''))
+        self.assertEqual(db.execute('SELECT changes()').fetchone(), (0,))
         with self.assertRaises(sqlite3.IntegrityError):
             commit('other', 'bad', 300)
         db.execute("CREATE TRIGGER fail BEFORE DELETE ON records BEGIN SELECT RAISE(ABORT,'fail'); END")
@@ -60,6 +63,12 @@ class PlaybackWriteOrderTest(unittest.TestCase):
             self.assertEqual(db.execute('UPDATE records SET progressInMillis=90000 WHERE ' + where,
                                         ('other', 'show', episode, version)).rowcount, 0)
         self.assertEqual(db.execute('SELECT progressInMillis FROM records').fetchone(), (30000,))
+        db.execute(insert, ('other', 'show', '47', 10000, 100000, 1, 301, '', 'detail', ''))
+        self.assertEqual(db.execute('SELECT progressInMillis FROM records').fetchall(), [(10000,)])
+        self.assertRegex(write, r'(?s)RoomClock;->next.*room/z;->f.*if-eqz v0, :done.*RoomClock;->write.*:done')
+        for player in ('TvVideoPlayerKt$TvVideoPlayer$7$1', 'VideoPlayerKt$VideoPlayer$6$1'):
+            self.assertIn('LanSyncManager;->nextPlaybackRevision()J',
+                          (pkg / 'presentation/screens/videoPlayer' / (player + '.smali')).read_text())
 
 
 if __name__ == '__main__':

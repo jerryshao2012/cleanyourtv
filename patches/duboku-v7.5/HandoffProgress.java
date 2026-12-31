@@ -18,12 +18,30 @@ final class HandoffProgress {
     private final HashMap<String, Record> records = new HashMap<>();
     private static final Pattern NUMBER = Pattern.compile("(\\d+)");
 
+    private final HashMap<String, SyncVersion> latest = new HashMap<>();
+
+    synchronized boolean advance(String name, SyncVersion version) {
+        SyncVersion old = latest.get(name);
+        if (old != null && SyncVersion.compare(version.utcMillis, version.logicalCounter, version.deviceId,
+                old.utcMillis, old.logicalCounter, old.deviceId) <= 0) return false;
+        latest.put(name, version);
+        records.remove(name);
+        return true;
+    }
+
+    synchronized boolean owns(String name, SyncVersion version) {
+        return latest.get(name) == version;
+    }
+
     synchronized void offer(String name, String episode, long position, String url, long modified) {
-        if (name == null || name.isEmpty() || episode == null || episode.isEmpty() || position < 0 || modified <= 0) return;
-        Record previous = records.get(name);
-        if (previous == null || modified > previous.modified || (modified == previous.modified && position > previous.position)) {
+        offer(name, episode, position, url, modified, new SyncVersion(modified, 0, ""));
+    }
+
+    synchronized boolean offer(String name, String episode, long position, String url, long modified, SyncVersion version) {
+        if (name == null || name.isEmpty() || !advance(name, version)) return false;
+        if (episode != null && !episode.isEmpty() && position >= 0)
             records.put(name, new Record(episode, position, url, modified));
-        }
+        return true;
     }
 
     synchronized boolean isCurrent(String name, Record selected) {
@@ -35,8 +53,7 @@ final class HandoffProgress {
     }
 
     synchronized void localCommit(String name, long modified) {
-        Record pending = records.get(name);
-        if (pending != null && pending.modified < modified) records.remove(name);
+        advance(name, new SyncVersion(modified, 0, ""));
     }
 
     synchronized Record select(String name, String episode, long position) {

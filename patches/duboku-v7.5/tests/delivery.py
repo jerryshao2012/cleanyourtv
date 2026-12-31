@@ -1,5 +1,6 @@
 """Validate tracked Duboku deliveries and record the variant just built."""
 import argparse
+import os
 from contextlib import ExitStack
 from tempfile import TemporaryDirectory
 import hashlib
@@ -181,8 +182,48 @@ def sync_sibling_notes(root):
     path.write_text(notes)
 
 
+BUILD_TOOLS = Path(os.environ.get("ANDROID_BUILD_TOOLS", "/opt/homebrew/share/android-commandlinetools/build-tools/34.0.0"))
+SIGNER = "ab5e76e770923e99d6ee84686fa96ba159013941d674456ef2330a9829cbc7ae"
+REQUIRED = {"AndroidManifest.xml", "resources.arsc", "classes.dex", *(f"classes{i}.dex" for i in range(2, 7))}
+for abi in ("armeabi-v7a", "arm64-v8a", "x86", "x86_64"):
+    for lib in ("dubokutv", "androidx.graphics.path", "datastore_shared_counter"):
+        REQUIRED.add(f"lib/{abi}/lib{lib}.so")
+    if abi.startswith("arm"):
+        REQUIRED.add(f"lib/{abi}/libdubokushim.so")
+
+
+def verify_apk(apk):
+    with zipfile.ZipFile(apk) as archive:
+        entries = archive.infolist()
+        if len(entries) != len(set(archive.namelist())):
+            raise ValueError("duplicate APK entries")
+        missing = REQUIRED - {item.filename for item in entries if item.file_size}
+        if missing:
+            raise ValueError(f"missing required APK entries: {sorted(missing)}")
+    certs = subprocess.check_output([BUILD_TOOLS / "apksigner", "verify", "--print-certs", apk], text=True)
+    if re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", certs, re.M) != [SIGNER]:
+        raise ValueError("unexpected APK signer")
+    package = subprocess.check_output([BUILD_TOOLS / "aapt", "dump", "badging", apk], text=True)
+    if not package.startswith("package: name='com.supertws.dubokutv' versionCode='33' versionName='7.5' "):
+        raise ValueError("wrong package or version")
+
+
 def preflight(root, candidate):
+    data = candidate.read_bytes()
+    with TemporaryDirectory() as folder:
+        snapshot = Path(folder) / "candidate.apk"
+        snapshot.write_bytes(data)
+        snapshot.chmod(0o400)
+        revisions, notes = validate_snapshot(root, snapshot)
+    return revisions, notes, data
+
+
+def validate_snapshot(root, candidate):
+    for path in (MANIFEST, PATHS[VARIANT][0], *(f for key in PATHS if key != VARIANT for f in PATHS[key])):
+        if not (root / path).is_file():
+            raise ValueError(f"restore mandatory input before rebuilding: {path}")
     revisions = read_manifest(root, rebuilding=True)
+    verify_apk(candidate)
     check_markers(candidate)
     check_lan_layout(candidate)
     check_variant(candidate, VARIANT)
@@ -211,8 +252,7 @@ def delivery(root, candidate=None):
         validate_notes(root, revisions, (PATCH / NOTES).read_text())
         return
 
-    revisions, notes = preflight(root, candidate)
-    data = candidate.read_bytes()
+    revisions, notes, data = preflight(root, candidate)
     changes = {root / path: data for path in PATHS[VARIANT]}
     changes[manifest] = render(root, revisions, data)
     changes[PATCH / NOTES] = notes.encode()
@@ -224,11 +264,17 @@ def delivery(root, candidate=None):
             folder = Path(staging.enter_context(TemporaryDirectory(dir=target.parent)))
             new, old = folder / "new", folder / "old"
             new.write_bytes(content)
-            old.hardlink_to(target)
+            if target in (root / path for path in PATHS[VARIANT][1:]) and not target.exists():
+                old = None
+            else:
+                old.hardlink_to(target)
             pending.append((target, new, old))
         for target, new, old in pending:
             new.replace(target)
-            rollback.callback(old.replace, target)
+            if old is None:
+                rollback.callback(target.unlink)
+            else:
+                rollback.callback(old.replace, target)
         rollback.pop_all()
 
 
@@ -247,5 +293,5 @@ if __name__ == "__main__":
         else:
             delivery(ROOT, args.publish)
     except (ValueError, OSError, KeyError, IndexError, struct.error, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
-        raise SystemExit(f"Delivery failed: {exc}. Restore tracked files or rebuild the affected variant "
+        raise SystemExit(f"Delivery failed: {exc}. Restore the primary APK, original, manifest and sibling files first. Rebuild "
                          "with VERIFY_DELIVERY=0 bash build_universal_apks.sh")

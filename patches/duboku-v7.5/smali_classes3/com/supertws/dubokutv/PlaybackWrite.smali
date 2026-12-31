@@ -15,11 +15,13 @@
 
 # Room runs this lambda on one connection inside its write transaction.
 .method public final invoke(Ljava/lang/Object;)Ljava/lang/Object;
-    .locals 6
+    .locals 7
     check-cast p1, Lw5/a;
     iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackWrite;->dao:Lpa/d;
     iget-object v0, v0, Lpa/d;->b:Landroidx/work/impl/model/b;
     iget-object v1, p0, Lcom/supertws/dubokutv/PlaybackWrite;->record:Lpa/c;
+    invoke-static {p1, v1}, Lcom/supertws/dubokutv/RoomClock;->next(Lw5/a;Lpa/c;)Lcom/supertws/dubokutv/SyncVersion;
+    move-result-object v6
     invoke-virtual {v0, p1, v1}, Landroidx/room/z;->f(Lw5/a;Ljava/lang/Object;)V
     invoke-static {p1}, Landroidx/room/util/a;->i(Lw5/a;)I
     move-result v0
@@ -46,6 +48,8 @@
     .catchall {:try_start .. :try_end} :failure
     const/4 v3, 0x0
     invoke-static {v2, v3}, Lmc/d;->f(Ljava/lang/AutoCloseable;Ljava/lang/Throwable;)V
+
+    invoke-static {p1, v1, v6}, Lcom/supertws/dubokutv/RoomClock;->write(Lw5/a;Lpa/c;Lcom/supertws/dubokutv/SyncVersion;)V
 
     :done
     invoke-static {v0}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;

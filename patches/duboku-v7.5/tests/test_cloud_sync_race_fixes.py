@@ -39,7 +39,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
         self.assertIn("captureWorkerScheduled:Z", CLIENT_SMALI)
         self.assertIn("latestVersion:J", CLIENT_SMALI)
         self.assertIn("retryVersion:J", CLIENT_SMALI)
-        self.assertIn("const-class v16, Lcom/supertws/dubokutv/LanSyncManager;", CLIENT_SMALI)
+        self.assertRegex(CLIENT_SMALI, r"const-class v\d+, Lcom/supertws/dubokutv/LanSyncManager;")
         marker_smali = CLIENT_SMALI.split(".method private static persistDirtyMarker", 1)[1].split(".end method", 1)[0]
         self.assertIn("SharedPreferences$Editor;->apply()V", marker_smali)
         self.assertNotIn("SharedPreferences$Editor;->commit()Z", marker_smali)
@@ -254,7 +254,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                 "android/database/sqlite/SQLiteDatabase.java": """
                     package android.database.sqlite;
                     import android.database.Cursor;
-                    public class SQLiteDatabase {
+                    public class SQLiteDatabase { public void beginTransaction() {} public void setTransactionSuccessful() {} public void endTransaction() {}
                         public Cursor rawQuery(String sql, String[] args) {
                             return new Cursor() {
                                 public boolean moveToNext() { return false; }
@@ -415,6 +415,19 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(PATCH / name, dst)
 
+            # Instrument only the temporary JVM copy. Block at either completion
+            # boundary until the fake server's ACK has been processed.
+            client = root / "com/supertws/dubokutv/CloudSyncClient.java"
+            code = client.read_text()
+            for anchor, hook in [
+                ("captureCommittedSnapshot(captureContext, urgent, generation, version);", 'RaceTestDriver.barrier("worker");'),
+                ("// Serialize marker writers, but never do preference I/O under LOCK.", 'RaceTestDriver.barrier("marker");'),
+                ("reconcile(generation, sentVersion);", 'RaceTestDriver.acked.countDown();'),
+            ]:
+                self.assertIn(anchor, code)
+                code = code.replace(anchor, anchor + "\n" + hook)
+            client.write_text(code)
+
             driver = root / "com/supertws/dubokutv/RaceTestDriver.java"
             driver.write_text("""
                 package com.supertws.dubokutv;
@@ -482,6 +495,25 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                         @Override public InputStream getErrorStream() { ensureExecuted(); return new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)); }
                     }
 
+                    static volatile String blocked;
+                    static volatile CountDownLatch acked = new CountDownLatch(0);
+                    static volatile CountDownLatch release;
+                    static volatile CountDownLatch entered;
+                    static void barrier(String point) {
+                        if (!point.equals(blocked)) return;
+                        blocked = null;
+                        entered.countDown();
+                        try {
+                            if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError(point);
+                        } catch (InterruptedException e) { throw new AssertionError(e); }
+                    }
+                    static boolean idle(Object lock, Field... flags) throws Exception {
+                        synchronized (lock) {
+                            for (Field flag : flags) if (flag.getBoolean(null)) return false;
+                            return true;
+                        }
+                    }
+
                     static void waitUntil(Callable<Boolean> cond, String msg) throws Exception {
                         long deadline = System.currentTimeMillis() + 5000L;
                         while (System.currentTimeMillis() < deadline) {
@@ -547,7 +579,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
 
                             CloudSyncClient.onCommittedSave(true);
                             if (!put1Entered.await(5, TimeUnit.SECONDS)) throw new AssertionError("P1a: PUT 1 did not enter");
-                            waitUntil(() -> !capPendingF.getBoolean(null) && !capWorkerF.getBoolean(null), "P1a: capture 1 finishes");
+                            waitUntil(() -> idle(lock, capPendingF, capWorkerF), "P1a: capture 1 finishes");
 
                             // Block capture 2 in DB open to simulate process death before save 2 uploads
                             CountDownLatch capture2Entered = new CountDownLatch(1);
@@ -573,7 +605,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             // Trigger save 2 while PUT 1 completes 204
                             CloudSyncClient.onCommittedSave(false);
                             if (!put1Done.await(5, TimeUnit.SECONDS)) throw new AssertionError("P1a: PUT 1 did not finish");
-                            waitUntil(() -> !drainingF.getBoolean(null), "P1a: PUT 1 drain finishes");
+                            waitUntil(() -> idle(lock, drainingF), "P1a: PUT 1 drain finishes");
                             if (heldLockOnDirtyWrite.get()) {
                                 throw new AssertionError("P1a: onCommittedSave wrote cloudDirty=true under LOCK");
                             }
@@ -592,7 +624,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             ctx.onOpenDb = null;
                             CloudSyncClient.cancelPendingCloudSync();
                             capture2Release.countDown();
-                            waitUntil(() -> !capWorkerF.getBoolean(null), "P1a: capture 2 worker exits after cancel");
+                            waitUntil(() -> idle(lock, capWorkerF), "P1a: capture 2 worker exits after cancel");
                             if (!CloudSyncClient.needsPersistentSync(ctx)) {
                                 throw new AssertionError("P1a: Persisted dirty state lost across restart semantics!");
                             }
@@ -610,7 +642,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
 
                             CloudSyncClient.onCommittedSave(true);
                             if (!p1bEntered.await(5, TimeUnit.SECONDS)) throw new AssertionError("P1b: PUT did not enter");
-                            waitUntil(() -> !capPendingF.getBoolean(null), "P1b: capture finishes");
+                            waitUntil(() -> idle(lock, capPendingF), "P1b: capture finishes");
 
                             final AtomicBoolean markHeldLock = new AtomicBoolean(false);
                             prefs.onApply = puts -> {
@@ -622,7 +654,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             prefs.onApply = null;
                             p1bRelease.countDown();
                             if (!p1bDone.await(5, TimeUnit.SECONDS)) throw new AssertionError("P1b: PUT did not finish");
-                            waitUntil(() -> !drainingF.getBoolean(null), "P1b: drain finishes");
+                            waitUntil(() -> idle(lock, drainingF), "P1b: drain finishes");
                             if (markHeldLock.get()) throw new AssertionError("P1b: markCloudDirty wrote cloudDirty under LOCK");
                             if (!prefs.getBoolean("cloudDirty", false) || !CloudSyncClient.needsPersistentSync(ctx)) {
                                 throw new AssertionError("P1b: Older PUT cleared cloudDirty set by markCloudDirty!");
@@ -655,7 +687,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             CloudSyncClient.onCommittedSave(true); // version 2 while capture 1 is in DB
                             cap1Release.countDown();
                             if (!p1cPutDone.await(5, TimeUnit.SECONDS)) throw new AssertionError("P1c: snapshot 1 PUT did not complete");
-                            waitUntil(() -> !capPendingF.getBoolean(null) && !capWorkerF.getBoolean(null) && !drainingF.getBoolean(null),
+                            waitUntil(() -> idle(lock, capPendingF, capWorkerF, drainingF),
                                     "P1c: capture and drain settle");
                             ctx.onOpenDb = null;
                             if (!prefs.getBoolean("cloudDirty", false)) {
@@ -693,7 +725,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             if (capQueue.getQueue().size() != 0) {
                                 throw new AssertionError("P2a: Expected coalesced queue size 0, got " + capQueue.getQueue().size());
                             }
-                            if (!capPendingF.getBoolean(null)) {
+                            if (idle(lock, capPendingF)) {
                                 throw new AssertionError("P2a: Expected current generation capturePending=true");
                             }
 
@@ -702,7 +734,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             if (!p2aPutDone.await(5, TimeUnit.SECONDS)) {
                                 throw new AssertionError("P2a: Current generation capture/upload was dropped or stranded!");
                             }
-                            waitUntil(() -> !capPendingF.getBoolean(null) && !capWorkerF.getBoolean(null) && !drainingF.getBoolean(null),
+                            waitUntil(() -> idle(lock, capPendingF, capWorkerF, drainingF),
                                     "P2a: current generation settles");
                             ctx.onOpenDb = null;
                             if (prefs.getBoolean("cloudDirty", true)) {
@@ -730,10 +762,10 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
 
                             int jobsBefore = scheduler.scheduleCalls.get();
                             CloudSyncClient.onCommittedSave(true); // must reject cleanly, NOT silently strand capturePending
-                            if (capPendingF.getBoolean(null)) {
+                            if (!idle(lock, capPendingF)) {
                                 throw new AssertionError("P2b: capturePending stranded true after executor rejection!");
                             }
-                            if (capWorkerF.getBoolean(null)) {
+                            if (!idle(lock, capWorkerF)) {
                                 throw new AssertionError("P2b: captureWorkerScheduled stranded true after executor rejection!");
                             }
                             if (!prefs.getBoolean("cloudDirty", false)) {
@@ -753,10 +785,35 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
                             if (!p2bPutDone.await(5, TimeUnit.SECONDS)) {
                                 throw new AssertionError("P2b: Recovery upload after executor rejection did not run!");
                             }
-                            waitUntil(() -> !capPendingF.getBoolean(null) && !capWorkerF.getBoolean(null) && !drainingF.getBoolean(null),
+                            waitUntil(() -> idle(lock, capPendingF, capWorkerF, drainingF),
                                     "P2b: recovery settles");
                             if (prefs.getBoolean("cloudDirty", true)) {
                                 throw new AssertionError("P2b: Expected cloudDirty=false after recovery upload");
+                            }
+
+                            for (String point : new String[]{"worker", "marker"}) {
+                                for (boolean newer : new boolean[]{false, true}) {
+                                    SystemClock.nowMs += 60_000L;
+                                    ctx.onOpenDb = null;
+                                    acked = new CountDownLatch(1);
+                                    entered = new CountDownLatch(1);
+                                    release = new CountDownLatch(1);
+                                    blocked = point;
+                                    Thread caller = new Thread(() -> CloudSyncClient.onCommittedSave(true));
+                                    caller.start();
+                                    if (!entered.await(5, TimeUnit.SECONDS) || !acked.await(5, TimeUnit.SECONDS))
+                                        throw new AssertionError("ACK did not precede " + point);
+                                    if (newer) {
+                                        ctx.onOpenDb = () -> { throw new RuntimeException("busy"); };
+                                        CloudSyncClient.onCommittedSave(true);
+                                    }
+                                    release.countDown();
+                                    caller.join(5000);
+                                    if (caller.isAlive()) throw new AssertionError("marker deadlock");
+                                    waitUntil(() -> idle(lock, capPendingF, capWorkerF, drainingF), point);
+                                    if (prefs.getBoolean("cloudDirty", !newer) != newer)
+                                        throw new AssertionError("wrong dirty state " + point + " newer=" + newer);
+                                }
                             }
 
                             System.out.println("ALL_P1_P2_RACE_TESTS_OK");

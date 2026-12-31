@@ -12,6 +12,17 @@
 
 .field private blockedName:Ljava/lang/String;
 
+.field private final blocks:Ljava/util/HashMap;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/HashMap<",
+            "Ljava/lang/String;",
+            "Ljava/lang/Long;",
+            ">;"
+        }
+    .end annotation
+.end field
+
 .field private episode:Ljava/lang/String;
 
 .field private initialized:Z
@@ -38,40 +49,64 @@
 .end method
 
 .method constructor <init>()V
-    .locals 0
+    .locals 1
 
     .line 6
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    .line 11
+    new-instance v0, Ljava/util/HashMap;
+
+    invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
+
+    iput-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocks:Ljava/util/HashMap;
 
     return-void
 .end method
 
 
 # virtual methods
-.method declared-synchronized blocksFlush(Ljava/lang/String;)Z
-    .locals 1
+.method declared-synchronized block(Ljava/lang/String;J)V
+    .locals 2
 
     monitor-enter p0
 
-    .line 53
-    if-eqz p1, :cond_0
+    .line 48
+    if-eqz p1, :cond_1
 
     :try_start_0
-    iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
+    invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
 
-    invoke-virtual {p1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
 
-    move-result p1
-    :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
-
-    if-eqz p1, :cond_0
-
-    const/4 p1, 0x1
+    if-eqz v0, :cond_0
 
     goto :goto_0
 
-    .line 53
+    .line 49
+    :cond_0
+    iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocks:Ljava/util/HashMap;
+
+    invoke-static {p2, p3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
+
+    move-result-object v1
+
+    invoke-virtual {v0, p1, v1}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 50
+    iput-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
+
+    .line 51
+    iput-wide p2, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 52
+    monitor-exit p0
+
+    return-void
+
+    .line 47
     :catchall_0
     move-exception p1
 
@@ -79,14 +114,40 @@
 
     throw p1
 
-    .line 53
-    :cond_0
-    const/4 p1, 0x0
-
+    .line 48
+    :cond_1
     :goto_0
     monitor-exit p0
 
+    return-void
+.end method
+
+.method declared-synchronized blocksFlush(Ljava/lang/String;)Z
+    .locals 1
+
+    monitor-enter p0
+
+    .line 63
+    :try_start_0
+    iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocks:Ljava/util/HashMap;
+
+    invoke-virtual {v0, p1}, Ljava/util/HashMap;->containsKey(Ljava/lang/Object;)Z
+
+    move-result p1
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    monitor-exit p0
+
     return p1
+
+    .line 63
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+
+    throw p1
 .end method
 
 .method declared-synchronized committed(Ljava/lang/String;Ljava/lang/String;J)V
@@ -94,7 +155,7 @@
 
     monitor-enter p0
 
-    .line 65
+    .line 76
     const-wide v5, 0x7fffffffffffffffL
 
     move-object v0, p0
@@ -110,12 +171,12 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 66
+    .line 77
     monitor-exit p0
 
     return-void
 
-    .line 64
+    .line 75
     :catchall_0
     move-exception p1
 
@@ -125,29 +186,19 @@
 .end method
 
 .method declared-synchronized committedIfCurrent(Ljava/lang/String;Ljava/lang/String;JJ)Z
-    .locals 3
+    .locals 0
 
     monitor-enter p0
 
-    .line 69
-    if-eqz p1, :cond_0
-
+    .line 80
     :try_start_0
-    iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
+    invoke-virtual {p0, p1, p5, p6}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->isBlockedByRemote(Ljava/lang/String;J)Z
 
-    invoke-virtual {p1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v0
-
-    if-eqz v0, :cond_0
-
-    iget-wide v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
+    move-result p5
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    cmp-long v2, p5, v0
-
-    if-gtz v2, :cond_0
+    if-eqz p5, :cond_0
 
     monitor-exit p0
 
@@ -155,18 +206,23 @@
 
     return p1
 
-    .line 70
+    .line 81
     :cond_0
     :try_start_1
+    iget-object p5, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocks:Ljava/util/HashMap;
+
+    invoke-virtual {p5, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 82
     iput-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->name:Ljava/lang/String;
 
-    .line 71
+    .line 83
     iput-object p2, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->episode:Ljava/lang/String;
 
-    .line 72
+    .line 84
     iput-wide p3, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->position:J
 
-    .line 73
+    .line 85
     if-eqz p1, :cond_1
 
     iget-object p5, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
@@ -185,7 +241,7 @@
 
     iput-wide p5, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
 
-    .line 74
+    .line 86
     :cond_1
     iget-object p5, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->prefs:Landroid/content/SharedPreferences;
 
@@ -233,7 +289,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 75
+    .line 87
     :cond_2
     monitor-exit p0
 
@@ -241,7 +297,7 @@
 
     return p1
 
-    .line 68
+    .line 79
     :catchall_0
     move-exception p1
 
@@ -255,17 +311,17 @@
 
     monitor-enter p0
 
-    .line 17
+    .line 18
     :try_start_0
     iget-boolean v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->initialized:Z
 
-    if-nez v0, :cond_1
+    if-nez v0, :cond_2
 
     if-nez p1, :cond_0
 
     goto :goto_0
 
-    .line 18
+    .line 19
     :cond_0
     const-string v0, "playback_save_guard"
 
@@ -277,7 +333,7 @@
 
     iput-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->prefs:Landroid/content/SharedPreferences;
 
-    .line 19
+    .line 20
     const-string v0, "name"
 
     const/4 v1, 0x0
@@ -288,7 +344,7 @@
 
     iput-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->name:Ljava/lang/String;
 
-    .line 20
+    .line 21
     iget-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->prefs:Landroid/content/SharedPreferences;
 
     const-string v0, "episode"
@@ -299,7 +355,7 @@
 
     iput-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->episode:Ljava/lang/String;
 
-    .line 21
+    .line 22
     iget-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->prefs:Landroid/content/SharedPreferences;
 
     const-string v0, "position"
@@ -312,7 +368,7 @@
 
     iput-wide v4, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->position:J
 
-    .line 22
+    .line 23
     iget-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->prefs:Landroid/content/SharedPreferences;
 
     const-string v0, "blockedName"
@@ -323,7 +379,7 @@
 
     iput-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
 
-    .line 23
+    .line 24
     iget-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->prefs:Landroid/content/SharedPreferences;
 
     const-string v0, "blockedModified"
@@ -334,26 +390,40 @@
 
     iput-wide v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
 
-    .line 24
+    .line 25
+    iget-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
+
+    if-eqz p1, :cond_1
+
+    iget-object v2, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocks:Ljava/util/HashMap;
+
+    invoke-static {v0, v1}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
+
+    move-result-object v0
+
+    invoke-virtual {v2, p1, v0}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 26
+    :cond_1
     const/4 p1, 0x1
 
     iput-boolean p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->initialized:Z
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 25
+    .line 27
     monitor-exit p0
 
     return-void
 
-    .line 17
-    :cond_1
+    .line 18
+    :cond_2
     :goto_0
     monitor-exit p0
 
     return-void
 
-    .line 16
+    .line 17
     :catchall_0
     move-exception p1
 
@@ -367,19 +437,25 @@
 
     monitor-enter p0
 
-    .line 49
-    if-eqz p1, :cond_0
-
+    .line 59
     :try_start_0
-    iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
+    invoke-virtual {p0, p1}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocksFlush(Ljava/lang/String;)Z
 
-    invoke-virtual {p1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
 
-    move-result p1
+    if-eqz v0, :cond_0
 
-    if-eqz p1, :cond_0
+    iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocks:Ljava/util/HashMap;
 
-    iget-wide v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
+    invoke-virtual {v0, p1}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    check-cast p1, Ljava/lang/Long;
+
+    invoke-virtual {p1}, Ljava/lang/Long;->longValue()J
+
+    move-result-wide v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
@@ -391,15 +467,6 @@
 
     goto :goto_0
 
-    .line 49
-    :catchall_0
-    move-exception p1
-
-    monitor-exit p0
-
-    throw p1
-
-    .line 49
     :cond_0
     const/4 p1, 0x0
 
@@ -407,6 +474,14 @@
     monitor-exit p0
 
     return p1
+
+    .line 59
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+
+    throw p1
 .end method
 
 .method declared-synchronized isDuplicate(Ljava/lang/String;Ljava/lang/String;J)Z
@@ -414,7 +489,7 @@
 
     monitor-enter p0
 
-    .line 28
+    .line 30
     if-eqz p1, :cond_0
 
     if-eqz p2, :cond_0
@@ -430,7 +505,7 @@
 
     iget-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->episode:Ljava/lang/String;
 
-    .line 29
+    .line 31
     invoke-virtual {p2, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result p1
@@ -449,7 +524,7 @@
 
     goto :goto_0
 
-    .line 27
+    .line 29
     :catchall_0
     move-exception p1
 
@@ -457,11 +532,11 @@
 
     throw p1
 
-    .line 29
+    .line 31
     :cond_0
     const/4 p1, 0x0
 
-    .line 28
+    .line 30
     :goto_0
     monitor-exit p0
 
@@ -473,7 +548,7 @@
 
     monitor-enter p0
 
-    .line 33
+    .line 35
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->name:Ljava/lang/String;
 
@@ -489,7 +564,7 @@
 
     return p1
 
-    .line 33
+    .line 35
     :catchall_0
     move-exception p1
 
@@ -503,10 +578,15 @@
 
     monitor-enter p0
 
-    .line 57
+    .line 67
+    :try_start_0
+    iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocks:Ljava/util/HashMap;
+
+    invoke-virtual {v0, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 68
     if-eqz p1, :cond_0
 
-    :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -515,110 +595,46 @@
 
     if-eqz p1, :cond_0
 
-    .line 58
+    .line 69
     const/4 p1, 0x0
 
     iput-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
 
-    .line 59
+    .line 70
     const-wide/16 v0, 0x0
 
     iput-wide v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
 
-    .line 60
-    iget-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->prefs:Landroid/content/SharedPreferences;
-
-    if-eqz p1, :cond_0
-
-    invoke-interface {p1}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
-
-    move-result-object p1
-
-    const-string v0, "blockedName"
-
-    invoke-interface {p1, v0}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object p1
-
-    const-string v0, "blockedModified"
-
-    invoke-interface {p1, v0}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
-
-    move-result-object p1
-
-    invoke-interface {p1}, Landroid/content/SharedPreferences$Editor;->apply()V
+    .line 71
+    invoke-virtual {p0}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->persistBlock()V
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    goto :goto_0
+    .line 73
+    :cond_0
+    monitor-exit p0
 
-    .line 56
+    return-void
+
+    .line 66
     :catchall_0
     move-exception p1
 
     monitor-exit p0
 
     throw p1
-
-    .line 62
-    :cond_0
-    :goto_0
-    monitor-exit p0
-
-    return-void
 .end method
 
-.method declared-synchronized remoteUpdated(Ljava/lang/String;J)V
-    .locals 3
+.method declared-synchronized persistBlock()V
+    .locals 4
 
     monitor-enter p0
 
-    .line 41
-    if-eqz p1, :cond_3
-
+    .line 55
     :try_start_0
-    invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v0
-
-    if-eqz v0, :cond_0
-
-    goto :goto_0
-
-    .line 42
-    :cond_0
-    iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
-
-    invoke-virtual {p1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v0
-
-    if-eqz v0, :cond_1
-
-    iget-wide v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
-    :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
-
-    cmp-long v2, p2, v0
-
-    if-gtz v2, :cond_1
-
-    monitor-exit p0
-
-    return-void
-
-    .line 43
-    :cond_1
-    :try_start_1
-    iput-object p1, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
-
-    .line 44
-    iput-wide p2, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
-
-    .line 45
     iget-object v0, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->prefs:Landroid/content/SharedPreferences;
 
-    if-eqz v0, :cond_2
+    if-eqz v0, :cond_0
 
     invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
 
@@ -626,40 +642,65 @@
 
     const-string v1, "blockedName"
 
-    invoke-interface {v0, v1, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+    iget-object v2, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
 
-    move-result-object p1
+    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
 
-    const-string v0, "blockedModified"
+    move-result-object v0
 
-    invoke-interface {p1, v0, p2, p3}, Landroid/content/SharedPreferences$Editor;->putLong(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;
+    const-string v1, "blockedModified"
 
-    move-result-object p1
+    iget-wide v2, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedModified:J
 
-    invoke-interface {p1}, Landroid/content/SharedPreferences$Editor;->apply()V
-    :try_end_1
-    .catchall {:try_start_1 .. :try_end_1} :catchall_0
+    invoke-interface {v0, v1, v2, v3}, Landroid/content/SharedPreferences$Editor;->putLong(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;
 
-    .line 46
-    :cond_2
+    move-result-object v0
+
+    invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 56
+    :cond_0
     monitor-exit p0
 
     return-void
 
-    .line 40
+    .line 54
+    :catchall_0
+    move-exception v0
+
+    monitor-exit p0
+
+    throw v0
+.end method
+
+.method declared-synchronized remoteUpdated(Ljava/lang/String;J)V
+    .locals 0
+
+    monitor-enter p0
+
+    .line 43
+    :try_start_0
+    invoke-virtual {p0, p1, p2, p3}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->block(Ljava/lang/String;J)V
+
+    .line 44
+    invoke-virtual {p0}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->persistBlock()V
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 45
+    monitor-exit p0
+
+    return-void
+
+    .line 42
     :catchall_0
     move-exception p1
 
     monitor-exit p0
 
     throw p1
-
-    .line 41
-    :cond_3
-    :goto_0
-    monitor-exit p0
-
-    return-void
 .end method
 
 .method declared-synchronized shouldSkip(Ljava/lang/String;Ljava/lang/String;JZ)Z
@@ -667,7 +708,7 @@
 
     monitor-enter p0
 
-    .line 37
+    .line 39
     :try_start_0
     invoke-virtual {p0, p1, p2, p3, p4}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->isDuplicate(Ljava/lang/String;Ljava/lang/String;J)Z
 
@@ -677,11 +718,7 @@
 
     if-nez p5, :cond_0
 
-    if-eqz p1, :cond_0
-
-    iget-object p2, p0, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blockedName:Ljava/lang/String;
-
-    invoke-virtual {p1, p2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {p0, p1}, Lcom/supertws/dubokutv/PlaybackSaveGuard;->blocksFlush(Ljava/lang/String;)Z
 
     move-result p1
     :try_end_0
@@ -705,7 +742,7 @@
 
     return p1
 
-    .line 37
+    .line 39
     :catchall_0
     move-exception p1
 

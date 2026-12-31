@@ -26,7 +26,7 @@ if [ "$ORIG_APK_SHA256" != "$ORIG_APK_EXPECTED_SHA256" ]; then
 fi
 
 for file in "$BASE" "$KEYSTORE" "$AAPT" "$BT/apksigner" "$BT/zipalign"; do
-    test -f "$file" || { echo "Missing build input: $file" >&2; exit 1; }
+    test -f "$file" || { echo "Restore mandatory build input (VERIFY_DELIVERY=0 still requires it): $file" >&2; exit 1; }
 done
 # Keep every Python build step on the selected interpreter.
 python3() { command "${PYTHON_BIN:-python3}" "$@"; }
@@ -505,6 +505,11 @@ done
 # family together after overlay to preserve classes3 method-ID headroom.
 mv "$SRC/smali_classes3/com/supertws/dubokutv/LanSyncManager"*.smali \
    "$SRC/smali_classes4/com/supertws/dubokutv/"
+# Co-locate guard and handoff state with the manager for classes3 headroom.
+for family in HandoffProgress PlaybackSaveGuard; do
+    rm -f "$SRC/smali_classes4/com/supertws/dubokutv/$family"*.smali
+    mv "$SRC/smali_classes3/com/supertws/dubokutv/$family"*.smali "$SRC/smali_classes4/com/supertws/dubokutv/"
+done
 PLAYER_LISTENER="$SRC/smali_classes3/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"
 if [ ! -f "$PLAYER_LISTENER" ]; then
     PLAYER_LISTENER="$SRC/smali_classes4/com/supertws/dubokutv/presentation/screens/videoPlayer/n0.smali"

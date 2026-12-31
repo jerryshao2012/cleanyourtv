@@ -12,6 +12,6 @@ public final class LanSyncManager {
         catch (Exception ignored) { return 0; }
     }
     public static void bumpSyncVersion() { notifications++; }
-    public static void onRemoteProgress(String name, long modified) { }
+    public static void prepareRemote(Context c) {} public static void acceptRemote(String n,String e,long p,String u,long m,SyncVersion v) {handoffs++;} public static void onRemoteProgress(String name, SyncVersion modified) { }
     public static void offerCloudHandoff(String name, String episode, long position, String url, long modified) { handoffs++; }
 }

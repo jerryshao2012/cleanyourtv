@@ -46,7 +46,8 @@ class ResumeAutoNextTest(unittest.TestCase):
         self.assertNotRegex(smali, r"invoke-interface[^\n]*(?:exoplayer/h0|layout/s0|flow/r2);->")
 
         # LAN live handoff wired in IncomingTask (LanSyncManager$2.smali)
-        self.assertIn("LanSyncManager;->applyLiveHandoffIfActive()V", lan2)
+        self.assertIn("LanSyncManager;->onRemoteProgress(", lan2)
+        self.assertIn("LanSyncManager;->applyLiveHandoffIfActive()V", smali)
 
         # Back exit DisposableEffect cleanup in androidx/compose/animation/c.smali
         pswitch0 = anim_c.split(":pswitch_0", 1)[1].split(":pswitch_1", 1)[0]
@@ -307,15 +308,19 @@ class ResumeAutoNextTest(unittest.TestCase):
                             active.state = 3;
                             active.pos = 90_000L;
                             db.savedProgress = 30_000L;
-                            LanSyncManager.onRemoteProgress(va.b, 200L);
-                            LanSyncManager.sHandoff.offer(va.b, va.c, 30_000L, "", 200L);
+                            SyncVersion remote = new SyncVersion(200L, 1, "peer");
+                            synchronized (LanSyncManager.class) {
+                                LanSyncManager.acceptRemote(va.b, va.c, 30_000L, "", 200L, remote);
+                            }
                             LanSyncManager.applyLiveHandoffOnMain();
                             LanSyncManager.onActivityPause(act);
                             assert db.updates == 0 && PlaybackSaveGuard.INSTANCE.blocksFlush(va.b);
                             LanSyncManager.checkSyncOnPlay(active);
                             LanSyncManager.onActivityPause(act);
                             assert db.updates == 1 && !PlaybackSaveGuard.INSTANCE.blocksFlush(va.b);
-                            LanSyncManager.sHandoff.offer(va.b, va.c, 120_000L, "", 201L);
+                            LanSyncManager.onRemoteProgress(va.b, remote);
+                            assert !PlaybackSaveGuard.INSTANCE.blocksFlush(va.b);
+                            LanSyncManager.sHandoff.offer(va.b, va.c, 120_000L, "", 202L);
                             LanSyncManager.checkSyncOnPlay(active);
                             assert active.pos == 120_000L;
                             active.pos = 10_000L;

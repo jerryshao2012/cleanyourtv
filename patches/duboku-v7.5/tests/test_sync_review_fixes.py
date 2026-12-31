@@ -1386,7 +1386,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public Cursor rawQuery(String sql, String[] args) {
                         if (onQuery != null) onQuery.run();
                         return new Cursor() {
-                            @Override public boolean moveToFirst() { return false; }
+                            @Override public boolean moveToFirst() { return sql.startsWith("SELECT utcMillis,logicalCounter,deviceId FROM records JOIN"); }
                             @Override public boolean moveToNext() { return false; }
                             @Override public String getString(int i) { return ""; }
                             @Override public long getLong(int i) { return 0L; }
@@ -1463,7 +1463,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public void onUserPlay(String n) {}
                     public void committed(String n, String e, long p) {}
                     public boolean shouldSkip(String n, String e, long p, boolean playing) { return false; }
-                    public void remoteUpdated(String n, long m) {
+                    public void block(String n,long m){remoteUpdated(n,m);} public void persistBlock(){} public void remoteUpdated(String n, long m) {
                         sawLockHeldInRemoteUpdated |= Thread.holdsLock(LanSyncManager.class);
                         remoteUpdatedCalls++;
                     }
@@ -1720,7 +1720,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         waitUntil(() -> "applied".equals(LanSyncManager.sIncomingProgress.get(claimKey)) && fakeRoom.tracker.calls > 0, "retransmission applied and UI bumped");
                         assert ctx.db.events.equals("begin success end close") : ctx.db.events;
                         if (PlaybackSaveGuard.INSTANCE.remoteUpdatedCalls != 1) throw new AssertionError("Expected onRemoteProgress call");
-                        if (PlaybackSaveGuard.INSTANCE.sawLockHeldInRemoteUpdated) throw new AssertionError("onRemoteProgress ran while holding LanSyncManager.class lock!");
+                        if (!PlaybackSaveGuard.INSTANCE.sawLockHeldInRemoteUpdated) throw new AssertionError("flush block missing inside merge monitor");
                         if (SyncVersionStore.rememberRemoteCalls != 1) throw new AssertionError("Expected rememberRemote call");
                         if (SyncVersionStore.sawLockHeldInRememberRemote) throw new AssertionError("rememberRemote ran while holding LanSyncManager.class lock!");
                         if (fakeRoom.tracker.sawLockHeld) throw new AssertionError("bumpSyncVersion ran while holding LanSyncManager.class lock!");
