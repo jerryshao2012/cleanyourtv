@@ -40,7 +40,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
         self.assertIn("latestVersion:J", CLIENT_SMALI)
         self.assertIn("retryVersion:J", CLIENT_SMALI)
         self.assertRegex(CLIENT_SMALI, r"const-class v\d+, Lcom/supertws/dubokutv/LanSyncManager;")
-        marker_smali = CLIENT_SMALI.split(".method private static persistDirtyMarker", 1)[1].split(".end method", 1)[0]
+        marker_smali = CLIENT_SMALI.split(".method private static persistDirtyMarker(Landroid/content/Context;Z)J", 1)[1].split(".end method", 1)[0]
         self.assertIn("SharedPreferences$Editor;->apply()V", marker_smali)
         self.assertNotIn("SharedPreferences$Editor;->commit()Z", marker_smali)
         startup_smali = CLIENT_SMALI.split(".method public static fetchOnStartup", 1)[1].split(".end method", 1)[0]
