@@ -402,8 +402,13 @@ class SyncHardeningFixesTest(unittest.TestCase):
                         public static int handoffCalls;
                         public static int bumpCalls;
                         public static Context getAppContext() { return appCtx; }
-                        public static void prepareRemote(Context c) {} public static void acceptRemote(String n,String e,long p,String u,long m,SyncVersion v) {offerCloudHandoff(n,e,p,u,m);} public static void onRemoteProgress(String n, SyncVersion m) { remoteProgressCalls++; }
-                        public static void offerCloudHandoff(String n, String e, long p, String u, long m) { handoffCalls++; }
+                        public static void prepareRemote(Context c) {}
+                        public static void acceptRemote(String n,String e,long p,String u,long m,SyncVersion v) {
+                            if (!Thread.holdsLock(LanSyncManager.class)) throw new AssertionError("missing merge lock");
+                            PlaybackSaveGuard.INSTANCE.block(n, m);
+                            handoffCalls++;
+                        }
+                        public static void onRemoteProgress(String n, SyncVersion m) { remoteProgressCalls++; }
                         public static void bumpSyncVersion() { bumpCalls++; }
                         public static void onLanSyncSettingChanged(boolean e) {}
                     }
@@ -426,7 +431,15 @@ class SyncHardeningFixesTest(unittest.TestCase):
                     public final class SyncVersionStore {
                         public static SyncVersion fromJson(JSONObject o) { return null; }
                         public static SyncVersion get(Context c, String n, String d, long m, String dev) { return new SyncVersion(m, 0, dev); }
-                        public static void rememberRemote(Context c, String n, String d, SyncVersion v, String dev) {}
+                        static final java.util.concurrent.CountDownLatch bookkeeping = new java.util.concurrent.CountDownLatch(1);
+                        static final java.util.concurrent.CountDownLatch resume = new java.util.concurrent.CountDownLatch(1);
+                        public static void rememberRemote(Context c, String n, String d, SyncVersion v, String dev) {
+                            if (Thread.holdsLock(LanSyncManager.class)) throw new AssertionError("preference lock");
+                            bookkeeping.countDown();
+                            try {
+                                if (!resume.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError();
+                            } catch (InterruptedException e) { throw new AssertionError(e); }
+                        }
                     }
                 """,
                 "com/supertws/dubokutv/SyncVersionSqlStore.java": """
@@ -510,7 +523,18 @@ class SyncHardeningFixesTest(unittest.TestCase):
                             if (LanSyncManager.remoteProgressCalls != 0) throw new AssertionError("onRemoteProgress called before commit!");
                             if (LanSyncManager.handoffCalls != 0) throw new AssertionError("offerCloudHandoff called on rollback!");
                             // Valid commit invokes onRemoteProgress AFTER commit
-                            CloudSnapshotMerger.merge(new JSONObject().put("records", new JSONArray().put(validRow)));
+                            assert !PlaybackSaveGuard.INSTANCE.blocksFlush("ShowA");
+                            JSONObject snapshot = new JSONObject().put("records", new JSONArray().put(validRow));
+                            Thread merger = new Thread(() -> CloudSnapshotMerger.merge(snapshot));
+                            merger.start();
+                            if (!SyncVersionStore.bookkeeping.await(3, TimeUnit.SECONDS)) throw new AssertionError("no commit");
+                            synchronized (LanSyncManager.class) {
+                                if (!PlaybackSaveGuard.INSTANCE.blocksFlush("ShowA")) throw new AssertionError("pause gap");
+                                PlaybackSaveGuard.INSTANCE.onUserPlay("ShowA");
+                            }
+                            SyncVersionStore.resume.countDown();
+                            merger.join(5000);
+                            assert !PlaybackSaveGuard.INSTANCE.blocksFlush("ShowA");
                             if (LanSyncManager.remoteProgressCalls != 1) throw new AssertionError("Expected 1 onRemoteProgress after commit, got " + LanSyncManager.remoteProgressCalls);
 
                             // Finding 4: Shared progress & URL validation helpers
@@ -562,6 +586,8 @@ class SyncHardeningFixesTest(unittest.TestCase):
             src_files = [
                 str(PATCH / "ProgressSyncJobService.java"),
                 str(PATCH / "CloudSnapshotMerger.java"),
+                str(PATCH / "PlaybackSaveGuard.java"),
+                str(PATCH / "PlaybackEvent.java"),
                 str(PATCH / "FamilyClock.java"),
                 str(PATCH / "SyncClockMath.java"),
                 str(PATCH / "FamilyIdentity.java"),
