@@ -340,3 +340,10 @@ JobScheduler 是最终补传机制，不是休眠前送达保证；任务仍受�
   - 根因：二分锁定 `792ec3d` 引入两处手写 smali 缺陷——`CloudSyncClient.smali:2137` 在非 native 方法 `markCloudDirty` 上误用 `synchronized`（`ACC_SYNCHRONIZED`）而非 `declared-synchronized`，导致 Android 5.1 ART `DexFileVerifier` 类加载期直接拒载崩溃；`LanSyncManager.smali:58` 将 `sLatestAckedDirtyRevision:J` 误插在 `sPendingProgress` 与其泛型 `.annotation` 之间。
   - 修复与验证：移除 `markCloudDirty` 的非法 `synchronized` 修饰符、归位 `LanSyncManager.smali` 字段注解，同步更新 `cleanyourtv` 镜像与 `test_persistent_sync_job.py`。全量 `build_universal_apks.sh` 通过，最终通用 APK（versionCode 33 / 7.5）SHA-256 为 `484cf5f8077695a59bcb96d8d81701c0d0a87e743e550ebd9800f49e8475d7f9`。
   - 四机实测：小米盒子 3（API 22）USB 安装后正常启动；Sony（`<sony-tv-lan-ip>`）、Hisense（`<hisense-tv-lan-ip>`）、小米盒子 5 Max（`<mibox-5max-lan-ip>`）均覆盖安装成功，三台拉取 `base.apk` 哈希均与 `484cf5f8...` 逐字节一致，云端对账 `peers=4 attempted=4 failed=0 success=true`、`Cloud upload succeeded`，LAN 时钟偏差 `751–853ms` 正常，无 `VerifyError` 或崩溃。
+
+## Review80 corrections
+
+- `cloudRequiredRevision` persists critical/fallback cloud work separately from ordinary LAN ACK retirement. Only a successful cloud completion covering its revision retires it; rejected uploads retain it. Capture blocking and process-local recreation cannot remove retry eligibility.
+- Playback samples read the committed global `MAX(modifiedAt)` under the remote merge monitor before allocation and enqueue. Execution never restamps old queued saves; guarded SQL and callback ownership reject older work. The global floor covers a first sample for a new episode after clock skew and reopen.
+- Handoff dispatch claims the selected record after duration/episode lookups. Cross-episode dispatch creates a separate continuation token invalidated by every newer version. Claims release their monitor before player callbacks and never hold the DB monitor across callbacks.
+- Every strict build records the candidate digest, variant, committed source revision and input tree. Standalone candidate publication independently rebuilds and compares the complete signed bytes; an editable sidecar is never accepted as authority. Source cleanliness and revision are checked again before publication staging.
