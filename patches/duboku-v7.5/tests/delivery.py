@@ -158,8 +158,14 @@ def delivery(root, candidate=None):
         revisions = read_manifest(root)
         if manifest.read_bytes() != render(root, revisions):
             raise ValueError(f"{manifest}: checksum or format mismatch")
-        for paths in PATHS.values():
-            check_markers(root / paths[0])
+        # render already verified that each USB copy matches its primary APK.
+        for variant, paths in PATHS.items():
+            apk = root / paths[0]
+            try:
+                check_markers(apk)
+                check_lan_layout(apk)
+            except (ValueError, OSError, KeyError, IndexError, struct.error, zipfile.BadZipFile) as exc:
+                raise ValueError(f"{variant} ({apk}): {exc}") from exc
         source_revision(revisions[VARIANT])
         validate_notes(root, revisions, (PATCH / NOTES).read_text())
         return
