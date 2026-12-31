@@ -74,13 +74,6 @@ check_toolchain_versions() {
     fi
 }
 check_toolchain_versions
-BUILD_INPUT_REVISION="$(python3 - "$PATCH_DIR/tests" <<'REV'
-import sys
-sys.path.insert(0, sys.argv[1])
-import delivery
-print(delivery.source_revision())
-REV
-)"
 export D8_BIN="$BT/d8"
 cmp "$PATCH_DIR/smali_classes3/com/supertws/dubokutv/FamilyIdentity.smali" \
     "$PATCH_DIR/smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali" || {
@@ -413,6 +406,13 @@ for test_file in "$PATCH_DIR"/tests/test_*.py; do
     fi
 done
 
+BUILD_INPUT_REVISION="$(python3 - "$PATCH_DIR/tests" <<'REV'
+import sys
+sys.path.insert(0, sys.argv[1])
+import delivery
+print(delivery.source_revision())
+REV
+)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/duboku-universal.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 SRC="$WORK/source"

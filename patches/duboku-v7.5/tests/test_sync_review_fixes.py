@@ -994,6 +994,19 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                             throw new AssertionError("Permanent 400 left cloudDirty=true");
                         }
 
+                        // A permanent rejection is not delivery of a critical obligation.
+                        CloudSyncClient.markCloudDirty(ctx);
+                        putLatch = new CountDownLatch(1);
+                        CloudSyncClient.enqueueUpload(ctx, new ProgressSnapshot(newFamily, id.deviceId(), 3L, new JSONArray()), true);
+                        if (!putLatch.await(3, TimeUnit.SECONDS)) throw new AssertionError("Expected critical rejection");
+                        waitUntil(() -> !drainingF.getBoolean(null), "critical rejection stops drain");
+                        if (!CloudSyncClient.needsPersistentSync(ctx)) throw new AssertionError("Rejection retired cloud obligation");
+                        putStatus = 204;
+                        putLatch = new CountDownLatch(1);
+                        CloudSyncClient.enqueueUpload(ctx, new ProgressSnapshot(newFamily, id.deviceId(), 3L, new JSONArray()), true);
+                        if (!putLatch.await(3, TimeUnit.SECONDS)) throw new AssertionError("Expected recovery upload");
+                        waitUntil(() -> !CloudSyncClient.needsPersistentSync(ctx), "successful recovery retires critical obligation");
+
                         // 10b: Oversized snapshot exceeding 65536 bytes after fitPayload (local 413)
                         StringBuilder hugeName = new StringBuilder();
                         for (int i = 0; i < 70_000; i++) hugeName.append('a');
