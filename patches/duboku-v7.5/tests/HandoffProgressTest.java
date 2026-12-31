@@ -17,6 +17,18 @@ public class HandoffProgressTest {
         assert p.select("show", "第2集", 0).modified == 30;
         p.localCommit("show", 31);
         assert p.select("show", "第2集", 0) == null;
+        p.offer("show", "2", 90000, "", 200, new SyncVersion(200, 1, "a"));
+        HandoffProgress.Record pending = p.select("show", "1", 0);
+        assert pending != null;
+        p.offer("show", "2", 10000, "", 200, new SyncVersion(200, 2, "a"));
+        assert !p.isCurrent("show", pending);
+        assert p.select("show", "2", 20000) == null;
+        p.applied("show", p.select("show", "2", 0));
+        p.offer("show", "2", 90000, "", 200, new SyncVersion(200, 1, "a"));
+        assert p.select("show", "2", 0) == null;
+        p.localCommit("show", 201);
+        p.offer("show", "2", 90000, "", 200);
+        assert p.select("show", "2", 0) == null;
         System.out.println("Handoff progress tests passed");
     }
 }

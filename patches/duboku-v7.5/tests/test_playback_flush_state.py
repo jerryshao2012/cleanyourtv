@@ -32,9 +32,9 @@ class PlaybackFlushStateTest(unittest.TestCase):
         self.assertIn("Final playback flush skipped: player state=", flush)
 
         event = (PATCH / "smali_classes3/com/supertws/dubokutv/PlaybackEvent.smali").read_text()
-        self.assertLess(flush.index("move-wide/from16 v19, v4"), flush.index("->isDuplicateFinalFlush"))
-        self.assertIn("move-wide v12, v4", flush)
-        self.assertIn("sput-wide v12, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushPosition:J", flush)
+        self.assertLess(flush.index("move-wide/from16 v18, v6"), flush.index("->isDuplicateFinalFlush"))
+        self.assertIn("move-wide/from16 v23, v6", flush)
+        self.assertIn("sput-wide v23, Lcom/supertws/dubokutv/LanSyncManager;->sLastFinalFlushPosition:J", flush)
         self.assertLess(flush.index("->blocksFlush"), flush.index("->update("))
         self.assertIn("id = ? AND name = ? AND episode = ? AND modifiedAt = ?", flush)
         guard = event.split(".method static canFlushFinalPosition(I)Z", 1)[1].split(".end method", 1)[0]

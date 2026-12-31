@@ -15,6 +15,26 @@ import delivery
 
 
 class TrackedDelivery(unittest.TestCase):
+    def test_incomplete_and_wrong_signer(self):
+        source = delivery.ROOT / delivery.PATHS[delivery.VARIANT][0]
+        with tempfile.TemporaryDirectory() as folder:
+            apk = Path(folder) / "candidate.apk"
+            with zipfile.ZipFile(source) as original:
+                for dex_only in (True, False):
+                    with zipfile.ZipFile(apk, "w") as out:
+                        for name in original.namelist():
+                            if name.endswith(".dex") if dex_only else name != "lib/arm64-v8a/libdubokutv.so":
+                                out.writestr(name, original.read(name))
+                    with self.assertRaisesRegex(ValueError, "required APK entries"):
+                        delivery.verify_apk(apk)
+            key = Path(folder) / "wrong.jks"
+            subprocess.run(["keytool", "-genkeypair", "-keystore", key, "-storepass", "android",
+                            "-alias", "wrong", "-keyalg", "RSA", "-dname", "CN=fixture"], check=True)
+            subprocess.run([delivery.BUILD_TOOLS / "apksigner", "sign", "--ks", key,
+                            "--ks-pass", "pass:android", "--out", apk, source], check=True)
+            with self.assertRaisesRegex(ValueError, "unexpected APK signer"):
+                delivery.verify_apk(apk)
+
     def test_current_release(self):
         result = subprocess.run([sys.executable, delivery.__file__], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -104,6 +124,10 @@ def fixture_apk(path, cloud, free=129, misplaced=False, variant=None):
 
 class DeliveryFixtures(unittest.TestCase):
     def setUp(self):
+        # Synthetic DEX tables exercise staging independently of Android signing.
+        check = patch.object(delivery, "verify_apk")
+        check.start()
+        self.addCleanup(check.stop)
         storage = tempfile.TemporaryDirectory()
         self.addCleanup(storage.cleanup)
         self.root = Path(storage.name)
@@ -243,7 +267,7 @@ class DeliveryFixtures(unittest.TestCase):
         files = [self.manifest, self.notes, *(self.root / path for paths in delivery.PATHS.values()
                                              for path in paths)]
         before = [file.read_bytes() for file in files]
-        with patch.object(delivery, "TemporaryDirectory", side_effect=AssertionError("staged files")):
+        with patch.object(Path, "hardlink_to", side_effect=AssertionError("staged files")):
             for operation in (delivery.preflight, delivery.delivery):
                 with self.assertRaisesRegex(ValueError, error):
                     operation(self.root, candidate)
@@ -376,6 +400,24 @@ class DeliveryFixtures(unittest.TestCase):
                     self.notes.write_text(original.replace(line, bad))
                     with self.assertRaisesRegex(ValueError, "patch-notes"):
                         delivery.delivery(self.root)
+
+    def test_missing_usb_rollback_and_repair(self):
+        primary, usb = (self.root / name for name in delivery.PATHS["main"])
+        usb.unlink()
+        replace = Path.replace
+        def fail_manifest(source, dest):
+            if dest == self.manifest:
+                raise OSError("late failure")
+            return replace(source, dest)
+        with patch.object(delivery, "VARIANT", "main"):
+            with patch.object(Path, "replace", fail_manifest), self.assertRaisesRegex(OSError, "late failure"):
+                delivery.delivery(self.root, primary)
+            self.assertFalse(usb.exists())
+            delivery.delivery(self.root, primary)
+            self.assertEqual(primary.read_bytes(), usb.read_bytes())
+            primary.unlink()
+            with self.assertRaisesRegex(ValueError, "restore mandatory"):
+                delivery.delivery(self.root, usb)
 
     def test_publish_failure_restores_release(self):
         self.commit("new inputs")

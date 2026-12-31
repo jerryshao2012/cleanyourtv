@@ -402,7 +402,7 @@ class SyncHardeningFixesTest(unittest.TestCase):
                         public static int handoffCalls;
                         public static int bumpCalls;
                         public static Context getAppContext() { return appCtx; }
-                        public static void onRemoteProgress(String n, long m) { remoteProgressCalls++; }
+                        public static void prepareRemote(Context c) {} public static void acceptRemote(String n,String e,long p,String u,long m,SyncVersion v) {offerCloudHandoff(n,e,p,u,m);} public static void onRemoteProgress(String n, SyncVersion m) { remoteProgressCalls++; }
                         public static void offerCloudHandoff(String n, String e, long p, String u, long m) { handoffCalls++; }
                         public static void bumpSyncVersion() { bumpCalls++; }
                         public static void onLanSyncSettingChanged(boolean e) {}

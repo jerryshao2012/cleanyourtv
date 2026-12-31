@@ -155,7 +155,7 @@ class AuditRound2FixesTest(unittest.TestCase):
 
                     public Cursor rawQuery(String sql, String[] args) {
                         openCursors++;
-                        if (sql.startsWith("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records ORDER BY")) {
+                        if (sql.startsWith("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl, utcMillis, logicalCounter, deviceId FROM records LEFT JOIN")) {
                             return new Cursor() {
                                 boolean closed;
                                 @Override public boolean moveToFirst() { return false; }
@@ -591,7 +591,7 @@ class AuditRound2FixesTest(unittest.TestCase):
             "android/content/SharedPreferences.java": "package android.content; public class SharedPreferences { public String getString(String k, String d) { return d; } public boolean getBoolean(String k, boolean d) { return d; } public long getLong(String k, long d) { return d; } public Editor edit() { return new Editor(); } public static class Editor { public Editor putString(String k, String v){return this;} public Editor putBoolean(String k, boolean v){return this;} public Editor putLong(String k, long v){return this;} public Editor remove(String k){return this;} public void apply(){} public boolean commit(){apply();return true;} } }",
             "android/content/res/Resources.java": "package android.content.res; import java.io.InputStream; public class Resources { public int getIdentifier(String n, String t, String p) { return 0; } public InputStream openRawResource(int i) { return null; } }",
             "android/database/Cursor.java": "package android.database; public interface Cursor { boolean moveToNext(); String getString(int i); long getLong(int i); void close(); }",
-            "android/database/sqlite/SQLiteDatabase.java": "package android.database.sqlite; import android.database.Cursor; public class SQLiteDatabase { public Cursor rawQuery(String s, String[] a) { return null; } public void close() {} }",
+            "android/database/sqlite/SQLiteDatabase.java": "package android.database.sqlite; import android.database.Cursor; public class SQLiteDatabase { public void beginTransaction() {} public void setTransactionSuccessful() {} public void endTransaction() {} public Cursor rawQuery(String s, String[] a) { return null; } public void close() {} }",
             "android/os/Build.java": "package android.os; public class Build { public static final String MANUFACTURER=\"\", BRAND=\"\", MODEL=\"\", DEVICE=\"\", PRODUCT=\"\"; public static final class VERSION { public static final int SDK_INT = 30; } public static final class VERSION_CODES { public static final int LOLLIPOP_MR1 = 22; } }",
             "android/os/SystemClock.java": "package android.os; public class SystemClock { public static long elapsedRealtime() { return 0L; } public static void sleep(long ms) {} }",
             "android/util/Log.java": "package android.util; public class Log { public static int i(String t, String m) { return 0; } public static int w(String t, String m) { return 0; } public static int w(String t, String m, Throwable e) { return 0; } }",

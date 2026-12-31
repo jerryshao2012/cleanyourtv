@@ -520,7 +520,7 @@ class SyncReliabilityFixesTest(unittest.TestCase):
                 "android/database/sqlite/SQLiteDatabase.java": """
                     package android.database.sqlite;
                     import android.database.Cursor;
-                    public class SQLiteDatabase {
+                    public class SQLiteDatabase { public void beginTransaction() {} public void setTransactionSuccessful() {} public void endTransaction() {}
                         public Cursor rawQuery(String sql, String[] args) { return null; }
                         public void close() {}
                     }

@@ -126,12 +126,14 @@ final class SyncVersionSqlStore {
         } finally { cursor.close(); }
     }
 
+    static final String UPSERT = "INSERT OR REPLACE INTO cloud_sync_versions(rowKey,utcMillis,logicalCounter,deviceId,recordModifiedAt,rowName,rowDetail) VALUES(?,?,?,?,?,?,?)";
+
     private static void write(SQLiteDatabase db, String key, SyncVersion version, long recordModifiedAt, String name, String detail) {
-        db.execSQL("INSERT OR REPLACE INTO cloud_sync_versions(rowKey,utcMillis,logicalCounter,deviceId,recordModifiedAt,rowName,rowDetail) VALUES(?,?,?,?,?,?,?)",
+        db.execSQL(UPSERT,
                 new Object[]{key, version.utcMillis, version.logicalCounter, version.deviceId, Math.max(0L, recordModifiedAt), name == null ? "" : name, detail == null ? "" : detail});
     }
 
-    private static String rowKey(String name, String detail) {
+    static String rowKey(String name, String detail) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(((name == null ? "" : name) + "\u0000" + (detail == null ? "" : detail)).getBytes("UTF-8"));
