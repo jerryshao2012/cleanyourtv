@@ -118,6 +118,7 @@ class ResumeAutoNextTest(unittest.TestCase):
                     import android.database.Cursor;
                     public class SQLiteDatabase {
                         public static final int CONFLICT_ABORT = 2;
+                        public long ownerUtc;
                         public int updates; public long savedProgress = 0L;
                         public long savedDuration = 0L;
                         public void beginTransaction() {}
@@ -125,7 +126,7 @@ class ResumeAutoNextTest(unittest.TestCase):
                         public void endTransaction() {}
                         public void execSQL(String s, Object[] a) {}
                         public void close() {}
-                        public int update(String t, ContentValues cv, String w, String[] a) { updates++; return 0; }
+                        public int update(String t, ContentValues cv, String w, String[] a) { updates++; return 1; }
                         public int updateWithOnConflict(String t, ContentValues cv, String w, String[] a, int c) { return 0; }
                         public long insertWithOnConflict(String t, String n, ContentValues cv, int c) { return 0L; }
                         public Cursor rawQuery(final String sql, String[] a) {
@@ -133,8 +134,15 @@ class ResumeAutoNextTest(unittest.TestCase):
                                 boolean first = true;
                                 public boolean moveToFirst() { return savedDuration > 0L || savedProgress > 0L; }
                                 public boolean moveToNext() { return false; }
-                                public String getString(int i) { return ""; }
-                                public long getLong(int i) { return sql.contains("durationInMillis") ? savedDuration : savedProgress; }
+                                public String getString(int i) {
+                                    if (sql.startsWith("SELECT id,name") && (i == 1 || i == 2)) return a[i-1];
+                                    return "";
+                                }
+                                public long getLong(int i) {
+                                    if (sql.startsWith("SELECT utcMillis")) return i == 0 ? ownerUtc : 1;
+                                    if (i == 6) return 200L;
+                                    return sql.contains("durationInMillis") ? savedDuration : savedProgress;
+                                }
                                 public void close() {}
                             };
                         }
@@ -308,6 +316,8 @@ class ResumeAutoNextTest(unittest.TestCase):
                             active.state = 3;
                             active.pos = 90_000L;
                             db.savedProgress = 30_000L;
+                            pa.c delayed = new pa.c("old", va.b, va.c, 40000L, 100000L, 1L, 100L, "", "", "");
+                            LanSyncManager.rememberWrite(delayed, new SyncVersion(100, 1, ""));
                             SyncVersion remote = new SyncVersion(200L, 1, "peer");
                             synchronized (LanSyncManager.class) {
                                 LanSyncManager.acceptRemote(va.b, va.c, 30_000L, "", 200L, remote);
@@ -318,6 +328,10 @@ class ResumeAutoNextTest(unittest.TestCase):
                             LanSyncManager.checkSyncOnPlay(active);
                             LanSyncManager.onActivityPause(act);
                             assert db.updates == 1 && !PlaybackSaveGuard.INSTANCE.blocksFlush(va.b);
+                            db.ownerUtc = 201;
+                            LanSyncManager.onPlaybackSaveCommitted(delayed);
+                            assert !PlaybackSaveGuard.INSTANCE.isDuplicate(va.b, va.c, 40000L);
+                            assert PlaybackSaveGuard.INSTANCE.isDuplicate(va.b, va.c, 90000L);
                             LanSyncManager.onRemoteProgress(va.b, remote);
                             assert !PlaybackSaveGuard.INSTANCE.blocksFlush(va.b);
                             LanSyncManager.sHandoff.offer(va.b, va.c, 120_000L, "", 202L);
@@ -326,6 +340,15 @@ class ResumeAutoNextTest(unittest.TestCase):
                             active.pos = 10_000L;
                             LanSyncManager.checkSyncOnPlay(active);
                             assert active.pos == 10_000L;
+                            pa.c newer = new pa.c("new", "other", "1", 50000L, 100000L, 1L, 301L, "", "", "");
+                            pa.c older = new pa.c("old", "other", "1", 80000L, 100000L, 1L, 300L, "", "", "");
+                            LanSyncManager.rememberWrite(older, new SyncVersion(300, 1, ""));
+                            LanSyncManager.rememberWrite(newer, new SyncVersion(301, 1, ""));
+                            db.ownerUtc = 301;
+                            LanSyncManager.onPlaybackSaveCommitted(newer);
+                            LanSyncManager.onPlaybackSaveCommitted(older);
+                            assert PlaybackSaveGuard.INSTANCE.isDuplicate("other", "1", 50000L);
+                            assert LanSyncManager.nextPlaybackRevision() < LanSyncManager.nextPlaybackRevision();
                         }
                     }
                 """,

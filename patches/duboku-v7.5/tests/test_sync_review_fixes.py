@@ -462,7 +462,27 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             cp = os.pathsep.join(map(str, [root, *paths]))
             sources = [PATCH / name for name in ("SyncVersion.java", "SyncVersionStore.java",
                        "SyncVersionSqlStore.java", "tests/SQLiteDatabase.java", "tests/LegacyMigration.java")]
-            for name, source in self.sql_stubs().items():
+            sources += [PATCH / "RoomClock.java", PATCH / "tests/RoomClockTest.java"]
+            stubs = self.sql_stubs()
+            identity = "com/supertws/dubokutv/FamilyIdentity.java"
+            stubs[identity] = stubs[identity].replace("public static boolean validId", """
+                    static FamilyIdentity get(android.content.Context ctx) { return new FamilyIdentity(); }
+                    String deviceId() { return "local"; }
+                    public static boolean validId""")
+            stubs.update({
+                "w5/a.java": "package w5; public interface a { c r0(String sql); }",
+                "w5/c.java": "package w5; public interface c { void close(); void z(int i,String v); void a(int i,long v); boolean k0(); long getLong(int i); }",
+                "pa/c.java": 'package pa; public class c { public String b="title", i="detail"; public long g; }',
+                "com/supertws/dubokutv/LanSyncManager.java": """
+                    package com.supertws.dubokutv;
+                    class LanSyncManager {
+                        static SyncVersion token;
+                        static void rememberWrite(pa.c row, SyncVersion version) { token = version; }
+                        static android.content.Context getAppContext() { return null; }
+                    }
+                """,
+            })
+            for name, source in stubs.items():
                 target = root / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(source)
@@ -470,6 +490,9 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             subprocess.run(["javac", "-cp", cp, "-d", tmp, *sources], cwd=root, check=True, timeout=30)
             subprocess.run(["java", "-ea", "-cp", cp, "com.supertws.dubokutv.LegacyMigration"],
                            cwd=root, check=True, timeout=30)
+            (root / "room").mkdir()
+            subprocess.run(["java", "-ea", "-cp", cp, "com.supertws.dubokutv.RoomClockTest"],
+                           cwd=root / "room", check=True, timeout=30)
             db = sqlite3.connect((root / "clock.db").as_uri() + "?mode=ro", uri=True)
             try:
                 rows = db.execute("SELECT rowName,rowDetail,utcMillis,logicalCounter,deviceId,recordModifiedAt "
@@ -1463,12 +1486,21 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public void onUserPlay(String n) {}
                     public void committed(String n, String e, long p) {}
                     public boolean shouldSkip(String n, String e, long p, boolean playing) { return false; }
-                    public void block(String n,long m){remoteUpdated(n,m);} public void persistBlock(){} public void remoteUpdated(String n, long m) {
+                    final java.util.concurrent.CountDownLatch notified = new java.util.concurrent.CountDownLatch(1);
+                    final java.util.concurrent.CountDownLatch resumeNotification = new java.util.concurrent.CountDownLatch(1);
+                    public void persistBlock() {
+                        if (Thread.holdsLock(LanSyncManager.class)) throw new AssertionError("preference lock");
+                        notified.countDown();
+                        try {
+                            if (!resumeNotification.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError();
+                        } catch (InterruptedException e) { throw new AssertionError(e); }
+                    }
+                    public void block(String n, long m) {
                         sawLockHeldInRemoteUpdated |= Thread.holdsLock(LanSyncManager.class);
                         remoteUpdatedCalls++;
                     }
                     public boolean isNewPlaybackEvent(String n, String e) { return false; }
-                    public boolean blocksFlush(String n) { return false; } public boolean committedIfCurrent(String n, String e, long p, long m) { return true; }
+                    public boolean blocksFlush(String n) { return remoteUpdatedCalls > 0; } public boolean committedIfCurrent(String n, String e, long p, long m) { return true; }
                 }
             """,
             "com/supertws/dubokutv/ProgressSyncJobService.java": "package com.supertws.dubokutv; import android.content.Context; public final class ProgressSyncJobService { static void schedule(Context c) {} }",
@@ -1717,6 +1749,12 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
 
                         // Retransmission of same messageId now succeeds!
                         handle.invoke(mgr, progressPacket, "127.0.0.1");
+                        assert PlaybackSaveGuard.INSTANCE.notified.await(3, TimeUnit.SECONDS);
+                        synchronized (LanSyncManager.class) {
+                            assert ctx.db.events.equals("begin success end close");
+                            assert PlaybackSaveGuard.INSTANCE.blocksFlush("TestDrama");
+                        }
+                        PlaybackSaveGuard.INSTANCE.resumeNotification.countDown();
                         waitUntil(() -> "applied".equals(LanSyncManager.sIncomingProgress.get(claimKey)) && fakeRoom.tracker.calls > 0, "retransmission applied and UI bumped");
                         assert ctx.db.events.equals("begin success end close") : ctx.db.events;
                         if (PlaybackSaveGuard.INSTANCE.remoteUpdatedCalls != 1) throw new AssertionError("Expected onRemoteProgress call");
