@@ -675,5 +675,13 @@ Sony 与 Hisense 真机验证：同集暂停约 16:40，收到约 16:57 后按 O
 - 两种播放器在排队前分配递增时间戳。Room 和暂停保存分别在同一事务内写入进度和逻辑时钟。相同时间戳的冲突写入被拒绝，延迟回调需核对数据库中的记录和版本。
 - 云端上传完成、快照捕获完成和脏标记写入后均核对本次保存版本，避免旧请求清除新保存的标记。
 - 候选包和直接发布均检查同一份 APK 的包名、版本、必需文件和签名证书。缺少小米 USB 副本时可重新生成，后续替换失败会撤销新副本。构建前需先恢复主包、原包、校验清单和另一变体的分发件。多文件回滚仅处理运行期异常，不能保证断电恢复。
-- 本次 APK SHA-256 为 `06f8a157ce1986634a47111812f15b8062af6764d90f322af98cc95277c84a13`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 226。已用方法 ID 为 65504 / 65310。构建源码：`cleanyourtv main 259263b4769a7cde99b006d4c69242458e2c1950`。
-- 本次 APK SHA-256 为 `ecd124df6b1e0d5ff5a7d8e20bc33ed74100fa5c3f8d6639e060af18257057a0`。classes.dex / classes3.dex 剩余方法 ID 为 30 / 170。已用方法 ID 为 65506 / 65366。构建源码：`cleanyourtv hisense-suzhou 912bf22073a578d3fd64ace7f4c9e85c9314aeb7`。
+- 本次 APK SHA-256 为 `3b83ad84976e7b9dbec66c199e6855b13a253c783e394c2f15c515574257d3a6`。classes.dex / classes3.dex 剩余方法 ID 为 32 / 226。已用方法 ID 为 65504 / 65310。构建源码：`cleanyourtv main 4621c580ab0d3979614a92b63f46a0543ef7fa63`。
+- 本次 APK SHA-256 为 `3e70f888b9425314ad1e29cc51942a2dae58affbd1b0144bd578d5b8fd120c0f`。classes.dex / classes3.dex 剩余方法 ID 为 30 / 170。已用方法 ID 为 65506 / 65366。构建源码：`cleanyourtv hisense-suzhou 0cb355904f0ce2bb6b88925a114770628f29bd02`。
+
+## Review80 reliability and release verification
+
+- Critical and fallback cloud obligations use an atomically persisted required watermark. Ordinary pre-save and LAN ACK bookkeeping remain separate; only successful cloud delivery covering the watermark clears it, including after blocked capture and process-local recreation. Permanent rejection retains required work.
+- Samples allocate above the committed global database floor under the remote merge monitor, before enqueueing. New episodes survive backward clock skew and reopen; old queued writes and reversed callbacks cannot displace an intervening remote update.
+- Handoff side effects claim current ownership after blocking lookups. Cross-episode continuation has its own invalidatable token; callbacks execute outside database and handoff monitors.
+- Builds bind immutable candidate digest, variant, source revision and input tree. Standalone publication independently rebuilds and compares the complete signed APK, ignoring mutable sidecars as authority. A method-body-only drift fixture checks rejection before any release mutation.
+- Strict pinned-toolchain full suites pass: 158 main tests and 162 China tests, with the pinned on-disk migration/reopen regression enabled. Both signed variants reproduce byte for byte; final ABI and decoded shared-code parity checks pass. Host-side checks only; no TV installation, deployment or live sync.
