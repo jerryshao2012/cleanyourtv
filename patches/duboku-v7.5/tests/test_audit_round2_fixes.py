@@ -479,17 +479,20 @@ class AuditRound2FixesTest(unittest.TestCase):
                         if (db.openCursors != 0) throw new AssertionError("respondAllRecords leaked cursor: " + db.openCursors);
                         db.throwInRespondCursor = false;
 
-                        // === Item 10: CloudSnapshotMerger invokes onRemoteProgress once (not twice via offerCloudHandoff) ===
+                        // === Item 10: Delayed remote notification cannot undo user play ===
                         qa.f0 activeAddr = new qa.f0();
                         activeAddr.b = "ShowA"; activeAddr.c = "第4集";
                         LanSyncManager.sActiveVideoAddress = activeAddr;
                         PlaybackSaveGuard.INSTANCE.initialize(ctx);
-                        PlaybackSaveGuard.INSTANCE.remoteUpdated("ShowA", 0L);
-                        // Verify offerCloudHandoff does NOT invoke PlaybackSaveGuard.remoteUpdated (CloudSnapshotMerger already did)
+                        SyncVersion accepted = new SyncVersion(999_999L, 1L, "peer");
+                        synchronized (LanSyncManager.class) {
+                            LanSyncManager.acceptRemote("ShowA", "第4集", 6000L, "", 999_999L, accepted);
+                        }
+                        assert PlaybackSaveGuard.INSTANCE.blocksFlush("ShowA");
                         PlaybackSaveGuard.INSTANCE.onUserPlay("ShowA");
-                        LanSyncManager.offerCloudHandoff("ShowA", "第4集", 6000L, "", 999_999L);
+                        LanSyncManager.onRemoteProgress("ShowA", accepted);
                         if (PlaybackSaveGuard.INSTANCE.isBlockedByRemote("ShowA", 999_999L)) {
-                            throw new AssertionError("offerCloudHandoff duplicated onRemoteProgress call!");
+                            throw new AssertionError("delayed notification blocked user play!");
                         }
 
                         // === Item 11: Final flush calls CloudSyncClient.onCommittedSave(true) ONCE when LAN disabled ===
