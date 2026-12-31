@@ -261,7 +261,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             }
         """}, "Race", timeout=10)
         smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
-        body = smali.split(".method private static persistDirtyMarker")[1].split(".end method")[0]
+        body = smali.split(".method private static persistDirtyMarker(Landroid/content/Context;Z)J")[1].split(".end method")[0]
         self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter (v\d+).*->getLong.*->apply.*monitor-exit \1.*monitor-exit \1.*\.catchall")
 
     def test_ack_cannot_persist_a_clean_newer_revision(self):
@@ -379,8 +379,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         dirty = source.split("private static void markDirtyLocked()", 1)[1].split("public static void onNetworkAvailable", 1)[0]
         self.assertNotIn(".commit()", dirty)
         self.assertIn(".apply()", dirty)
-        self.assertIn("persistDirtyMarker(context);", dirty)
-        self.assertIn("persistDirtyMarker(context);", source.split("public static void onCommittedSave(boolean immediate)", 1)[1])
+        self.assertIn("persistDirtyMarker(context, required);", dirty)
+        self.assertIn("persistDirtyMarker(context, true);", source.split("public static void onCommittedSave(boolean immediate)", 1)[1])
         smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
         marker = smali.split(".method private static persistDirtyMarker", 1)[1].split(".end method", 1)[0]
         self.assertIn("SharedPreferences$Editor;->apply()V", marker)
@@ -1422,7 +1422,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public static final int CONFLICT_ABORT = 2;
                     public static final int CONFLICT_REPLACE = 5;
                     public volatile int inserts;
-                    public long committedFloor;
+                    public long committedFloor, ownerUtc;
+                    public long ownerModified = -1L;
                     public volatile String events = "";
                     public Runnable onQuery;
                     public void beginTransaction() { events += "begin "; }
@@ -1433,10 +1434,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public Cursor rawQuery(String sql, String[] args) {
                         if (onQuery != null) onQuery.run();
                         return new Cursor() {
-                            @Override public boolean moveToFirst() { return sql.startsWith("SELECT MAX(modifiedAt)") || sql.startsWith("SELECT utcMillis,logicalCounter,deviceId FROM records JOIN"); }
+                            @Override public boolean moveToFirst() { return sql.startsWith("SELECT MAX(modifiedAt)") || (sql.startsWith("SELECT utcMillis,logicalCounter,deviceId FROM records JOIN") && (ownerModified < 0L || Long.toString(ownerModified).equals(args[3]))); }
                             @Override public boolean moveToNext() { return false; }
                             @Override public String getString(int i) { return ""; }
-                            @Override public long getLong(int i) { return sql.startsWith("SELECT MAX(modifiedAt)") ? committedFloor : 0L; }
+                            @Override public long getLong(int i) { return sql.startsWith("SELECT MAX(modifiedAt)") ? committedFloor : (i == 0 ? ownerUtc : 0L); }
                             @Override public void close() {}
                         };
                     }
@@ -1642,6 +1643,24 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         floor.setLong(null, 0L);
                         assert LanSyncManager.nextPlaybackRevision() > ctx.db.committedFloor;
                         ctx.db.committedFloor = 0L;
+                        pa.c olderSample = new pa.c("sample", "queued-samples", "new-episode", 10000L, 120000L, 1L, first, "", "", "");
+                        pa.c newerSample = new pa.c("sample", "queued-samples", "new-episode", 20000L, 120000L, 1L, second, "", "", "");
+                        SyncVersion olderVersion = new SyncVersion(first, 0L, "");
+                        SyncVersion newerVersion = new SyncVersion(second, 0L, "");
+                        LanSyncManager.rememberWrite(olderSample, olderVersion);
+                        LanSyncManager.rememberWrite(newerSample, newerVersion);
+                        ctx.db.ownerModified = ctx.db.ownerUtc = second;
+                        LanSyncManager.onPlaybackSaveCommitted(newerSample);
+                        LanSyncManager.onPlaybackSaveCommitted(olderSample);
+                        assert LanSyncManager.sHandoff.owns("queued-samples", newerVersion);
+                        // A pre-merge queued completion cannot claim ownership after the merge.
+                        LanSyncManager.rememberWrite(newerSample, newerVersion);
+                        SyncVersion peerVersion = new SyncVersion(afterMerge, 0L, "");
+                        LanSyncManager.acceptRemote("queued-samples", "new-episode", 0L, "", afterMerge, peerVersion);
+                        ctx.db.ownerModified = ctx.db.ownerUtc = afterMerge;
+                        LanSyncManager.onPlaybackSaveCommitted(newerSample);
+                        assert LanSyncManager.sHandoff.owns("queued-samples", peerVersion);
+                        ctx.db.ownerModified = -1L; ctx.db.ownerUtc = 0L;
 
                         // A duration lookup may synchronously deliver a newer rewind.
                         qa.f0 address = new qa.f0(); address.b = "handoff-duration"; address.c = "1"; address.k = "next";
