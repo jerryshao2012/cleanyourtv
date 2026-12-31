@@ -208,6 +208,19 @@ def verify_apk(apk):
         raise ValueError("wrong package or version")
 
 
+def verify_build_inputs(root, candidate, revision):
+    # Standalone bytes carry no trusted provenance. Rebuild independently from
+    # the clean committed inputs and compare the complete signed artifact.
+    with TemporaryDirectory() as folder:
+        rebuilt = Path(folder) / "rebuilt.apk"
+        env = dict(os.environ, BUILD_ONLY_CANDIDATE=str(rebuilt), VERIFY_DELIVERY="0")
+        subprocess.run(["bash", str(PATCH / "build_universal_apks.sh")], env=env, check=True)
+        if source_revision(revision) != revision:
+            raise ValueError("build input revision changed during candidate verification")
+        if candidate.read_bytes() != rebuilt.read_bytes():
+            raise ValueError("candidate does not reproduce from committed build inputs")
+
+
 def preflight(root, candidate):
     data = candidate.read_bytes()
     with TemporaryDirectory() as folder:
@@ -228,6 +241,7 @@ def validate_snapshot(root, candidate):
     check_lan_layout(candidate)
     check_variant(candidate, VARIANT)
     revisions[VARIANT] = source_revision()
+    verify_build_inputs(root, candidate, revisions[VARIANT])
     notes = release_notes(candidate, revisions[VARIANT])
     validate_notes(root, revisions, notes, candidate)
     return revisions, notes
@@ -258,6 +272,8 @@ def delivery(root, candidate=None):
     changes[PATCH / NOTES] = notes.encode()
     # Stage on each destination filesystem. Keep the originals until every
     # replacement succeeds so a late write failure cannot split a release.
+    if source_revision(revisions[VARIANT]) != revisions[VARIANT]:
+        raise ValueError("build input revision changed before publication")
     with ExitStack() as staging, ExitStack() as rollback:
         pending = []
         for target, content in changes.items():
