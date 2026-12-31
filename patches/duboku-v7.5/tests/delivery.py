@@ -9,8 +9,8 @@ import struct
 import subprocess
 import zipfile
 
-from test_smali_invoke_abi import _parse_dex_bytes
-from verify_dex_method_capacity import DEX_METHOD_LIMIT, method_counts
+from test_smali_invoke_abi import _parse_dex_bytes, parse_smali_declaration
+from verify_dex_method_capacity import DEFAULT_FREE_WARNING, DEX_METHOD_LIMIT, method_counts
 
 NOTES = "duboku-v7.5-patch-notes.md"
 PATCH = Path(__file__).resolve().parents[1]
@@ -104,11 +104,52 @@ def release_notes(candidate, revision):
     return notes
 
 
+def validate_notes(root, revisions, notes, candidate=None):
+    # Compare complete records, allowing either order and unrelated history.
+    records = [line for line in notes.splitlines()
+               if line.startswith("- 本次 APK SHA-256")]
+    for variant, paths in PATHS.items():
+        apk = candidate if candidate is not None and variant == VARIANT else root / paths[0]
+        expected = release_line(apk, variant, revisions[variant])
+        if records.count(expected) != 1:
+            raise ValueError(f"{NOTES}: expected exactly one matching {variant} record: {expected}")
+    if len(records) != len(PATHS):
+        raise ValueError(f"{NOTES}: unexpected APK record")
+
+
+def check_lan_layout(apk):
+    counts = method_counts(apk)
+    free = DEX_METHOD_LIMIT - counts["classes3.dex"]
+    if free <= DEFAULT_FREE_WARNING:
+        raise ValueError(f"{apk}: classes3.dex has {free} free method IDs, need more than {DEFAULT_FREE_WARNING}")
+
+    package = "com/supertws/dubokutv"
+    expected = {}
+    for path in (PATCH / "smali_classes3" / package).glob("LanSyncManager*.smali"):
+        info = parse_smali_declaration(path.read_text(), path)
+        if info.descriptor in expected:
+            raise ValueError(f"duplicate LAN definition: {info.descriptor}")
+        expected[info.descriptor] = info
+    if f"L{package}/LanSyncManager;" not in expected:
+        raise ValueError("missing LanSyncManager source")
+    with zipfile.ZipFile(apk) as archive:
+        for dex in counts:
+            classes = {}
+            _parse_dex_bytes(archive.read(dex), classes)
+            actual = {key: info for key, info in classes.items()
+                      if key.startswith(f"L{package}/LanSyncManager")}
+            if actual != (expected if dex == "classes4.dex" else {}):
+                raise ValueError(f"{apk}: unexpected LanSyncManager definitions in {dex}")
+
+
 def preflight(root, candidate):
     revisions = read_manifest(root, rebuilding=True)
     check_markers(candidate)
+    check_lan_layout(candidate)
     revisions[VARIANT] = source_revision()
-    return revisions, release_notes(candidate, revisions[VARIANT])
+    notes = release_notes(candidate, revisions[VARIANT])
+    validate_notes(root, revisions, notes, candidate)
+    return revisions, notes
 
 
 def delivery(root, candidate=None):
@@ -120,15 +161,7 @@ def delivery(root, candidate=None):
         for paths in PATHS.values():
             check_markers(root / paths[0])
         source_revision(revisions[VARIANT])
-        # Compare complete records, allowing either order and unrelated history.
-        records = [line for line in (PATCH / NOTES).read_text().splitlines()
-                   if line.startswith("- 本次 APK SHA-256")]
-        for variant, paths in PATHS.items():
-            expected = release_line(root / paths[0], variant, revisions[variant])
-            if records.count(expected) != 1:
-                raise ValueError(f"{NOTES}: expected exactly one matching {variant} record: {expected}")
-        if len(records) != len(PATHS):
-            raise ValueError(f"{NOTES}: unexpected APK record")
+        validate_notes(root, revisions, (PATCH / NOTES).read_text())
         return
 
     revisions, notes = preflight(root, candidate)
