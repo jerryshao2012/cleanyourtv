@@ -22,30 +22,8 @@ class TrackedDelivery(unittest.TestCase):
 
 class DeliveryEvidence(unittest.TestCase):
     def test_lan_definitions_relocated_intact(self):
-        from test_smali_invoke_abi import _parse_dex_bytes, parse_smali_declaration
-        from verify_dex_method_capacity import DEX_METHOD_LIMIT, method_counts
-
-        package = "com/supertws/dubokutv"
-        expected = {}
-        for path in (delivery.PATCH / "smali_classes3" / package).glob("LanSyncManager*.smali"):
-            info = parse_smali_declaration(path.read_text(), path)
-            self.assertNotIn(info.descriptor, expected)
-            expected[info.descriptor] = info
-        self.assertIn(f"L{package}/LanSyncManager;", expected)
         for paths in delivery.PATHS.values():
-            apk = delivery.ROOT / paths[0]
-            counts = method_counts(apk)
-            self.assertGreater(DEX_METHOD_LIMIT - counts["classes3.dex"], 128,
-                               f"{apk}: move more definitions out of classes3 before shipping")
-            with zipfile.ZipFile(apk) as archive:
-                for dex in counts:
-                    with self.subTest(apk=apk, dex=dex):
-                        classes = {}
-                        _parse_dex_bytes(archive.read(dex), classes)
-                        actual = {key: info for key, info in classes.items()
-                                  if key.startswith(f"L{package}/LanSyncManager")}
-                        self.assertEqual(actual, expected if dex == "classes4.dex" else {})
-
+            delivery.check_lan_layout(delivery.ROOT / paths[0])
 
     def test_gate_matches_source_and_tracked_method_definitions(self):
         from test_smali_invoke_abi import _parse_dex_bytes
@@ -75,7 +53,10 @@ class DeliveryEvidence(unittest.TestCase):
                     delivery.check_markers(apk)
 
 
-def cloud_dex(definitions=2, flags=8):
+LAN = "Lcom/supertws/dubokutv/LanSyncManager;"
+
+
+def cloud_dex(definitions=2, flags=8, lan=True):
     # Minimal tables consumed by the ABI parser. Both method IDs and strings
     # remain present even if class_data omits one or both definitions.
     strings = [b"Lcom/supertws/dubokutv/CloudSyncClient;", b"Landroid/content/Context;",
@@ -92,17 +73,29 @@ def cloud_dex(definitions=2, flags=8):
     for index, value in enumerate(strings):
         struct.pack_into("<I", data, 112 + index * 4, len(data))
         data.extend(bytes([len(value)]) + value + b"\0")
+    if lan:
+        # Relocate the tables to append an empty LAN class definition.
+        struct.pack_into("<II", data, 96, 2, len(data))
+        data.extend(data[192:224])
+        data.extend(struct.pack("<8I", 4, 0, 0xffffffff, 0, 0, 0, 0, 0))
+        struct.pack_into("<II", data, 64, 5, len(data))
+        data.extend(struct.pack("<5I", 0, 1, 2, 3, 6))
+        struct.pack_into("<II", data, 56, 7, len(data))
+        data.extend(data[112:136])
+        data.extend(struct.pack("<IB", len(data) + 4, len(LAN)) + LAN.encode() + b"\0")
     return data
 
 
-def fixture_apk(path, cloud):
+def fixture_apk(path, cloud, free=129, misplaced=False):
     with zipfile.ZipFile(path, "w") as archive:
-        for name, count in (("classes.dex", 65521), ("classes3.dex", 65512)):
+        for name, count in (("classes.dex", 65521), ("classes3.dex", delivery.DEX_METHOD_LIMIT - free)):
             header = bytearray(112)
             header[:4] = b"dex\n"
             struct.pack_into("<I", header, 88, count)
-            archive.writestr(name, header + b"markCloudDirtyRevision\0")
-        archive.writestr("classes4.dex", cloud)
+            archive.writestr(zipfile.ZipInfo(name), header + b"markCloudDirtyRevision\0")
+        archive.writestr(zipfile.ZipInfo("classes4.dex"), cloud)
+        if misplaced:
+            archive.writestr(zipfile.ZipInfo("classes2.dex"), cloud_dex())
 
 
 class DeliveryFixtures(unittest.TestCase):
@@ -113,6 +106,9 @@ class DeliveryFixtures(unittest.TestCase):
         self.repo = self.root / "source"
         self.repo.mkdir()
         self.git("init", "-q")
+        lan = self.repo / "smali_classes3/com/supertws/dubokutv/LanSyncManager.smali"
+        lan.parent.mkdir(parents=True)
+        lan.write_text(f".class public {LAN}\n")
         self.commit("original")
         self.original = self.git("rev-parse", "HEAD")
         repo = patch.object(delivery, "PATCH", self.repo)
@@ -157,8 +153,8 @@ class DeliveryFixtures(unittest.TestCase):
                 notes = self.notes.read_text()
                 self.assertIn(hashlib.sha256((self.root / paths[0]).read_bytes()).hexdigest(), notes)
                 self.assertIn(f"{variant} {revisions[variant]}", notes)
-                self.assertIn("15 / 24", notes)
-                self.assertIn("65521 / 65512", notes)
+                self.assertIn("15 / 129", notes)
+                self.assertIn("65521 / 65407", notes)
                 self.assertTrue(notes.startswith("History\n"))
                 expected = []
                 for branch, artifacts in delivery.PATHS.items():
@@ -216,6 +212,41 @@ class DeliveryFixtures(unittest.TestCase):
                 self.assertEqual(before, self.notes.read_bytes())
                 self.assertEqual(original, self.manifest.read_bytes())
 
+    def assert_rejected_before_staging(self, candidate, error):
+        files = [self.manifest, self.notes, *(self.root / path for paths in delivery.PATHS.values()
+                                             for path in paths)]
+        before = [file.read_bytes() for file in files]
+        with patch.object(delivery, "TemporaryDirectory", side_effect=AssertionError("staged files")):
+            for operation in (delivery.preflight, delivery.delivery):
+                with self.assertRaisesRegex(ValueError, error):
+                    operation(self.root, candidate)
+                self.assertEqual(before, [file.read_bytes() for file in files])
+
+    def test_merged_notes_rejected_before_staging(self):
+        candidate = self.root / "candidate.apk"
+        fixture_apk(candidate, cloud_dex(), free=200)
+        original = self.notes.read_text()
+        for variant in delivery.PATHS:
+            sibling = next(key for key in delivery.PATHS if key != variant)
+            apk = self.root / delivery.PATHS[sibling][0]
+            line = delivery.release_line(apk, sibling, self.original)
+            for bad in (line + "\n" + line, line.replace(self.original, "0" * 40),
+                        line.replace(hashlib.sha256(apk.read_bytes()).hexdigest(), "0" * 64),
+                        line.replace("65407", "65408"), line.replace("129。", "130。"),
+                        line + "\n" + line.replace(sibling, "extra")):
+                with self.subTest(variant=variant, bad=bad), patch.object(delivery, "VARIANT", variant):
+                    self.notes.write_text(original.replace(line, bad))
+                    self.assert_rejected_before_staging(candidate, "patch-notes")
+
+    def test_candidate_layout_rejected_before_staging(self):
+        candidate = self.root / "candidate.apk"
+        fixture_apk(candidate, cloud_dex(), free=128)
+        self.assert_rejected_before_staging(candidate, "classes3.dex has 128 free")
+        fixture_apk(candidate, cloud_dex(lan=False))
+        self.assert_rejected_before_staging(candidate, "LanSyncManager definitions in classes4")
+        fixture_apk(candidate, cloud_dex(), misplaced=True)
+        self.assert_rejected_before_staging(candidate, "LanSyncManager definitions in classes2")
+
     def test_shell_candidate_failure_stops_before_tracked_copy(self):
         source = Path(delivery.__file__).resolve().parent
         patch_dir = self.root / "source/patches/duboku"
@@ -257,6 +288,9 @@ class DeliveryFixtures(unittest.TestCase):
             for path in paths:
                 fixture_apk(self.root / path, cloud_dex(1))
         self.manifest.write_bytes(delivery.render(self.root, dict.fromkeys(delivery.PATHS, self.original)))
+        self.notes.write_text("".join(
+            delivery.release_line(self.root / paths[0], variant, self.original) + "\n"
+            for variant, paths in delivery.PATHS.items()))
         candidate = self.root / "candidate.apk"
         fixture_apk(candidate, cloud_dex())
         for variant in delivery.PATHS:
@@ -277,8 +311,8 @@ class DeliveryFixtures(unittest.TestCase):
             for field, changed in (
                 (hashlib.sha256(apk.read_bytes()).hexdigest(), "0" * 64),
                 (self.original, "0" * 40),
-                ("15 / 24", "16 / 24"), ("15 / 24", "15 / 25"),
-                ("65521 / 65512", "65520 / 65512"), ("65521 / 65512", "65521 / 65511"),
+                ("15 / 129", "16 / 129"), ("15 / 129", "15 / 25"),
+                ("65521 / 65407", "65520 / 65407"), ("65521 / 65407", "65521 / 65511"),
                 ("classes3.dex", "classes4.dex"),
             ):
                 with self.subTest(variant=variant, field=field, changed=changed):
