@@ -18,6 +18,8 @@ final class HandoffProgress {
     private final HashMap<String, Record> records = new HashMap<>();
     private static final Pattern NUMBER = Pattern.compile("(\\d+)");
 
+    private final HashMap<String, Record> pending = new HashMap<>();
+
     private final HashMap<String, SyncVersion> latest = new HashMap<>();
 
     synchronized boolean advance(String name, SyncVersion version) {
@@ -26,6 +28,7 @@ final class HandoffProgress {
                 old.utcMillis, old.logicalCounter, old.deviceId) <= 0) return false;
         latest.put(name, version);
         records.remove(name);
+        pending.remove(name);
         return true;
     }
 
@@ -46,6 +49,19 @@ final class HandoffProgress {
 
     synchronized boolean isCurrent(String name, Record selected) {
         return records.get(name) == selected;
+    }
+
+    synchronized boolean claim(String name, Record selected, boolean continuation) {
+        if (!isCurrent(name, selected)) return false;
+        records.remove(name);
+        if (continuation) pending.put(name, selected);
+        return true;
+    }
+
+    synchronized boolean claimPending(String name, Record selected) {
+        if (pending.get(name) != selected) return false;
+        pending.remove(name);
+        return true;
     }
 
     synchronized void applied(String name, Record selected) {

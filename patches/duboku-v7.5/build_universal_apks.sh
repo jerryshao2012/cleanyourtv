@@ -74,6 +74,13 @@ check_toolchain_versions() {
     fi
 }
 check_toolchain_versions
+BUILD_INPUT_REVISION="$(python3 - "$PATCH_DIR/tests" <<'REV'
+import sys
+sys.path.insert(0, sys.argv[1])
+import delivery
+print(delivery.source_revision())
+REV
+)"
 export D8_BIN="$BT/d8"
 cmp "$PATCH_DIR/smali_classes3/com/supertws/dubokutv/FamilyIdentity.smali" \
     "$PATCH_DIR/smali_classes6/com/supertws/dubokutv/FamilyIdentity.smali" || {
@@ -762,6 +769,23 @@ cmp "$PATCH_DIR/shim/libdubokushim.v7a.so" <(unzip -p "$WORK/release.apk" "lib/a
 }
 
 OUT_APK="$ROOT/apks/common/Updated独播库TV_v7.5-china.apk"
+# Bind the immutable result to the exact clean source used at build start.
+python3 - "$PATCH_DIR" "$BUILD_INPUT_REVISION" "$WORK/release.apk" <<'BIND'
+import hashlib, json, subprocess, sys
+from pathlib import Path
+patch, revision, apk = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+sys.path.insert(0, str(patch / "tests"))
+head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=patch, text=True).strip()
+inputs = (".", ":(exclude)tests", ":(exclude)*.md")
+if head != revision or subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all", "--", *inputs], cwd=patch):
+    raise SystemExit("Build inputs changed during build")
+apk.with_suffix(".build.json").write_text(json.dumps({"revision": revision, "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "variant": __import__("runpy").run_path(str(patch / "tests/delivery.py"))["VARIANT"], "input_tree": subprocess.check_output(["git", "rev-parse", revision + ":patches/duboku-v7.5"], cwd=patch, text=True).strip()}, sort_keys=True))
+BIND
+if [ -n "${BUILD_ONLY_CANDIDATE:-}" ]; then
+    cp "$WORK/release.apk" "$BUILD_ONLY_CANDIDATE"
+    cp "$WORK/release.build.json" "$BUILD_ONLY_CANDIDATE.build.json"
+    exit 0
+fi
 python3 "$PATCH_DIR/tests/delivery.py" --candidate "$WORK/release.apk"
 if [ "${VERIFY_DELIVERY:-0}" = 1 ]; then
     python3 "$PATCH_DIR/tests/delivery.py"
