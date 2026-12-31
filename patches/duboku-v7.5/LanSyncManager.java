@@ -1671,11 +1671,6 @@ public class LanSyncManager {
         return CloudSnapshotMerger.merge(snapshot);
     }
 
-    public static void offerCloudHandoff(String name, String episode, long position, String url, long modified) {
-        sHandoff.offer(name, episode, position, url, modified);
-        applyLiveHandoffIfActive();
-    }
-
     /** Called only after the Room save coroutine has completed successfully. */
     public static void onRecordSaved() {
         CloudSyncClient.onCommittedSave();
