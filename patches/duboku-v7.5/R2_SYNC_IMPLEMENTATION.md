@@ -214,7 +214,7 @@ Worker 对未知 method/path 返回 404；CORS 不作为 Android 原生客户端
 
 ### 工作项 B：Android UDP 身份和云同步
 
-**主要 Java 参考源：**`LanSyncManager.java`、`CloudSyncClient.java`、`FamilyIdentity.java`、`ProgressSnapshot.java`。**APK 实际类：**`smali_classes3/com/supertws/dubokutv/LanSyncManager.smali`、`FamilyIdentity.smali`、`ProgressSnapshot.smali` 及 `LanSyncManager$*.smali`；`CloudSyncClient` 与新增家庭同步页在 `smali_classes4`。
+**主要 Java 参考源：**`LanSyncManager.java`、`CloudSyncClient.java`、`FamilyIdentity.java`、`ProgressSnapshot.java`。**补丁源码：**`smali_classes3/com/supertws/dubokutv/LanSyncManager.smali`、`FamilyIdentity.smali`、`ProgressSnapshot.smali` 及 `LanSyncManager$*.smali`；`CloudSyncClient` 与新增家庭同步页在 `smali_classes4`。组装 APK 时，`smali_classes3` 下的 `LanSyncManager*.smali`（含内部类和 `LanSyncManagerPatch`）统一移入 `classes4.dex`，补丁源码位置不变。
 
 - Java 参考源与对应 smali 按现有仓库约定手动保持同步；只有 smali 被 apktool 打入 APK，不能只复制 Java 文件。家庭设置从个人菜单进入，排列在“设置”下方并在右侧面板显示；家庭同步不再注册独立启动器入口，同步身份/播放器回调仍放在现有同步类中。
 - 家庭设置的云端同步与局域网络同步是独立开关，新安装均默认关闭（`false`）且在账号关联前保持禁用；账号扫码关联成功后通过 `enableSyncDefaultsIfUnset()` 自动开启，状态保存在本机安装的 app-private SharedPreferences；同步协议不传输这两个开关，因此相同 familyId 的电视仍可各自设置。关闭 LAN 后不监听、处理或发送 UDP 同步包，本机播放与记录不受影响；重新开启会恢复监听并发送 `FAMILY_DISCOVER` 及 `REQUEST_SYNC`。关闭云端同步时不再执行云读写，两个同步开关在已关联状态下始终可独立操作。

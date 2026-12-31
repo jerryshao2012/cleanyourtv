@@ -13,7 +13,7 @@
 - `CloudSyncClient` 用进程内 `ScheduledExecutorService` 合并、节流和重试上传；`cloudDirty` 持久化，并由 JobScheduler 在网络可用/重启后恢复补传。
 - UDP 播放进度没有 ACK。双播/子网广播可提高送达机会，但发送端不能确认对端已落库。
 - LAN `LanSyncManager$2.run()`、`CloudSnapshotMerger` 和 Worker `wins()` 都以 `modifiedAt` 为首要顺序，同时间再以集数/进度决胜。必须继续统一这些规则。
-- 实际 APK 路径是 LAN 接收逻辑 `smali_classes3/.../LanSyncManager$2.smali`、云客户端 `smali_classes4/.../CloudSyncClient*.smali`；不能只改 Java 源码。
+- 补丁源码路径：LAN 接收逻辑 `smali_classes3/.../LanSyncManager$2.smali`、云客户端 `smali_classes4/.../CloudSyncClient*.smali`；不能只改 Java 源码。组装 APK 时，`smali_classes3` 下的 `LanSyncManager*.smali`（含接收任务 `$2`）统一移入 `classes4.dex`，补丁源码位置不变。历史验收记录中的 dex 位置以当时的 APK 为准。
 - `build_universal_apks.sh` 会校验 `apks/patches` 与 `cleanyourtv/patches` 的指定镜像。任何实现都必须同步两处源码及实际打包 smali，并更新构建检查。
 
 ## 目标流程

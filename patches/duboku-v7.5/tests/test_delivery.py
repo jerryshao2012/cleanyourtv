@@ -135,6 +135,28 @@ class DeliveryFixtures(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", value)
 
+    def test_tracked_layout_accepts_all_variants(self):
+        delivery.delivery(self.root)
+
+    def test_tracked_layout_rejects_missing_or_misplaced_lan_per_variant(self):
+        revisions = dict.fromkeys(delivery.PATHS, self.original)
+        for variant, paths in delivery.PATHS.items():
+            for misplaced, dex in ((False, "classes4.dex"), (True, "classes2.dex")):
+                with self.subTest(variant=variant, dex=dex):
+                    for path in paths:
+                        fixture_apk(self.root / path, cloud_dex(lan=misplaced), misplaced=misplaced)
+                    self.manifest.write_bytes(delivery.render(self.root, revisions))
+                    self.notes.write_text("".join(
+                        delivery.release_line(self.root / copies[0], key, self.original) + "\n"
+                        for key, copies in delivery.PATHS.items()))
+                    with self.assertRaises(ValueError) as error:
+                        delivery.delivery(self.root)
+                    self.assertIn(variant, str(error.exception))
+                    self.assertIn(paths[0], str(error.exception))
+                    self.assertIn(f"LanSyncManager definitions in {dex}", str(error.exception))
+            for path in paths:
+                fixture_apk(self.root / path, cloud_dex())
+
     def test_publish_records_only_rebuilt_variant_and_is_deterministic(self):
         self.commit("changed")
         with patch.dict(os.environ, VERIFY_DELIVERY="1"):

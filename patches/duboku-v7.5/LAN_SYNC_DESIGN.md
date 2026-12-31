@@ -118,6 +118,8 @@ flowchart TD
 
 ## 4. 关键注入点与 Smali 文件分布 (Smali Distribution)
 
+下表列出补丁源码路径。目录 `smali_classes3` 中的 `LanSyncManager*.smali`（含内部类和 `LanSyncManagerPatch`）在组装 APK 时统一移入 `classes4.dex`，源码位置不变。
+
 | 文件路径 | 修改目的与注入行为 |
 | :--- | :--- |
 | `smali_classes3/com/supertws/dubokutv/LanSyncManager.smali` | 局域网同步核心单例、UDP 收发、冲突算法、Room Tracker 反射通知、`checkSyncOnPlay` / `applyPendingHandoff` 播放页接续 |
