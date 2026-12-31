@@ -164,7 +164,7 @@ public final class CloudSyncClient {
     }
 
     public static void markCloudDirty(Context context) {
-        markCloudDirtyRevision(context, true);
+        markCloudDirtyRevision(context, false);
     }
 
     static long markCloudDirtyRevision(Context context) {

@@ -2965,7 +2965,7 @@
     .locals 1
 
     .line 167
-    const/4 v0, 0x1
+    const/4 v0, 0x0
 
     invoke-static {p0, v0}, Lcom/supertws/dubokutv/CloudSyncClient;->markCloudDirtyRevision(Landroid/content/Context;Z)J
 

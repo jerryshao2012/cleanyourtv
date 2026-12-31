@@ -966,6 +966,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
 
                         waitUntil(() -> !CloudSyncClient.needsPersistentSync(ctx), "successful cloud delivery retires required watermark");
                         if (ctx.getSharedPreferences("r2_sync_identity", 0).getLong("cloudRequiredRevision", 0L) != 0L) throw new AssertionError("Cloud watermark not retired");
+                        CloudSyncClient.markCloudDirty(ctx);
+                        long ordinaryMarker = ctx.getSharedPreferences("r2_sync_identity", 0).getLong("cloudDirtyRevision", 0L);
+                        CloudSyncClient.acknowledgeDirtyRevision(ctx, ordinaryMarker);
+                        if (CloudSyncClient.needsPersistentSync(ctx)) throw new AssertionError("Ordinary pre-save marker could not retire by LAN ACK");
 
                         // Verify that family registration failure STILL keeps READ_GATE closed!
                         CloudSyncClient.cancelPendingCloudSync();
@@ -995,9 +999,8 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         }
 
                         // A permanent rejection is not delivery of a critical obligation.
-                        CloudSyncClient.markCloudDirty(ctx);
                         putLatch = new CountDownLatch(1);
-                        CloudSyncClient.enqueueUpload(ctx, new ProgressSnapshot(newFamily, id.deviceId(), 3L, new JSONArray()), true);
+                        CloudSyncClient.onCommittedSave(true);
                         if (!putLatch.await(3, TimeUnit.SECONDS)) throw new AssertionError("Expected critical rejection");
                         waitUntil(() -> !drainingF.getBoolean(null), "critical rejection stops drain");
                         if (!CloudSyncClient.needsPersistentSync(ctx)) throw new AssertionError("Rejection retired cloud obligation");
