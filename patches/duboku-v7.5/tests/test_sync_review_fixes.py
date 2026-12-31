@@ -382,7 +382,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         self.assertIn("persistDirtyMarker(context, required);", dirty)
         self.assertIn("persistDirtyMarker(context, true);", source.split("public static void onCommittedSave(boolean immediate)", 1)[1])
         smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
-        marker = smali.split(".method private static persistDirtyMarker", 1)[1].split(".end method", 1)[0]
+        marker = smali.split(".method private static persistDirtyMarker(Landroid/content/Context;Z)J", 1)[1].split(".end method", 1)[0]
         self.assertIn("SharedPreferences$Editor;->apply()V", marker)
         self.assertNotIn("SharedPreferences$Editor;->commit()Z", marker)
 
