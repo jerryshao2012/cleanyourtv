@@ -367,13 +367,12 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
         tx = source.split("db.beginTransaction();", 1)[1].split('if ("applied".equals(ackStatus))', 1)[0]
         self.assertRegex(tx, r"(?s)^\s*try \{.*if \(!isLanSyncEnabled\(\)\) return;.*db.setTransactionSuccessful\(\);\s*\} finally \{\s*db.endTransaction\(\);\s*\}\s*$")
         smali = (PATCH / "smali_classes3/com/supertws/dubokutv/LanSyncManager$2.smali").read_text()
-        early = smali.split("if-nez v4, :cond_361")[1].split("->close()V")[0]
-        self.assertIn("->endTransaction()V", early)
-        for label in ("catchall_c4", "catchall_1d0"):
+        early = smali.split("->beginTransaction()V", 1)[1].split("->isLanSyncEnabled()Z", 1)[1].split("->close()V", 1)[0]
+        self.assertRegex(early, r"(?s)if-nez .*?->endTransaction\(\)V")
+        for label in ("catchall_4", "catchall_5", "catchall_6"):
             handler = smali.split("\n    :" + label + "\n")[1].split("\n    :", 1)[0]
-            self.assertIn(":rollback", handler)
-        self.assertRegex(smali, r":goto_4dc\s+move-object v2, v0\s+move-object v4, v14\s+:rollback")
-        self.assertRegex(smali, r":rollback\s+invoke-virtual \{v4\}, .*->endTransaction\(\)V\s+:rollback_done\s+\.catchall .* :catchall_4df")
+            self.assertIn("goto :goto_18", handler)
+        self.assertRegex(smali, r"(?s):catchall_7\s+move-exception v0\s+move-object v4, v5\s+:goto_18\s+:try_start_18\s+invoke-virtual \{v4\}, .*?->endTransaction\(\)V\s+.line \d+\s+throw v0")
 
     def test_dirty_marker_never_commits_or_runs_under_client_lock(self):
         source = (PATCH / "CloudSyncClient.java").read_text()
@@ -1469,7 +1468,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         remoteUpdatedCalls++;
                     }
                     public boolean isNewPlaybackEvent(String n, String e) { return false; }
-                    public boolean committedIfCurrent(String n, String e, long p, long m) { return true; }
+                    public boolean blocksFlush(String n) { return false; } public boolean committedIfCurrent(String n, String e, long p, long m) { return true; }
                 }
             """,
             "com/supertws/dubokutv/ProgressSyncJobService.java": "package com.supertws.dubokutv; import android.content.Context; public final class ProgressSyncJobService { static void schedule(Context c) {} }",

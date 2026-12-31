@@ -253,15 +253,8 @@
 
     .line 45
     .line 46
-    new-instance v6, Landroidx/compose/ui/text/font/i0;
-
-    .line 47
-    .line 48
-    const/16 v7, 0x19
-
-    .line 49
-    .line 50
-    invoke-direct {v6, v7, p1, v1}, Landroidx/compose/ui/text/font/i0;-><init>(ILjava/lang/Object;Ljava/lang/Object;)V
+    new-instance v6, Lcom/supertws/dubokutv/PlaybackWrite;
+    invoke-direct {v6, p1, v1}, Lcom/supertws/dubokutv/PlaybackWrite;-><init>(Lpa/d;Lpa/c;)V
 
     .line 51
     .line 52
@@ -276,40 +269,16 @@
     .line 57
     move-result-object p1
 
-    .line 58
-    if-ne p1, v0, :cond_3
+    if-eq p1, v0, :goto_4
 
-    .line 59
-    .line 60
-    goto :goto_0
-
-    .line 61
-    :cond_3
-    move-object p1, v3
-
-    .line 62
-    :goto_0
-    if-ne p1, v0, :cond_4
-
-    .line 63
-    .line 64
-    goto :goto_1
-
-    .line 65
-    :cond_4
-    move-object p1, v3
-
-    .line 66
-    :goto_1
-    if-ne p1, v0, :cond_5
-
-    .line 67
-    .line 68
-    goto :goto_4
-
-    .line 69
-    :cond_5
     :goto_2
+    check-cast p1, Ljava/lang/Integer;
+    invoke-virtual {p1}, Ljava/lang/Integer;->intValue()I
+    move-result v1
+    if-gtz v1, :committed
+    return-object v3
+
+    :committed
     iget-object v1, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/VideoPlayerScreenViewModel$saveRecord$2;->$record:Lpa/c;
     invoke-static {v1}, Lcom/supertws/dubokutv/LanSyncManager;->onPlaybackSaveCommitted(Ljava/lang/Object;)V
     iget-object p1, p0, Lcom/supertws/dubokutv/presentation/screens/videoPlayer/VideoPlayerScreenViewModel$saveRecord$2;->this$0:Lcom/supertws/dubokutv/presentation/screens/videoPlayer/u1;

@@ -86,13 +86,17 @@ def cloud_dex(definitions=2, flags=8, lan=True):
     return data
 
 
-def fixture_apk(path, cloud, free=129, misplaced=False):
+def fixture_apk(path, cloud, free=129, misplaced=False, variant=None):
+    if variant is None:
+        variant = ("hisense-suzhou" if "china" in path.name else
+                   delivery.VARIANT if path.name == "candidate.apk" else "main")
+    markers = b"\0".join(delivery.CHINA_MARKERS) if variant == "hisense-suzhou" else b""
     with zipfile.ZipFile(path, "w") as archive:
         for name, count in (("classes.dex", 65521), ("classes3.dex", delivery.DEX_METHOD_LIMIT - free)):
             header = bytearray(112)
             header[:4] = b"dex\n"
             struct.pack_into("<I", header, 88, count)
-            archive.writestr(zipfile.ZipInfo(name), header + b"markCloudDirtyRevision\0")
+            archive.writestr(zipfile.ZipInfo(name), header + b"markCloudDirtyRevision\0" + markers)
         archive.writestr(zipfile.ZipInfo("classes4.dex"), cloud)
         if misplaced:
             archive.writestr(zipfile.ZipInfo("classes2.dex"), cloud_dex())
@@ -213,6 +217,7 @@ class DeliveryFixtures(unittest.TestCase):
             path = delivery.PATHS[sibling][0]
             line = next(row for row in original.splitlines(True) if row.endswith(f"  {path}\n".encode()))
             with patch.object(delivery, "VARIANT", variant):
+                fixture_apk(candidate, cloud_dex(), variant=variant)
                 self.manifest.write_bytes(original)
                 before = self.notes.read_bytes()
                 delivery.preflight(self.root, candidate)
@@ -249,6 +254,7 @@ class DeliveryFixtures(unittest.TestCase):
         fixture_apk(candidate, cloud_dex(), free=200)
         original = self.notes.read_text()
         for variant in delivery.PATHS:
+            fixture_apk(candidate, cloud_dex(), free=200, variant=variant)
             sibling = next(key for key in delivery.PATHS if key != variant)
             apk = self.root / delivery.PATHS[sibling][0]
             line = delivery.release_line(apk, sibling, self.original)
@@ -314,15 +320,39 @@ class DeliveryFixtures(unittest.TestCase):
             delivery.release_line(self.root / paths[0], variant, self.original) + "\n"
             for variant, paths in delivery.PATHS.items()))
         candidate = self.root / "candidate.apk"
-        fixture_apk(candidate, cloud_dex())
-        for variant in delivery.PATHS:
-            with patch.object(delivery, "VARIANT", variant):
-                delivery.preflight(self.root, candidate)
+        self.commit("changed")
+        other = self.root / "second"
+        shutil.copytree(self.repo, other)
+        for variant, repo in (("main", self.repo), ("hisense-suzhou", other)):
+            with patch.object(delivery, "VARIANT", variant), patch.object(delivery, "PATCH", repo):
+                fixture_apk(candidate, cloud_dex(), variant=variant)
+                if variant != "main":
+                    with self.assertRaisesRegex(ValueError, "matching main record"):
+                        delivery.preflight(self.root, candidate)
+                    delivery.sync_sibling_notes(self.root)
                 delivery.delivery(self.root, candidate)
                 if variant == "main":
                     with self.assertRaisesRegex(ValueError, "china.apk.*acknowledgeDirtyRevision"):
                         delivery.delivery(self.root)
-        delivery.delivery(self.root)
+                else:
+                    delivery.delivery(self.root)
+        with patch.object(delivery, "VARIANT", "main"):
+            delivery.sync_sibling_notes(self.root)
+            delivery.delivery(self.root)
+        self.assertEqual(self.notes.read_bytes(), (other / delivery.NOTES).read_bytes())
+
+    def test_wrong_variant_and_duplicate_lan_rejected(self):
+        candidate = self.root / "candidate.apk"
+        for variant in delivery.PATHS:
+            with patch.object(delivery, "VARIANT", variant):
+                sibling = next(k for k in delivery.PATHS if k != variant)
+                self.assert_rejected_before_staging(self.root / delivery.PATHS[sibling][0], "variant markers")
+        dex = cloud_dex()
+        count, offset = struct.unpack_from("<II", dex, 96)
+        struct.pack_into("<II", dex, 96, count + 1, len(dex))
+        dex.extend(dex[offset:offset + count * 32] + dex[offset + 32:offset + 64])
+        fixture_apk(candidate, dex)
+        self.assert_rejected_before_staging(candidate, "duplicate LAN definition")
 
     def test_patch_notes_drift(self):
         original = self.notes.read_text()
@@ -358,8 +388,9 @@ class DeliveryFixtures(unittest.TestCase):
             return {path: path.read_bytes() if path.is_file() else None
                     for path in self.root.rglob("*") if ".git" not in path.parts}
 
-        before = snapshot()
         for variant, paths in delivery.PATHS.items():
+            fixture_apk(candidate, cloud_dex(), free=200, variant=variant)
+            before = snapshot()
             targets = [*(self.root / path for path in paths), self.manifest, self.notes]
             for operation in ("write_bytes", "hardlink_to", "replace"):
                 original = getattr(Path, operation)

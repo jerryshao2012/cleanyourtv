@@ -23,7 +23,7 @@ class ResumeAutoNextTest(unittest.TestCase):
         self.assertIn("querySavedProgress(", java)
         self.assertIn("querySavedDuration(", java)
         self.assertIn("applyLiveHandoffIfActive(", java)
-        self.assertIn("dedupeOtherEpisodes(", java)
+        self.assertNotIn("dedupeOtherEpisodes(", java)
         self.assertIn("sResumeSyncHoldUntilMs", java)
         self.assertIn("maybeAutoNextOnResume(", java)
         self.assertIn("recordResumeStartOffset(", java)
@@ -34,7 +34,7 @@ class ResumeAutoNextTest(unittest.TestCase):
         self.assertIn(".method public static unregisterActivePlayer(Ljava/lang/Object;)V", smali)
         self.assertIn(".method private static querySavedProgress(Ljava/lang/String;Ljava/lang/String;)J", smali)
         self.assertIn(".method private static querySavedDuration(Ljava/lang/String;Ljava/lang/String;)J", smali)
-        self.assertIn(".method private static dedupeOtherEpisodes(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", smali)
+        self.assertNotIn(".method private static dedupeOtherEpisodes(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", smali)
         self.assertIn(".method public static applyLiveHandoffIfActive()V", smali)
         self.assertIn(".method static applyLiveHandoffOnMain()V", smali)
         self.assertIn(".method static shouldAutoNextOnResume(JJZLjava/lang/String;)Z", smali)
@@ -117,14 +117,14 @@ class ResumeAutoNextTest(unittest.TestCase):
                     import android.database.Cursor;
                     public class SQLiteDatabase {
                         public static final int CONFLICT_ABORT = 2;
-                        public long savedProgress = 0L;
+                        public int updates; public long savedProgress = 0L;
                         public long savedDuration = 0L;
                         public void beginTransaction() {}
                         public void setTransactionSuccessful() {}
                         public void endTransaction() {}
                         public void execSQL(String s, Object[] a) {}
                         public void close() {}
-                        public int update(String t, ContentValues cv, String w, String[] a) { return 0; }
+                        public int update(String t, ContentValues cv, String w, String[] a) { updates++; return 0; }
                         public int updateWithOnConflict(String t, ContentValues cv, String w, String[] a, int c) { return 0; }
                         public long insertWithOnConflict(String t, String n, ContentValues cv, int c) { return 0L; }
                         public Cursor rawQuery(final String sql, String[] a) {
@@ -302,6 +302,25 @@ class ResumeAutoNextTest(unittest.TestCase):
                             assert !LanSyncManager.skipUnchangedPlaybackSave(nearEndSave) : "Must allow normal 2484s save";
                             SystemClock.now = 211_000L;
                             assert !LanSyncManager.skipUnchangedPlaybackSave(earlyZero) : "Must allow <15s save after 10s window expires";
+
+                            active.playing = false;
+                            active.state = 3;
+                            active.pos = 90_000L;
+                            db.savedProgress = 30_000L;
+                            LanSyncManager.onRemoteProgress(va.b, 200L);
+                            LanSyncManager.sHandoff.offer(va.b, va.c, 30_000L, "", 200L);
+                            LanSyncManager.applyLiveHandoffOnMain();
+                            LanSyncManager.onActivityPause(act);
+                            assert db.updates == 0 && PlaybackSaveGuard.INSTANCE.blocksFlush(va.b);
+                            LanSyncManager.checkSyncOnPlay(active);
+                            LanSyncManager.onActivityPause(act);
+                            assert db.updates == 1 && !PlaybackSaveGuard.INSTANCE.blocksFlush(va.b);
+                            LanSyncManager.sHandoff.offer(va.b, va.c, 120_000L, "", 201L);
+                            LanSyncManager.checkSyncOnPlay(active);
+                            assert active.pos == 120_000L;
+                            active.pos = 10_000L;
+                            LanSyncManager.checkSyncOnPlay(active);
+                            assert active.pos == 10_000L;
                         }
                     }
                 """,

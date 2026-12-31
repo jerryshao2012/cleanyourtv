@@ -214,6 +214,7 @@ def _parse_dex_bytes(data: bytes, classes: dict[str, ClassInfo]) -> None:
         method_cache[idx] = sig
         return sig
 
+    lan_classes = set()
     for i in range(class_defs_size):
         (
             class_idx, access_flags, superclass_idx, interfaces_off,
@@ -221,6 +222,10 @@ def _parse_dex_bytes(data: bytes, classes: dict[str, ClassInfo]) -> None:
         ) = struct.unpack_from("<8I", data, class_defs_off + i * 32)
 
         desc = get_type(class_idx)
+        if desc.startswith("Lcom/supertws/dubokutv/LanSyncManager"):
+            if desc in lan_classes:
+                raise ValueError(f"duplicate LAN definition: {desc}")
+            lan_classes.add(desc)
         super_desc = None if superclass_idx == NO_INDEX else get_type(superclass_idx)
         ifaces: list[str] = []
         if interfaces_off != 0:
