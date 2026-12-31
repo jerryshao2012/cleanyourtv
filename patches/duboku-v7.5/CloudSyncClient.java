@@ -531,14 +531,16 @@ public final class CloudSyncClient {
                                 if (generation != cloudGeneration || !cloudSyncEnabled()) break;
                                 Log.w(TAG, "Cloud upload permanently rejected HTTP " + status + "; dropping snapshot");
                                 retryCount = 0;
+                                long rejectedRevision = -1L;
                                 synchronized (LOCK) {
                                     if (generation != cloudGeneration || myDrainGeneration != drainGeneration || !cloudSyncEnabled()) break;
                                     retrySnapshot = null;
                                     retryVersion = 0L;
                                     if (sentVersion == captureVersion && latest == null && READ_GATE.mayUpload())
-                                        completedVersion = sentVersion;
+                                        rejectedRevision = publishedRevision;
                                 }
-                                reconcile(generation, sentVersion);
+                                // Rejection may retire ordinary work, never a cloud-required watermark.
+                                acknowledgeDirtyRevision(appContext, rejectedRevision);
                             } else {
                                 synchronized (LOCK) {
                                     if (generation != cloudGeneration || myDrainGeneration != drainGeneration || !cloudSyncEnabled()) break;

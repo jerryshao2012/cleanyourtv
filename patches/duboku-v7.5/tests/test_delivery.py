@@ -228,9 +228,16 @@ class DeliveryFixtures(unittest.TestCase):
                 self.assertEqual(notes, self.notes.read_text())
 
     def test_method_body_drift_rejected_without_release_mutation(self):
-        candidate = self.root / delivery.PATHS["main"][0]
+        candidate = self.root / delivery.PATHS[delivery.VARIANT][0]
+        source = self.repo / "RoomClock.smali"
+        source.write_text(".class public LRoomClock;\n.method public static next()J\n const-wide/16 v0, 1\n return-wide v0\n.end method\n")
+        self.commit("original method")
         before = {path: path.read_bytes() for path in (self.manifest, self.notes, candidate)}
-        self.commit("RoomClock.next row.g + 12345")
+        original = source.read_text()
+        source.write_text(original.replace("v0, 1", "v0, 2"))
+        self.git("add", "RoomClock.smali")
+        self.git("commit", "-qm", "method body only")
+        self.assertEqual(original.replace("v0, 1", "v0, 2"), source.read_text())
         run = subprocess.run
         def build(args, **kwargs):
             if args[0] != "bash":
