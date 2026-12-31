@@ -32,7 +32,7 @@ class CloudSyncRaceFixesTest(unittest.TestCase):
         dirty_path = CLIENT_JAVA[CLIENT_JAVA.index("private static void markDirtyLocked"):CLIENT_JAVA.index("public static void onNetworkAvailable")]
         self.assertNotIn(".commit();", dirty_path)
         self.assertIn(".apply();", dirty_path)
-        self.assertIn("persistDirtyMarker(context);", dirty_path)
+        self.assertIn("persistDirtyMarker(context, required);", dirty_path)
         startup = CLIENT_JAVA.split("public static void fetchOnStartup", 1)[1].split("public static void fetchOnResume", 1)[0]
         self.assertIn("onCommittedSave(true);", startup)
         self.assertIn("markDirtyLocked()V", CLIENT_SMALI)
