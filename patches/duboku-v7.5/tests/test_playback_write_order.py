@@ -21,5 +21,46 @@ class PlaybackWriteOrderTest(unittest.TestCase):
         self.assertEqual(db.execute('SELECT episode, modifiedAt FROM records').fetchone(), ('47', 300))
 
 
+    def test_room_transaction_and_pause_compare_and_set(self):
+        patch = Path(__file__).resolve().parents[1]
+        pkg = patch / 'smali_classes3/com/supertws/dubokutv'
+        adapter = (patch / 'smali/androidx/work/impl/model/b.smali').read_text()
+        write = (pkg / 'PlaybackWrite.smali').read_text()
+        save = next(pkg.glob('presentation/screens/videoPlayer/*saveRecord*2.smali')).read_text()
+        insert = re.search(r'"(INSERT OR REPLACE INTO `records`[^"]+)"', adapter).group(1)
+        cleanup = re.search(r'"(DELETE FROM records[^"]+)"', write).group(1)
+        self.assertRegex(write, r'(?s)room/z;->f.*room/util/a;->i.*if-eqz v0, :done.*DELETE FROM records.*:done.*Integer;->valueOf')
+        self.assertRegex(save, r'(?s)PlaybackWrite;-><init>.*room/util/a;->m.*:goto_2\s+check-cast p1, Ljava/lang/Integer;.*if-gtz v1, :committed\s+return-object v3\s+:committed.*->onPlaybackSaveCommitted')
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE records (id TEXT PRIMARY KEY, name TEXT, episode TEXT CHECK(episode != "bad"), progressInMillis INTEGER, durationInMillis INTEGER, createdAt INTEGER, modifiedAt INTEGER, videoPageUrl TEXT, detailPageUrl TEXT, posterUrl TEXT)')
+
+        def commit(key, episode, modified):
+            with db:
+                db.execute(insert, (key, 'show', episode, 30000, 100000, 1, modified, '', 'detail', ''))
+                changed = db.execute('SELECT changes()').fetchone()[0]
+                if changed:
+                    db.execute(cleanup, (key, 'show', 'detail', modified))
+                return changed
+
+        self.assertEqual(commit('id', '28', 200), 1)
+        for key in ('id', 'other'):
+            self.assertEqual(commit(key, '47', 100), 0)
+        with self.assertRaises(sqlite3.IntegrityError):
+            commit('other', 'bad', 300)
+        db.execute("CREATE TRIGGER fail BEFORE DELETE ON records BEGIN SELECT RAISE(ABORT,'fail'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            commit('other', '47', 300)
+        db.execute('DROP TRIGGER fail')
+        self.assertEqual(db.execute('SELECT id, modifiedAt FROM records').fetchall(), [('id', 200)])
+        self.assertEqual(commit('other', '47', 300), 1)
+        self.assertEqual(db.execute('SELECT id FROM records').fetchall(), [('other',)])
+        where = re.search(r'db.update\("records", values, "([^"]+)"', (patch / 'LanSyncManager.java').read_text()).group(1)
+        for episode, version in [('28', 300), ('47', 200)]:
+            self.assertEqual(db.execute('UPDATE records SET progressInMillis=90000 WHERE ' + where,
+                                        ('other', 'show', episode, version)).rowcount, 0)
+        self.assertEqual(db.execute('SELECT progressInMillis FROM records').fetchone(), (30000,))
+
+
 if __name__ == '__main__':
     unittest.main()

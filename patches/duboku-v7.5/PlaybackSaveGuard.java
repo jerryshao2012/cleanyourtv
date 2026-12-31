@@ -49,6 +49,10 @@ final class PlaybackSaveGuard {
         return name != null && name.equals(blockedName) && modified <= blockedModified;
     }
 
+    synchronized boolean blocksFlush(String name) {
+        return name != null && name.equals(blockedName);
+    }
+
     synchronized void onUserPlay(String name) {
         if (name != null && name.equals(blockedName)) {
             blockedName = null;

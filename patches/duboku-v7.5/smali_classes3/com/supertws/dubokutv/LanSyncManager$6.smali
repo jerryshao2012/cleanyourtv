@@ -30,7 +30,7 @@
         }
     .end annotation
 
-    .line 1390
+    .line 1391
     iput-object p1, p0, Lcom/supertws/dubokutv/LanSyncManager$6;->val$msg:Ljava/lang/String;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -43,7 +43,7 @@
 .method public run()V
     .locals 3
 
-    .line 1394
+    .line 1395
     :try_start_0
     sget-object v0, Lcom/supertws/dubokutv/LanSyncManager;->sActiveActivity:Landroid/app/Activity;
 
@@ -58,7 +58,7 @@
 
     move-result-object v0
 
-    .line 1395
+    .line 1396
     :goto_0
     if-eqz v0, :cond_1
 
@@ -76,7 +76,7 @@
 
     goto :goto_1
 
-    .line 1396
+    .line 1397
     :catchall_0
     move-exception v0
 
@@ -84,6 +84,6 @@
     :goto_1
     nop
 
-    .line 1397
+    .line 1398
     return-void
 .end method
