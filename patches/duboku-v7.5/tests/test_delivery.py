@@ -15,6 +15,12 @@ import delivery
 
 
 class TrackedDelivery(unittest.TestCase):
+    def reject_candidate(self, apk, error):
+        with patch.object(Path, "hardlink_to", side_effect=AssertionError("unexpected staging")):
+            for operation in (delivery.preflight, delivery.delivery):
+                with self.assertRaisesRegex(ValueError, error):
+                    operation(delivery.ROOT, apk)
+
     def test_incomplete_and_wrong_signer(self):
         source = delivery.ROOT / delivery.PATHS[delivery.VARIANT][0]
         with tempfile.TemporaryDirectory() as folder:
@@ -25,15 +31,13 @@ class TrackedDelivery(unittest.TestCase):
                         for name in original.namelist():
                             if name.endswith(".dex") if dex_only else name != "lib/arm64-v8a/libdubokutv.so":
                                 out.writestr(name, original.read(name))
-                    with self.assertRaisesRegex(ValueError, "required APK entries"):
-                        delivery.verify_apk(apk)
+                    self.reject_candidate(apk, "required APK entries")
             key = Path(folder) / "wrong.jks"
             subprocess.run(["keytool", "-genkeypair", "-keystore", key, "-storepass", "android",
                             "-alias", "wrong", "-keyalg", "RSA", "-dname", "CN=fixture"], check=True)
             subprocess.run([delivery.BUILD_TOOLS / "apksigner", "sign", "--ks", key,
                             "--ks-pass", "pass:android", "--out", apk, source], check=True)
-            with self.assertRaisesRegex(ValueError, "unexpected APK signer"):
-                delivery.verify_apk(apk)
+            self.reject_candidate(apk, "unexpected APK signer")
 
     def test_current_release(self):
         result = subprocess.run([sys.executable, delivery.__file__], capture_output=True, text=True)
@@ -346,7 +350,8 @@ class DeliveryFixtures(unittest.TestCase):
         candidate = self.root / "candidate.apk"
         self.commit("changed")
         other = self.root / "second"
-        shutil.copytree(self.repo, other)
+        # Git may remove maintenance.lock while a recursive copy walks .git.
+        self.git("clone", "-q", "--no-local", str(self.repo), str(other))
         for variant, repo in (("main", self.repo), ("hisense-suzhou", other)):
             with patch.object(delivery, "VARIANT", variant), patch.object(delivery, "PATCH", repo):
                 fixture_apk(candidate, cloud_dex(), variant=variant)
@@ -400,6 +405,21 @@ class DeliveryFixtures(unittest.TestCase):
                     self.notes.write_text(original.replace(line, bad))
                     with self.assertRaisesRegex(ValueError, "patch-notes"):
                         delivery.delivery(self.root)
+
+    def test_publish_uses_only_verified_snapshot(self):
+        candidate = self.root / "candidate.apk"
+        fixture_apk(candidate, cloud_dex(), variant=delivery.VARIANT)
+        expected = candidate.read_bytes()
+
+        def swap(snapshot):
+            self.assertNotEqual(snapshot, candidate)
+            self.assertEqual(snapshot.read_bytes(), expected)
+            candidate.write_bytes(b"unverified replacement")
+
+        with patch.object(delivery, "verify_apk", side_effect=swap):
+            delivery.delivery(self.root, candidate)
+        for path in delivery.PATHS[delivery.VARIANT]:
+            self.assertEqual((self.root / path).read_bytes(), expected)
 
     def test_missing_usb_rollback_and_repair(self):
         primary, usb = (self.root / name for name in delivery.PATHS["main"])
