@@ -1231,6 +1231,7 @@ public class LanSyncManager {
                 if (dur <= 0L) dur = querySavedDuration(va.b, va.c);
                 if (shouldAutoNextOnResume(remote.position, dur, true, va.k)) {
                     Log.i(TAG, "Auto-next on live handoff: " + va.b + " " + va.c + " -> next=" + va.k);
+                    if (!sHandoff.claim(va.b, remote, false)) return;
                     ((rb.k) sActiveRefreshCallback).invoke(va.k);
                     sHandoff.applied(va.b, remote);
                     return;
@@ -1257,6 +1258,7 @@ public class LanSyncManager {
             HandoffProgress.Record remote = sHandoff.select(current.b, current.c, player.M());
             if (remote == null) return false;
             if (remote.episode.equals(current.c)) {
+                if (!sHandoff.claim(current.b, remote, false)) return false;
                 ((androidx.compose.foundation.layout.s0) player).s(5, remote.position);
                 sHandoff.applied(current.b, remote);
                 showToast("已同步到 " + (remote.position / 1000) + "秒");
@@ -1271,6 +1273,7 @@ public class LanSyncManager {
                 }
             }
             if (sActiveRefreshCallback == null || episodeId == null || episodeId.isEmpty()) return false;
+            if (!sHandoff.claim(current.b, remote, true)) return false;
             sPendingHandoff = remote;
             sPendingHandoffName = current.b;
             try {
@@ -1294,7 +1297,7 @@ public class LanSyncManager {
             if (pending == null || sActiveVideoAddress == null) return;
             qa.f0 current = (qa.f0) sActiveVideoAddress;
             if (!pending.episode.equals(current.c) || !sPendingHandoffName.equals(current.b)) return;
-            if (!sHandoff.isCurrent(current.b, pending)) {
+            if (!sHandoff.claimPending(current.b, pending)) {
                 sPendingHandoff = null;
                 sPendingHandoffName = null;
                 return;
@@ -1606,8 +1609,18 @@ public class LanSyncManager {
         return lastRevision = Math.max(wall, lastRevision + 1);
     }
 
-    public static long nextPlaybackRevision() {
-        return allocateRevision(FamilyClock.now(getAppContext()));
+    public static synchronized long nextPlaybackRevision() {
+        // Share the merge monitor: stamp samples before enqueueing, never restamp
+        // an old queued write at execution time. A global floor also covers a new episode.
+        Context context = getAppContext();
+        SQLiteDatabase db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
+        try {
+            Cursor cursor = db.rawQuery("SELECT MAX(modifiedAt) FROM records", null);
+            try {
+                if (cursor.moveToFirst()) lastRevision = Math.max(lastRevision, cursor.getLong(0));
+            } finally { cursor.close(); }
+        } finally { db.close(); }
+        return allocateRevision(FamilyClock.now(context));
     }
 
     static void prepareRemote(Context context) {

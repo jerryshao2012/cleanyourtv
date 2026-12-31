@@ -21,7 +21,7 @@
 .method constructor <init>()V
     .locals 0
 
-    .line 249
+    .line 264
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
@@ -32,7 +32,7 @@
 .method public run()V
     .locals 13
 
-    .line 257
+    .line 272
     nop
 
     :goto_0
@@ -47,7 +47,7 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_3
 
-    .line 258
+    .line 273
     :try_start_1
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$100()Z
 
@@ -55,47 +55,47 @@
 
     if-nez v2, :cond_0
 
-    .line 259
+    .line 274
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->access$202(Z)Z
 
-    .line 260
+    .line 275
     monitor-exit v1
 
     return-void
 
-    .line 262
+    .line 277
     :cond_0
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$300()J
 
     move-result-wide v9
 
-    .line 263
+    .line 278
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$400()J
 
     move-result-wide v11
 
-    .line 264
+    .line 279
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$500()Z
 
     move-result v4
 
-    .line 265
+    .line 280
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->access$502(Z)Z
 
-    .line 266
+    .line 281
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$600()Landroid/content/Context;
 
     move-result-object v3
 
-    .line 267
+    .line 282
     monitor-exit v1
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_2
 
-    .line 268
+    .line 283
     if-eqz v3, :cond_1
 
-    .line 269
+    .line 284
     move-wide v5, v9
 
     move-wide v7, v11
@@ -103,7 +103,7 @@
     :try_start_2
     invoke-static/range {v3 .. v8}, Lcom/supertws/dubokutv/CloudSyncClient;->access$700(Landroid/content/Context;ZJJ)V
 
-    .line 271
+    .line 286
     :cond_1
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
@@ -113,7 +113,7 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_3
 
-    .line 272
+    .line 287
     :try_start_3
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$300()J
 
@@ -131,20 +131,20 @@
 
     if-nez v4, :cond_2
 
-    .line 273
+    .line 288
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->access$102(Z)Z
 
-    .line 274
+    .line 289
     :cond_2
     monitor-exit v1
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_1
 
-    .line 275
+    .line 290
     :try_start_4
     invoke-static {v9, v10, v11, v12}, Lcom/supertws/dubokutv/CloudSyncClient;->access$800(JJ)V
 
-    .line 276
+    .line 291
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
     move-result-object v1
@@ -153,7 +153,7 @@
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_3
 
-    .line 277
+    .line 292
     :try_start_5
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$100()Z
 
@@ -161,22 +161,22 @@
 
     if-nez v2, :cond_3
 
-    .line 278
+    .line 293
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->access$202(Z)Z
 
-    .line 279
+    .line 294
     monitor-exit v1
 
     return-void
 
-    .line 281
+    .line 296
     :cond_3
     monitor-exit v1
 
-    .line 282
+    .line 297
     goto :goto_0
 
-    .line 281
+    .line 296
     :catchall_0
     move-exception v2
 
@@ -189,7 +189,7 @@
     :try_end_6
     .catchall {:try_start_6 .. :try_end_6} :catchall_3
 
-    .line 274
+    .line 289
     :catchall_1
     move-exception v2
 
@@ -203,7 +203,7 @@
     :try_end_8
     .catchall {:try_start_8 .. :try_end_8} :catchall_3
 
-    .line 267
+    .line 282
     :catchall_2
     move-exception v2
 
@@ -217,35 +217,35 @@
     :try_end_a
     .catchall {:try_start_a .. :try_end_a} :catchall_3
 
-    .line 283
+    .line 298
     :catchall_3
     move-exception v1
 
-    .line 284
+    .line 299
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
     move-result-object v2
 
     monitor-enter v2
 
-    .line 285
+    .line 300
     :try_start_b
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->access$202(Z)Z
 
-    .line 286
+    .line 301
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->access$102(Z)Z
 
-    .line 287
+    .line 302
     monitor-exit v2
     :try_end_b
     .catchall {:try_start_b .. :try_end_b} :catchall_4
 
-    .line 288
+    .line 303
     instance-of v0, v1, Ljava/lang/Error;
 
     if-nez v0, :cond_4
 
-    .line 289
+    .line 304
     const-string v0, "R2Sync"
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -276,16 +276,16 @@
 
     invoke-static {v0, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 291
+    .line 306
     return-void
 
-    .line 288
+    .line 303
     :cond_4
     check-cast v1, Ljava/lang/Error;
 
     throw v1
 
-    .line 287
+    .line 302
     :catchall_4
     move-exception v0
 

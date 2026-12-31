@@ -27,6 +27,17 @@
     .end annotation
 .end field
 
+.field private final pending:Ljava/util/HashMap;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/HashMap<",
+            "Ljava/lang/String;",
+            "Lcom/supertws/dubokutv/HandoffProgress$Record;",
+            ">;"
+        }
+    .end annotation
+.end field
+
 .field private final records:Ljava/util/HashMap;
     .annotation system Ldalvik/annotation/Signature;
         value = {
@@ -73,6 +84,13 @@
 
     invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
 
+    iput-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->pending:Ljava/util/HashMap;
+
+    .line 23
+    new-instance v0, Ljava/util/HashMap;
+
+    invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
+
     iput-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->latest:Ljava/util/HashMap;
 
     return-void
@@ -85,7 +103,7 @@
 
     monitor-enter p0
 
-    .line 24
+    .line 26
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->latest:Ljava/util/HashMap;
 
@@ -95,7 +113,7 @@
 
     check-cast v0, Lcom/supertws/dubokutv/SyncVersion;
 
-    .line 25
+    .line 27
     if-eqz v0, :cond_0
 
     iget-wide v1, p2, Lcom/supertws/dubokutv/SyncVersion;->utcMillis:J
@@ -118,35 +136,40 @@
 
     if-gtz v0, :cond_0
 
-    .line 26
+    .line 28
     monitor-exit p0
 
     const/4 p1, 0x0
 
     return p1
 
-    .line 27
+    .line 29
     :cond_0
     :try_start_1
     iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->latest:Ljava/util/HashMap;
 
     invoke-virtual {v0, p1, p2}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 28
+    .line 30
     iget-object p2, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
+
+    invoke-virtual {p2, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 31
+    iget-object p2, p0, Lcom/supertws/dubokutv/HandoffProgress;->pending:Ljava/util/HashMap;
 
     invoke-virtual {p2, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 29
+    .line 32
     monitor-exit p0
 
     const/4 p1, 0x1
 
     return p1
 
-    .line 23
+    .line 25
     :catchall_0
     move-exception p1
 
@@ -160,7 +183,7 @@
 
     monitor-enter p0
 
-    .line 52
+    .line 68
     :try_start_0
     invoke-virtual {p0, p1, p2}, Lcom/supertws/dubokutv/HandoffProgress;->isCurrent(Ljava/lang/String;Lcom/supertws/dubokutv/HandoffProgress$Record;)Z
 
@@ -174,13 +197,115 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 53
+    .line 69
     :cond_0
     monitor-exit p0
 
     return-void
 
-    .line 51
+    .line 67
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+
+    throw p1
+.end method
+
+.method declared-synchronized claim(Ljava/lang/String;Lcom/supertws/dubokutv/HandoffProgress$Record;Z)Z
+    .locals 1
+
+    monitor-enter p0
+
+    .line 55
+    :try_start_0
+    invoke-virtual {p0, p1, p2}, Lcom/supertws/dubokutv/HandoffProgress;->isCurrent(Ljava/lang/String;Lcom/supertws/dubokutv/HandoffProgress$Record;)Z
+
+    move-result v0
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    if-nez v0, :cond_0
+
+    monitor-exit p0
+
+    const/4 p1, 0x0
+
+    return p1
+
+    .line 56
+    :cond_0
+    :try_start_1
+    iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
+
+    invoke-virtual {v0, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 57
+    if-eqz p3, :cond_1
+
+    iget-object p3, p0, Lcom/supertws/dubokutv/HandoffProgress;->pending:Ljava/util/HashMap;
+
+    invoke-virtual {p3, p1, p2}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
+
+    .line 58
+    :cond_1
+    monitor-exit p0
+
+    const/4 p1, 0x1
+
+    return p1
+
+    .line 54
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+
+    throw p1
+.end method
+
+.method declared-synchronized claimPending(Ljava/lang/String;Lcom/supertws/dubokutv/HandoffProgress$Record;)Z
+    .locals 1
+
+    monitor-enter p0
+
+    .line 62
+    :try_start_0
+    iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->pending:Ljava/util/HashMap;
+
+    invoke-virtual {v0, p1}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v0
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    if-eq v0, p2, :cond_0
+
+    monitor-exit p0
+
+    const/4 p1, 0x0
+
+    return p1
+
+    .line 63
+    :cond_0
+    :try_start_1
+    iget-object p2, p0, Lcom/supertws/dubokutv/HandoffProgress;->pending:Ljava/util/HashMap;
+
+    invoke-virtual {p2, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
+
+    .line 64
+    monitor-exit p0
+
+    const/4 p1, 0x1
+
+    return p1
+
+    .line 61
     :catchall_0
     move-exception p1
 
@@ -194,7 +319,7 @@
 
     monitor-enter p0
 
-    .line 48
+    .line 51
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
 
@@ -218,7 +343,7 @@
 
     return p1
 
-    .line 48
+    .line 51
     :catchall_0
     move-exception p1
 
@@ -232,7 +357,7 @@
 
     monitor-enter p0
 
-    .line 56
+    .line 72
     :try_start_0
     new-instance v6, Lcom/supertws/dubokutv/SyncVersion;
 
@@ -250,12 +375,12 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 57
+    .line 73
     monitor-exit p0
 
     return-void
 
-    .line 55
+    .line 71
     :catchall_0
     move-exception p1
 
@@ -269,7 +394,7 @@
 
     monitor-enter p0
 
-    .line 37
+    .line 40
     :try_start_0
     new-instance v9, Lcom/supertws/dubokutv/SyncVersion;
 
@@ -299,12 +424,12 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 38
+    .line 41
     monitor-exit p0
 
     return-void
 
-    .line 36
+    .line 39
     :catchall_0
     move-exception v0
 
@@ -322,7 +447,7 @@
 
     monitor-enter p0
 
-    .line 41
+    .line 44
     if-eqz v0, :cond_2
 
     :try_start_0
@@ -342,7 +467,7 @@
 
     goto :goto_0
 
-    .line 42
+    .line 45
     :cond_0
     if-eqz p2, :cond_1
 
@@ -358,7 +483,7 @@
 
     if-ltz v4, :cond_1
 
-    .line 43
+    .line 46
     iget-object v2, v1, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
 
     new-instance v10, Lcom/supertws/dubokutv/HandoffProgress$Record;
@@ -379,7 +504,7 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 44
+    .line 47
     :cond_1
     monitor-exit p0
 
@@ -387,7 +512,7 @@
 
     return v0
 
-    .line 40
+    .line 43
     :catchall_0
     move-exception v0
 
@@ -395,7 +520,7 @@
 
     throw v0
 
-    .line 41
+    .line 44
     :cond_2
     :goto_0
     monitor-exit p0
@@ -410,7 +535,7 @@
 
     monitor-enter p0
 
-    .line 33
+    .line 36
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->latest:Ljava/util/HashMap;
 
@@ -434,7 +559,7 @@
 
     return p1
 
-    .line 33
+    .line 36
     :catchall_0
     move-exception p1
 
@@ -448,7 +573,7 @@
 
     monitor-enter p0
 
-    .line 60
+    .line 76
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
 
@@ -458,7 +583,7 @@
 
     check-cast p1, Lcom/supertws/dubokutv/HandoffProgress$Record;
 
-    .line 61
+    .line 77
     const/4 v0, 0x0
 
     if-eqz p1, :cond_6
@@ -467,7 +592,7 @@
 
     goto :goto_3
 
-    .line 62
+    .line 78
     :cond_0
     iget-object v1, p1, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
@@ -499,7 +624,7 @@
 
     return-object p1
 
-    .line 63
+    .line 79
     :cond_2
     :try_start_1
     sget-object p3, Lcom/supertws/dubokutv/HandoffProgress;->NUMBER:Ljava/util/regex/Pattern;
@@ -514,7 +639,7 @@
 
     move-result-object p3
 
-    .line 64
+    .line 80
     invoke-virtual {p2}, Ljava/util/regex/Matcher;->find()Z
 
     move-result p4
@@ -531,7 +656,7 @@
 
     goto :goto_2
 
-    .line 66
+    .line 82
     :cond_3
     const/4 p4, 0x1
 
@@ -569,30 +694,30 @@
 
     return-object p1
 
-    .line 67
+    .line 83
     :catch_0
     move-exception p1
 
-    .line 68
+    .line 84
     monitor-exit p0
 
     return-object v0
 
-    .line 64
+    .line 80
     :cond_5
     :goto_2
     monitor-exit p0
 
     return-object v0
 
-    .line 61
+    .line 77
     :cond_6
     :goto_3
     monitor-exit p0
 
     return-object v0
 
-    .line 59
+    .line 75
     :catchall_0
     move-exception p1
 

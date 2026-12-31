@@ -301,7 +301,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     long getLong(String key, long fallback) {
                         assert Thread.holdsLock(MARKER_LOCK);
                         reads++;
-                        return revision;
+                        return "cloudRequiredRevision".equals(key) ? 0L : revision;
                     }
                     boolean getBoolean(String key, boolean fallback) {
                         assert Thread.holdsLock(MARKER_LOCK);
@@ -335,7 +335,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     new Thread(writer).start();
                     acknowledgeDirtyRevision(c, 1);
                     assert writer.get() == 2;
-                    assert c.prefs.reads == 3;
+                    assert c.prefs.reads == 5 : "reads=" + c.prefs.reads;
                     acknowledgeDirtyRevision(c, 1);
                     acknowledgeDirtyRevision(c, -1);
                     assert c.prefs.snapshots.equals(Arrays.asList("1/false", "2/true")) : c.prefs.snapshots;
@@ -358,7 +358,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             }
         """}, "AckRace", timeout=10)
         smali = (PATCH / "smali_classes4/com/supertws/dubokutv/CloudSyncClient.smali").read_text()
-        body = smali.split(".method static acknowledgeDirtyRevision")[1].split(".end method")[0]
+        body = smali.split(".method private static acknowledgeDirtyRevision")[1].split(".end method")[0]
         self.assertNotIn("->LOCK:", body)
         self.assertRegex(body, r"(?s)->MARKER_LOCK:.*monitor-enter (v\d+).*->getLong.*->apply.*->getLong.*monitor-exit \1.*\.catchall.*monitor-exit \1")
 
@@ -925,7 +925,14 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         };
                         CloudSyncClient.onCommittedSave(true);
                         if (!enteredOldCapture.await(2, TimeUnit.SECONDS)) throw new AssertionError("Old capture did not start");
+                        long ordinary = CloudSyncClient.markCloudDirtyRevision(ctx);
+                        CloudSyncClient.acknowledgeDirtyRevision(ctx, ordinary);
+                        if (!CloudSyncClient.needsPersistentSync(ctx)) throw new AssertionError("LAN ACK retired critical capture");
+                        long required = ctx.getSharedPreferences("r2_sync_identity", 0).getLong("cloudRequiredRevision", 0L);
+                        if (required <= 0L) throw new AssertionError("Missing durable cloud watermark");
                         CloudSyncClient.cancelPendingCloudSync();
+                        CloudSyncClient.initialize(ctx);
+                        if (!CloudSyncClient.needsPersistentSync(ctx)) throw new AssertionError("Restart lost critical retry");
                         if (capPendingF.getBoolean(null)) throw new AssertionError("cancelPendingCloudSync did not reset capturePending");
                         if (capVerF.getLong(null) != 0L) throw new AssertionError("cancelPendingCloudSync did not reset captureVersion");
                         // Start a new-generation capture while old capture is still blocked
@@ -956,6 +963,9 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         waitUntil(() -> gate.mayUpload() && peerRetryF.get(null) != null, "READ_GATE opens and peer retry schedules despite one persistently failing peer");
                         if (LanSyncManager.mergedCount < 1) throw new AssertionError("Good peer snapshot was not merged");
                         if (!putLatch.await(3, TimeUnit.SECONDS)) throw new AssertionError("Dirty upload remained blocked after single-peer read failure");
+
+                        waitUntil(() -> !CloudSyncClient.needsPersistentSync(ctx), "successful cloud delivery retires required watermark");
+                        if (ctx.getSharedPreferences("r2_sync_identity", 0).getLong("cloudRequiredRevision", 0L) != 0L) throw new AssertionError("Cloud watermark not retired");
 
                         // Verify that family registration failure STILL keeps READ_GATE closed!
                         CloudSyncClient.cancelPendingCloudSync();
@@ -1399,6 +1409,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public static final int CONFLICT_ABORT = 2;
                     public static final int CONFLICT_REPLACE = 5;
                     public volatile int inserts;
+                    public long committedFloor;
                     public volatile String events = "";
                     public Runnable onQuery;
                     public void beginTransaction() { events += "begin "; }
@@ -1409,10 +1420,10 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                     public Cursor rawQuery(String sql, String[] args) {
                         if (onQuery != null) onQuery.run();
                         return new Cursor() {
-                            @Override public boolean moveToFirst() { return sql.startsWith("SELECT utcMillis,logicalCounter,deviceId FROM records JOIN"); }
+                            @Override public boolean moveToFirst() { return sql.startsWith("SELECT MAX(modifiedAt)") || sql.startsWith("SELECT utcMillis,logicalCounter,deviceId FROM records JOIN"); }
                             @Override public boolean moveToNext() { return false; }
                             @Override public String getString(int i) { return ""; }
-                            @Override public long getLong(int i) { return 0L; }
+                            @Override public long getLong(int i) { return sql.startsWith("SELECT MAX(modifiedAt)") ? committedFloor : 0L; }
                             @Override public void close() {}
                         };
                     }
@@ -1435,7 +1446,7 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
             "qa/s.java": "package qa; public class s { public String a, b; }",
             "rb/k.java": "package rb; public interface k { Object invoke(Object a); }",
             "androidx/compose/foundation/layout/s0.java": "package androidx.compose.foundation.layout; public abstract class s0 { public boolean m() { return false; } public void s(int a, long b) {} }",
-            "androidx/media3/exoplayer/h0.java": "package androidx.media3.exoplayer; public class h0 extends androidx.compose.foundation.layout.s0 { public long M() { return 0L; } public long R() { return 0L; } public int T() { return 0; } }",
+            "androidx/media3/exoplayer/h0.java": "package androidx.media3.exoplayer; public class h0 extends androidx.compose.foundation.layout.s0 { public Runnable durationHook; public int seeks; public long M() { return 0L; } public long R() { if (durationHook != null) durationHook.run(); return 120000L; } public void s(int a, long b) { seeks++; } public int T() { return 0; } }",
             "kotlinx/coroutines/flow/r2.java": "package kotlinx.coroutines.flow; public class r2 { private Object val; public r2() {} public r2(Object v) { this.val = v; } public Object getValue() { return val; } public void j(Object v) { this.val = v; } }",
             "kotlinx/coroutines/flow/j.java": "package kotlinx.coroutines.flow; public final class j { public static r2 b(Object init) { return new r2(init); } }",
             "com/supertws/dubokutv/CloudSyncClient.java": """
@@ -1600,6 +1611,58 @@ class SyncReviewFixesRuntimeTest(unittest.TestCase):
                         ctx.prefs.edit().putBoolean("lanSyncEnabled", false).apply();
                         LanSyncManager mgr = LanSyncManager.getInstance(ctx);
                         ctx.prefs.edit().putBoolean("lanSyncEnabled", true).apply();
+
+                        // Reopen/backward skew: allocate from committed global floor,
+                        // including a new episode; retain enqueue order across a merge.
+                        java.lang.reflect.Field floor = LanSyncManager.class.getDeclaredField("lastRevision");
+                        floor.setAccessible(true);
+                        ctx.db.committedFloor = 1_700_000_300_000L;
+                        floor.setLong(null, 0L);
+                        long first = LanSyncManager.nextPlaybackRevision();
+                        long second = LanSyncManager.nextPlaybackRevision();
+                        assert first == ctx.db.committedFloor + 1L && second == first + 1L;
+                        ctx.db.committedFloor = second + 500_000L;
+                        LanSyncManager.acceptRemote("new-episode", "2", 0L, "", ctx.db.committedFloor,
+                            new SyncVersion(ctx.db.committedFloor, 0L, "peer"));
+                        long afterMerge = LanSyncManager.nextPlaybackRevision();
+                        assert afterMerge > ctx.db.committedFloor && first < second && second < ctx.db.committedFloor;
+                        floor.setLong(null, 0L);
+                        assert LanSyncManager.nextPlaybackRevision() > ctx.db.committedFloor;
+                        ctx.db.committedFloor = 0L;
+
+                        // A duration lookup may synchronously deliver a newer rewind.
+                        qa.f0 address = new qa.f0(); address.b = "handoff-duration"; address.c = "1"; address.k = "next";
+                        androidx.media3.exoplayer.h0 player = new androidx.media3.exoplayer.h0();
+                        final int[] refreshes = {0};
+                        LanSyncManager.sActiveVideoAddress = address;
+                        LanSyncManager.sActiveExoPlayer = player;
+                        LanSyncManager.sActiveRefreshCallback = (rb.k) value -> { assert !Thread.holdsLock(LanSyncManager.class); refreshes[0]++; return null; };
+                        LanSyncManager.sHandoff.offer(address.b, "1", 119000L, "", 1L);
+                        player.durationHook = () -> LanSyncManager.sHandoff.offer(address.b, "1", 0L, "", 2L);
+                        LanSyncManager.applyLiveHandoffOnMain();
+                        assert refreshes[0] == 0 && player.seeks == 0;
+                        player.durationHook = null;
+
+                        // Resolving an episode may also deliver a newer rewind.
+                        address.b = "handoff-episode";
+                        LanSyncManager.sHandoff.offer(address.b, "2", 30000L, "", 1L);
+                        address.n = new java.util.AbstractList<qa.s>() {
+                            public int size() { return 1; }
+                            public qa.s get(int i) {
+                                LanSyncManager.sHandoff.offer(address.b, "1", 0L, "", 2L);
+                                qa.s ep = new qa.s(); ep.a = "episode-2"; ep.b = "2"; return ep;
+                            }
+                        };
+                        assert !LanSyncManager.checkSyncOnPlay(player);
+                        assert refreshes[0] == 0 && player.seeks == 0;
+                        // A claimed cross-episode continuation is invalidated by a newer record.
+                        HandoffProgress handoff = new HandoffProgress();
+                        handoff.offer("show", "2", 30000L, "", 1L);
+                        HandoffProgress.Record selected = handoff.select("show", "1", 0L);
+                        assert handoff.claim("show", selected, true);
+                        handoff.offer("show", "1", 0L, "", 2L);
+                        assert !handoff.claimPending("show", selected);
+                        LanSyncManager.sActiveVideoAddress = LanSyncManager.sActiveExoPlayer = LanSyncManager.sActiveRefreshCallback = null;
 
                         Method handle = LanSyncManager.class.getDeclaredMethod("handleIncomingJson", String.class, String.class);
                         handle.setAccessible(true);

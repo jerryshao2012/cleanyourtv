@@ -158,7 +158,14 @@ public final class CloudSyncClient {
     }
 
     public static void markCloudDirty(Context context) {
-        markCloudDirtyRevision(context);
+        long revision = markCloudDirtyRevision(context);
+        if (revision >= 0L) {
+            synchronized (MARKER_LOCK) {
+                SharedPreferences prefs = context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
+                prefs.edit().putLong("cloudRequiredRevision",
+                        Math.max(revision, prefs.getLong("cloudRequiredRevision", 0L))).apply();
+            }
+        }
     }
 
     static long markCloudDirtyRevision(Context context) {
@@ -177,9 +184,17 @@ public final class CloudSyncClient {
     }
 
     static void acknowledgeDirtyRevision(Context context, long acknowledgedRevision) {
+        acknowledgeDirtyRevision(context, acknowledgedRevision, false);
+    }
+
+    private static void acknowledgeDirtyRevision(Context context, long acknowledgedRevision, boolean cloudSuccess) {
         if (acknowledgedRevision < 0L) return;
         SharedPreferences prefs = context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
         synchronized (MARKER_LOCK) {
+            long required = prefs.getLong("cloudRequiredRevision", 0L);
+            if (cloudSuccess && required > 0L && required <= acknowledgedRevision)
+                prefs.edit().putLong("cloudRequiredRevision", 0L).apply();
+            if (prefs.getLong("cloudRequiredRevision", 0L) > 0L) return;
             if (acknowledgedRevision != prefs.getLong("cloudDirtyRevision", 0L)
                     || !prefs.getBoolean("cloudDirty", false)) return;
             prefs.edit().putBoolean("cloudDirty", false).apply();
@@ -227,7 +242,7 @@ public final class CloudSyncClient {
                     || !READ_GATE.mayUpload() || !cloudSyncEnabled()) return;
             revision = publishedRevision;
         }
-        acknowledgeDirtyRevision(appContext, revision);
+        acknowledgeDirtyRevision(appContext, revision, true);
     }
 
     public static void onCommittedSave(boolean immediate) {
@@ -300,9 +315,11 @@ public final class CloudSyncClient {
         // Serialize marker writers, but never do preference I/O under LOCK.
         synchronized (MARKER_LOCK) {
             synchronized (LOCK) {
-                if (saveGeneration != cloudGeneration || saveVersion != captureVersion) return;
+                if (saveGeneration != cloudGeneration) return;
             }
             long revision = persistDirtyMarker(context);
+            if (revision >= 0L) context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE)
+                    .edit().putLong("cloudRequiredRevision", revision).apply();
             synchronized (LOCK) {
                 if (saveGeneration == cloudGeneration && saveVersion == captureVersion)
                     publishedRevision = revision;

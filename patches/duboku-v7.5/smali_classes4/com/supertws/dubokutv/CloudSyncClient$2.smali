@@ -32,7 +32,7 @@
         }
     .end annotation
 
-    .line 402
+    .line 419
     iput-wide p1, p0, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
     iput-wide p3, p0, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$myDrainGeneration:J
@@ -47,7 +47,7 @@
 .method public run()V
     .locals 18
 
-    .line 404
+    .line 421
     move-object/from16 v1, p0
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
@@ -56,7 +56,7 @@
 
     monitor-enter v2
 
-    .line 405
+    .line 422
     :try_start_0
     iget-wide v3, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -86,26 +86,26 @@
 
     goto/16 :goto_15
 
-    .line 406
+    .line 423
     :cond_0
     const/4 v3, 0x0
 
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1102(Ljava/util/concurrent/ScheduledFuture;)Ljava/util/concurrent/ScheduledFuture;
 
-    .line 407
+    .line 424
     const/4 v4, 0x0
 
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1202(Z)Z
 
-    .line 408
+    .line 425
     monitor-exit v2
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_b
 
-    .line 409
+    .line 426
     nop
 
-    .line 412
+    .line 429
     :goto_0
     const/4 v2, 0x1
 
@@ -140,7 +140,7 @@
 
     goto/16 :goto_c
 
-    .line 416
+    .line 433
     :cond_1
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
@@ -151,7 +151,7 @@
     .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1} :catch_0
     .catchall {:try_start_1 .. :try_end_1} :catchall_8
 
-    .line 417
+    .line 434
     :try_start_2
     iget-wide v8, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$myDrainGeneration:J
 
@@ -167,7 +167,7 @@
 
     goto/16 :goto_c
 
-    .line 418
+    .line 435
     :cond_2
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1400()Lcom/supertws/dubokutv/ProgressSnapshot;
 
@@ -182,7 +182,7 @@
     :cond_3
     const/4 v0, 0x0
 
-    .line 419
+    .line 436
     :goto_1
     if-eqz v0, :cond_4
 
@@ -197,7 +197,7 @@
 
     move-result-object v8
 
-    .line 420
+    .line 437
     :goto_2
     if-eqz v0, :cond_5
 
@@ -212,32 +212,32 @@
 
     move-result-wide v9
 
-    .line 421
+    .line 438
     :goto_3
     if-eqz v0, :cond_6
 
-    .line 422
+    .line 439
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1402(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 423
+    .line 440
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1602(J)J
 
     goto :goto_4
 
-    .line 425
+    .line 442
     :cond_6
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1502(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 426
+    .line 443
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1702(J)J
 
-    .line 428
+    .line 445
     :goto_4
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1800()Z
 
     move-result v11
 
-    .line 429
+    .line 446
     if-eqz v0, :cond_7
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1500()Lcom/supertws/dubokutv/ProgressSnapshot;
@@ -249,18 +249,18 @@
     :cond_7
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1802(Z)Z
 
-    .line 430
+    .line 447
     :cond_8
     monitor-exit v7
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_6
 
-    .line 431
+    .line 448
     if-nez v8, :cond_9
 
     goto/16 :goto_c
 
-    .line 432
+    .line 449
     :cond_9
     :try_start_3
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$600()Landroid/content/Context;
@@ -271,12 +271,12 @@
 
     move-result-object v0
 
-    .line 433
+    .line 450
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
 
     move-result-object v7
 
-    .line 434
+    .line 451
     iget-object v12, v8, Lcom/supertws/dubokutv/ProgressSnapshot;->familyId:Ljava/lang/String;
 
     invoke-virtual {v7, v12}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -285,17 +285,17 @@
 
     if-nez v12, :cond_a
 
-    .line 435
+    .line 452
     const-string v0, "R2Sync"
 
     const-string v7, "Discarding stale-family queued cloud snapshot"
 
     invoke-static {v0, v7}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 436
+    .line 453
     goto/16 :goto_0
 
-    .line 438
+    .line 455
     :cond_a
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
@@ -311,14 +311,14 @@
 
     sub-long/2addr v14, v12
 
-    .line 439
+    .line 456
     if-nez v11, :cond_10
 
     cmp-long v11, v14, v5
 
     if-lez v11, :cond_10
 
-    .line 441
+    .line 458
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
     move-result-object v7
@@ -328,7 +328,7 @@
     .catch Ljava/lang/Exception; {:try_start_3 .. :try_end_3} :catch_0
     .catchall {:try_start_3 .. :try_end_3} :catchall_8
 
-    .line 442
+    .line 459
     :try_start_4
     iget-wide v11, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$myDrainGeneration:J
 
@@ -344,45 +344,45 @@
 
     goto/16 :goto_c
 
-    .line 443
+    .line 460
     :cond_b
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1800()Z
 
     move-result v11
 
-    .line 444
+    .line 461
     if-eqz v11, :cond_d
 
-    .line 445
+    .line 462
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1500()Lcom/supertws/dubokutv/ProgressSnapshot;
 
     move-result-object v12
 
     if-eqz v12, :cond_c
 
-    .line 446
+    .line 463
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1500()Lcom/supertws/dubokutv/ProgressSnapshot;
 
     move-result-object v8
 
-    .line 447
+    .line 464
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1700()J
 
     move-result-wide v9
 
-    .line 448
+    .line 465
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1502(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 449
+    .line 466
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1702(J)J
 
-    .line 451
+    .line 468
     :cond_c
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1802(Z)Z
 
     goto :goto_5
 
-    .line 452
+    .line 469
     :cond_d
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1400()Lcom/supertws/dubokutv/ProgressSnapshot;
 
@@ -396,39 +396,39 @@
 
     if-nez v12, :cond_e
 
-    .line 453
+    .line 470
     invoke-static {v8}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1502(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 454
+    .line 471
     invoke-static {v9, v10}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1702(J)J
 
-    .line 456
+    .line 473
     :cond_e
     :goto_5
     monitor-exit v7
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_0
 
-    .line 457
+    .line 474
     if-nez v11, :cond_f
 
-    .line 458
+    .line 475
     nop
 
-    .line 459
+    .line 476
     goto/16 :goto_d
 
-    .line 461
+    .line 478
     :cond_f
     nop
 
-    .line 462
+    .line 479
     :try_start_5
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
 
     move-result-object v7
 
-    .line 463
+    .line 480
     iget-object v11, v8, Lcom/supertws/dubokutv/ProgressSnapshot;->familyId:Ljava/lang/String;
 
     invoke-virtual {v7, v11}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -437,7 +437,7 @@
 
     if-nez v11, :cond_10
 
-    .line 464
+    .line 481
     const-string v0, "R2Sync"
 
     const-string v7, "Discarding stale-family queued cloud snapshot"
@@ -447,10 +447,10 @@
     .catch Ljava/lang/Exception; {:try_start_5 .. :try_end_5} :catch_0
     .catchall {:try_start_5 .. :try_end_5} :catchall_8
 
-    .line 465
+    .line 482
     goto/16 :goto_0
 
-    .line 456
+    .line 473
     :catchall_0
     move-exception v0
 
@@ -462,7 +462,7 @@
     :try_start_7
     throw v0
 
-    .line 468
+    .line 485
     :cond_10
     iget-wide v11, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -482,13 +482,13 @@
 
     goto/16 :goto_c
 
-    .line 469
+    .line 486
     :cond_11
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familySecret()Ljava/lang/String;
 
     move-result-object v11
 
-    .line 470
+    .line 487
     iget-wide v12, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$300()J
@@ -505,7 +505,7 @@
 
     if-eqz v12, :cond_25
 
-    .line 471
+    .line 488
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
 
     move-result-object v12
@@ -516,10 +516,10 @@
 
     if-nez v12, :cond_12
 
-    .line 472
+    .line 489
     goto/16 :goto_c
 
-    .line 474
+    .line 491
     :cond_12
     iget-object v12, v8, Lcom/supertws/dubokutv/ProgressSnapshot;->familyId:Ljava/lang/String;
 
@@ -527,7 +527,7 @@
 
     move-result v12
 
-    .line 475
+    .line 492
     iget-wide v13, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$300()J
@@ -544,7 +544,7 @@
 
     if-eqz v13, :cond_25
 
-    .line 476
+    .line 493
     invoke-virtual {v0}, Lcom/supertws/dubokutv/FamilyIdentity;->familyId()Ljava/lang/String;
 
     move-result-object v0
@@ -557,14 +557,14 @@
 
     goto/16 :goto_c
 
-    .line 477
+    .line 494
     :cond_13
     if-nez v12, :cond_17
 
-    .line 478
+    .line 495
     nop
 
-    .line 479
+    .line 496
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
     move-result-object v7
@@ -574,7 +574,7 @@
     .catch Ljava/lang/Exception; {:try_start_7 .. :try_end_7} :catch_0
     .catchall {:try_start_7 .. :try_end_7} :catchall_8
 
-    .line 480
+    .line 497
     :try_start_8
     iget-wide v11, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -604,7 +604,7 @@
 
     goto :goto_7
 
-    .line 481
+    .line 498
     :cond_14
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->dirtyPrefs()Landroid/content/SharedPreferences;
 
@@ -618,34 +618,34 @@
 
     if-nez v0, :cond_15
 
-    .line 482
+    .line 499
     invoke-static {v8}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1402(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 483
+    .line 500
     invoke-static {v9, v10}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1602(J)J
 
-    .line 484
+    .line 501
     const/4 v0, 0x1
 
     goto :goto_6
 
-    .line 481
+    .line 498
     :cond_15
     const/4 v0, 0x0
 
-    .line 486
+    .line 503
     :goto_6
     monitor-exit v7
     :try_end_8
     .catchall {:try_start_8 .. :try_end_8} :catchall_1
 
-    .line 487
+    .line 504
     :try_start_9
     iget-wide v7, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
     invoke-static {v7, v8}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2000(J)V
 
-    .line 488
+    .line 505
     if-eqz v0, :cond_25
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2100()J
@@ -657,7 +657,7 @@
 
     goto/16 :goto_d
 
-    .line 480
+    .line 497
     :cond_16
     :goto_7
     :try_start_a
@@ -665,7 +665,7 @@
 
     goto/16 :goto_c
 
-    .line 486
+    .line 503
     :catchall_1
     move-exception v0
 
@@ -676,7 +676,7 @@
     :try_start_b
     throw v0
 
-    .line 491
+    .line 508
     :cond_17
     iget-wide v12, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -706,18 +706,18 @@
 
     goto/16 :goto_b
 
-    .line 500
+    .line 517
     :cond_18
     invoke-static {v8, v11}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2200(Lcom/supertws/dubokutv/ProgressSnapshot;Ljava/lang/String;)I
 
     move-result v0
 
-    .line 501
+    .line 518
     const/16 v7, 0xcc
 
     if-ne v0, v7, :cond_1b
 
-    .line 502
+    .line 519
     iget-wide v7, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$300()J
@@ -736,7 +736,7 @@
 
     goto/16 :goto_c
 
-    .line 503
+    .line 520
     :cond_19
     const-string v0, "R2Sync"
 
@@ -744,17 +744,17 @@
 
     invoke-static {v0, v7}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 504
+    .line 521
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2302(I)I
 
-    .line 505
+    .line 522
     invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
 
     move-result-wide v7
 
     invoke-static {v7, v8}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1902(J)J
 
-    .line 506
+    .line 523
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
     move-result-object v7
@@ -764,7 +764,7 @@
     .catch Ljava/lang/Exception; {:try_start_b .. :try_end_b} :catch_0
     .catchall {:try_start_b .. :try_end_b} :catchall_8
 
-    .line 507
+    .line 524
     :try_start_c
     iget-wide v11, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -786,14 +786,14 @@
 
     if-nez v0, :cond_1a
 
-    .line 508
+    .line 525
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1000()Z
 
     move-result v0
 
     if-eqz v0, :cond_1a
 
-    .line 509
+    .line 526
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$400()J
 
     move-result-wide v11
@@ -824,16 +824,16 @@
 
     if-eqz v0, :cond_1a
 
-    .line 510
+    .line 527
     invoke-static {v9, v10}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2402(J)J
 
-    .line 511
+    .line 528
     :cond_1a
     monitor-exit v7
     :try_end_c
     .catchall {:try_start_c .. :try_end_c} :catchall_2
 
-    .line 512
+    .line 529
     :try_start_d
     iget-wide v7, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -844,7 +844,7 @@
 
     goto/16 :goto_8
 
-    .line 511
+    .line 528
     :catchall_2
     move-exception v0
 
@@ -856,7 +856,7 @@
     :try_start_f
     throw v0
 
-    .line 513
+    .line 530
     :cond_1b
     invoke-static {v0}, Lcom/supertws/dubokutv/CloudSyncClient;->isPermanentUploadRejection(I)Z
 
@@ -864,7 +864,7 @@
 
     if-eqz v7, :cond_20
 
-    .line 514
+    .line 531
     iget-wide v7, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$300()J
@@ -883,7 +883,7 @@
 
     goto/16 :goto_c
 
-    .line 515
+    .line 532
     :cond_1c
     const-string v7, "R2Sync"
 
@@ -913,10 +913,10 @@
 
     invoke-static {v7, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 516
+    .line 533
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2302(I)I
 
-    .line 517
+    .line 534
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
     move-result-object v7
@@ -926,7 +926,7 @@
     .catch Ljava/lang/Exception; {:try_start_f .. :try_end_f} :catch_0
     .catchall {:try_start_f .. :try_end_f} :catchall_8
 
-    .line 518
+    .line 535
     :try_start_10
     iget-wide v11, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -956,14 +956,14 @@
 
     goto :goto_9
 
-    .line 519
+    .line 536
     :cond_1d
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1402(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 520
+    .line 537
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1602(J)J
 
-    .line 521
+    .line 538
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$400()J
 
     move-result-wide v11
@@ -988,16 +988,16 @@
 
     if-eqz v0, :cond_1e
 
-    .line 522
+    .line 539
     invoke-static {v9, v10}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2402(J)J
 
-    .line 523
+    .line 540
     :cond_1e
     monitor-exit v7
     :try_end_10
     .catchall {:try_start_10 .. :try_end_10} :catchall_3
 
-    .line 524
+    .line 541
     :try_start_11
     iget-wide v7, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -1006,11 +1006,11 @@
     .catch Ljava/lang/Exception; {:try_start_11 .. :try_end_11} :catch_0
     .catchall {:try_start_11 .. :try_end_11} :catchall_8
 
-    .line 535
+    .line 552
     :goto_8
     goto/16 :goto_0
 
-    .line 518
+    .line 535
     :cond_1f
     :goto_9
     :try_start_12
@@ -1018,7 +1018,7 @@
 
     goto :goto_c
 
-    .line 523
+    .line 540
     :catchall_3
     move-exception v0
 
@@ -1029,7 +1029,7 @@
     :try_start_13
     throw v0
 
-    .line 526
+    .line 543
     :cond_20
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
@@ -1040,7 +1040,7 @@
     .catch Ljava/lang/Exception; {:try_start_13 .. :try_end_13} :catch_0
     .catchall {:try_start_13 .. :try_end_13} :catchall_8
 
-    .line 527
+    .line 544
     :try_start_14
     iget-wide v11, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -1070,25 +1070,25 @@
 
     goto :goto_a
 
-    .line 528
+    .line 545
     :cond_21
     invoke-static {v8}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1402(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 529
+    .line 546
     invoke-static {v9, v10}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1602(J)J
 
-    .line 530
+    .line 547
     monitor-exit v7
     :try_end_14
     .catchall {:try_start_14 .. :try_end_14} :catchall_4
 
-    .line 531
+    .line 548
     :try_start_15
     iget-wide v7, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
     invoke-static {v7, v8}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2000(J)V
 
-    .line 532
+    .line 549
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2100()J
 
     move-result-wide v14
@@ -1096,10 +1096,10 @@
     .catch Ljava/lang/Exception; {:try_start_15 .. :try_end_15} :catch_0
     .catchall {:try_start_15 .. :try_end_15} :catchall_8
 
-    .line 533
+    .line 550
     goto :goto_d
 
-    .line 527
+    .line 544
     :cond_22
     :goto_a
     :try_start_16
@@ -1107,7 +1107,7 @@
 
     goto :goto_c
 
-    .line 530
+    .line 547
     :catchall_4
     move-exception v0
 
@@ -1118,7 +1118,7 @@
     :try_start_17
     throw v0
 
-    .line 492
+    .line 509
     :cond_23
     :goto_b
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
@@ -1130,7 +1130,7 @@
     .catch Ljava/lang/Exception; {:try_start_17 .. :try_end_17} :catch_0
     .catchall {:try_start_17 .. :try_end_17} :catchall_8
 
-    .line 493
+    .line 510
     :try_start_18
     iget-wide v11, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -1158,20 +1158,20 @@
 
     if-nez v0, :cond_24
 
-    .line 494
+    .line 511
     invoke-static {v8}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1502(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 495
+    .line 512
     invoke-static {v9, v10}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1702(J)J
 
-    .line 497
+    .line 514
     :cond_24
     monitor-exit v7
 
-    .line 498
+    .line 515
     goto :goto_c
 
-    .line 497
+    .line 514
     :catchall_5
     move-exception v0
 
@@ -1185,7 +1185,7 @@
     .catch Ljava/lang/Exception; {:try_start_19 .. :try_end_19} :catch_0
     .catchall {:try_start_19 .. :try_end_19} :catchall_8
 
-    .line 430
+    .line 447
     :catchall_6
     move-exception v0
 
@@ -1200,7 +1200,7 @@
     .catch Ljava/lang/Exception; {:try_start_1b .. :try_end_1b} :catch_0
     .catchall {:try_start_1b .. :try_end_1b} :catchall_8
 
-    .line 538
+    .line 555
     :cond_25
     :goto_c
     move-wide v14, v5
@@ -1212,7 +1212,7 @@
 
     monitor-enter v7
 
-    .line 539
+    .line 556
     :try_start_1c
     iget-wide v8, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -1236,7 +1236,7 @@
 
     goto/16 :goto_f
 
-    .line 541
+    .line 558
     :cond_26
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1000()Z
 
@@ -1244,33 +1244,33 @@
 
     if-nez v0, :cond_27
 
-    .line 542
+    .line 559
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1502(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 543
+    .line 560
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1702(J)J
 
-    .line 544
+    .line 561
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1402(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 545
+    .line 562
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1602(J)J
 
-    .line 546
+    .line 563
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1802(Z)Z
 
-    .line 547
+    .line 564
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 548
+    .line 565
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
-    .line 549
+    .line 566
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1102(Ljava/util/concurrent/ScheduledFuture;)Ljava/util/concurrent/ScheduledFuture;
 
     goto :goto_f
 
-    .line 550
+    .line 567
     :cond_27
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1300()Lcom/supertws/dubokutv/CloudSyncGate;
 
@@ -1282,15 +1282,15 @@
 
     if-nez v0, :cond_28
 
-    .line 551
+    .line 568
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 552
+    .line 569
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
     goto :goto_f
 
-    .line 553
+    .line 570
     :cond_28
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1400()Lcom/supertws/dubokutv/ProgressSnapshot;
 
@@ -1298,10 +1298,10 @@
 
     if-eqz v0, :cond_2a
 
-    .line 554
+    .line 571
     invoke-static {v2}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 555
+    .line 572
     cmp-long v0, v14, v5
 
     if-lez v0, :cond_29
@@ -1318,7 +1318,7 @@
 
     goto :goto_f
 
-    .line 556
+    .line 573
     :cond_2a
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1500()Lcom/supertws/dubokutv/ProgressSnapshot;
 
@@ -1326,10 +1326,10 @@
 
     if-eqz v0, :cond_2c
 
-    .line 557
+    .line 574
     invoke-static {v2}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 558
+    .line 575
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1300()Lcom/supertws/dubokutv/CloudSyncGate;
 
     move-result-object v0
@@ -1352,7 +1352,7 @@
 
     goto :goto_f
 
-    .line 559
+    .line 576
     :cond_2b
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
@@ -1360,29 +1360,29 @@
 
     goto :goto_f
 
-    .line 561
+    .line 578
     :cond_2c
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 562
+    .line 579
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
-    .line 563
+    .line 580
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1102(Ljava/util/concurrent/ScheduledFuture;)Ljava/util/concurrent/ScheduledFuture;
 
-    .line 564
+    .line 581
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1202(Z)Z
 
-    .line 566
+    .line 583
     :cond_2d
     :goto_f
     monitor-exit v7
 
-    .line 567
+    .line 584
     :goto_10
     goto/16 :goto_12
 
-    .line 566
+    .line 583
     :catchall_7
     move-exception v0
 
@@ -1392,13 +1392,13 @@
 
     throw v0
 
-    .line 538
+    .line 555
     :catchall_8
     move-exception v0
 
     goto/16 :goto_13
 
-    .line 536
+    .line 553
     :catch_0
     move-exception v0
 
@@ -1435,14 +1435,14 @@
     :try_end_1d
     .catchall {:try_start_1d .. :try_end_1d} :catchall_8
 
-    .line 538
+    .line 555
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
     move-result-object v7
 
     monitor-enter v7
 
-    .line 539
+    .line 556
     :try_start_1e
     iget-wide v8, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -1466,7 +1466,7 @@
 
     goto/16 :goto_11
 
-    .line 541
+    .line 558
     :cond_2e
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1000()Z
 
@@ -1474,33 +1474,33 @@
 
     if-nez v0, :cond_2f
 
-    .line 542
+    .line 559
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1502(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 543
+    .line 560
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1702(J)J
 
-    .line 544
+    .line 561
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1402(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 545
+    .line 562
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1602(J)J
 
-    .line 546
+    .line 563
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1802(Z)Z
 
-    .line 547
+    .line 564
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 548
+    .line 565
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
-    .line 549
+    .line 566
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1102(Ljava/util/concurrent/ScheduledFuture;)Ljava/util/concurrent/ScheduledFuture;
 
     goto :goto_11
 
-    .line 550
+    .line 567
     :cond_2f
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1300()Lcom/supertws/dubokutv/CloudSyncGate;
 
@@ -1512,15 +1512,15 @@
 
     if-nez v0, :cond_30
 
-    .line 551
+    .line 568
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 552
+    .line 569
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
     goto :goto_11
 
-    .line 553
+    .line 570
     :cond_30
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1400()Lcom/supertws/dubokutv/ProgressSnapshot;
 
@@ -1528,10 +1528,10 @@
 
     if-eqz v0, :cond_31
 
-    .line 554
+    .line 571
     invoke-static {v2}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 555
+    .line 572
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2100()J
 
     move-result-wide v3
@@ -1540,7 +1540,7 @@
 
     goto :goto_11
 
-    .line 556
+    .line 573
     :cond_31
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1500()Lcom/supertws/dubokutv/ProgressSnapshot;
 
@@ -1548,10 +1548,10 @@
 
     if-eqz v0, :cond_33
 
-    .line 557
+    .line 574
     invoke-static {v2}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 558
+    .line 575
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1300()Lcom/supertws/dubokutv/CloudSyncGate;
 
     move-result-object v0
@@ -1574,7 +1574,7 @@
 
     goto :goto_11
 
-    .line 559
+    .line 576
     :cond_32
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
@@ -1582,31 +1582,31 @@
 
     goto :goto_11
 
-    .line 561
+    .line 578
     :cond_33
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 562
+    .line 579
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
-    .line 563
+    .line 580
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1102(Ljava/util/concurrent/ScheduledFuture;)Ljava/util/concurrent/ScheduledFuture;
 
-    .line 564
+    .line 581
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1202(Z)Z
 
-    .line 566
+    .line 583
     :cond_34
     :goto_11
     monitor-exit v7
 
     goto/16 :goto_10
 
-    .line 568
+    .line 585
     :goto_12
     return-void
 
-    .line 566
+    .line 583
     :catchall_9
     move-exception v0
 
@@ -1616,7 +1616,7 @@
 
     throw v0
 
-    .line 538
+    .line 555
     :goto_13
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$000()Ljava/lang/Object;
 
@@ -1624,7 +1624,7 @@
 
     monitor-enter v7
 
-    .line 539
+    .line 556
     :try_start_1f
     iget-wide v8, v1, Lcom/supertws/dubokutv/CloudSyncClient$2;->val$generation:J
 
@@ -1646,14 +1646,14 @@
 
     if-nez v12, :cond_3a
 
-    .line 541
+    .line 558
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1000()Z
 
     move-result v8
 
     if-eqz v8, :cond_39
 
-    .line 550
+    .line 567
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1300()Lcom/supertws/dubokutv/CloudSyncGate;
 
     move-result-object v8
@@ -1664,24 +1664,24 @@
 
     if-eqz v8, :cond_38
 
-    .line 553
+    .line 570
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1400()Lcom/supertws/dubokutv/ProgressSnapshot;
 
     move-result-object v8
 
     if-nez v8, :cond_37
 
-    .line 556
+    .line 573
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1500()Lcom/supertws/dubokutv/ProgressSnapshot;
 
     move-result-object v8
 
     if-eqz v8, :cond_36
 
-    .line 557
+    .line 574
     invoke-static {v2}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 558
+    .line 575
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1300()Lcom/supertws/dubokutv/CloudSyncGate;
 
     move-result-object v2
@@ -1704,7 +1704,7 @@
 
     goto :goto_14
 
-    .line 559
+    .line 576
     :cond_35
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
@@ -1712,26 +1712,26 @@
 
     goto :goto_14
 
-    .line 561
+    .line 578
     :cond_36
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 562
+    .line 579
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
-    .line 563
+    .line 580
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1102(Ljava/util/concurrent/ScheduledFuture;)Ljava/util/concurrent/ScheduledFuture;
 
-    .line 564
+    .line 581
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1202(Z)Z
 
     goto :goto_14
 
-    .line 554
+    .line 571
     :cond_37
     invoke-static {v2}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 555
+    .line 572
     invoke-static {}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2100()J
 
     move-result-wide v3
@@ -1740,51 +1740,51 @@
 
     goto :goto_14
 
-    .line 551
+    .line 568
     :cond_38
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 552
+    .line 569
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
     goto :goto_14
 
-    .line 542
+    .line 559
     :cond_39
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1502(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 543
+    .line 560
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1702(J)J
 
-    .line 544
+    .line 561
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1402(Lcom/supertws/dubokutv/ProgressSnapshot;)Lcom/supertws/dubokutv/ProgressSnapshot;
 
-    .line 545
+    .line 562
     invoke-static {v5, v6}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1602(J)J
 
-    .line 546
+    .line 563
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1802(Z)Z
 
-    .line 547
+    .line 564
     invoke-static {v4}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2502(Z)Z
 
-    .line 548
+    .line 565
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$2602(Ljava/lang/Runnable;)Ljava/lang/Runnable;
 
-    .line 549
+    .line 566
     invoke-static {v3}, Lcom/supertws/dubokutv/CloudSyncClient;->access$1102(Ljava/util/concurrent/ScheduledFuture;)Ljava/util/concurrent/ScheduledFuture;
 
-    .line 566
+    .line 583
     :cond_3a
     :goto_14
     monitor-exit v7
     :try_end_1f
     .catchall {:try_start_1f .. :try_end_1f} :catchall_a
 
-    .line 567
+    .line 584
     throw v0
 
-    .line 566
+    .line 583
     :catchall_a
     move-exception v0
 
@@ -1795,7 +1795,7 @@
 
     throw v0
 
-    .line 405
+    .line 422
     :cond_3b
     :goto_15
     :try_start_21
@@ -1803,7 +1803,7 @@
 
     return-void
 
-    .line 408
+    .line 425
     :catchall_b
     move-exception v0
 

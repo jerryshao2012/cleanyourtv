@@ -12,6 +12,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import delivery
+REAL_VERIFY_BUILD_INPUTS = delivery.verify_build_inputs
 
 
 class TrackedDelivery(unittest.TestCase):
@@ -132,6 +133,9 @@ class DeliveryFixtures(unittest.TestCase):
         check = patch.object(delivery, "verify_apk")
         check.start()
         self.addCleanup(check.stop)
+        evidence = patch.object(delivery, "verify_build_inputs")
+        evidence.start()
+        self.addCleanup(evidence.stop)
         storage = tempfile.TemporaryDirectory()
         self.addCleanup(storage.cleanup)
         self.root = Path(storage.name)
@@ -222,6 +226,21 @@ class DeliveryFixtures(unittest.TestCase):
                 self.assertEqual(first, self.manifest.read_bytes())
                 delivery.delivery(self.root)
                 self.assertEqual(notes, self.notes.read_text())
+
+    def test_method_body_drift_rejected_without_release_mutation(self):
+        candidate = self.root / delivery.PATHS["main"][0]
+        before = {path: path.read_bytes() for path in (self.manifest, self.notes, candidate)}
+        self.commit("RoomClock.next row.g + 12345")
+        run = subprocess.run
+        def build(args, **kwargs):
+            if args[0] != "bash":
+                return run(args, **kwargs)
+            Path(kwargs["env"]["BUILD_ONLY_CANDIDATE"]).write_bytes(b"changed method body build")
+        with patch.object(delivery, "verify_build_inputs", wraps=REAL_VERIFY_BUILD_INPUTS), patch.object(delivery.subprocess, "run", side_effect=build):
+            with self.assertRaisesRegex(ValueError, "does not reproduce"):
+                delivery.delivery(self.root, candidate)
+        for path, data in before.items():
+            self.assertEqual(path.read_bytes(), data)
 
     def test_reject_changed_sibling_and_usb(self):
         with patch.object(delivery, "VARIANT", "main"):
@@ -323,7 +342,7 @@ class DeliveryFixtures(unittest.TestCase):
         snapshot = [file.read_bytes() for file in files]
         script = (source.parent / "build_universal_apks.sh").read_text()
         start = script.index('python3 "$PATCH_DIR/tests/delivery.py" --candidate')
-        self.assertNotIn('cp "$WORK/release.apk"', script[:start])
+        self.assertNotIn('cp "$WORK/release.apk" "$ROOT', script[:start])
         result = subprocess.run(["bash", "-ec", script[start:]], capture_output=True, text=True,
                                 env=dict(os.environ, PATCH_DIR=str(patch_dir), ROOT=str(self.root),
                                          WORK=str(self.root), VERIFY_DELIVERY="0",
