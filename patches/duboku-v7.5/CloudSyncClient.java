@@ -138,6 +138,10 @@ public final class CloudSyncClient {
     }
 
     private static long persistDirtyMarker(final Context context) {
+        return persistDirtyMarker(context, false);
+    }
+
+    private static long persistDirtyMarker(final Context context, boolean required) {
         if (context == null) return -1L;
         try {
             SharedPreferences prefs = context.getApplicationContext()
@@ -147,8 +151,10 @@ public final class CloudSyncClient {
                 // apply() updates memory immediately and queues disk I/O asynchronously.
                 // Callers invoke this only after releasing LOCK; a failed preference
                 // write cannot abort the Room save and the post-save callback retries.
-                prefs.edit().putLong("cloudDirtyRevision", revision)
-                        .putBoolean("cloudDirty", true).apply();
+                SharedPreferences.Editor edit = prefs.edit().putLong("cloudDirtyRevision", revision)
+                        .putBoolean("cloudDirty", true);
+                if (required) edit.putLong("cloudRequiredRevision", revision);
+                edit.apply();
                 return revision;
             }
         } catch (RuntimeException e) {
@@ -158,17 +164,14 @@ public final class CloudSyncClient {
     }
 
     public static void markCloudDirty(Context context) {
-        long revision = markCloudDirtyRevision(context);
-        if (revision >= 0L) {
-            synchronized (MARKER_LOCK) {
-                SharedPreferences prefs = context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE);
-                prefs.edit().putLong("cloudRequiredRevision",
-                        Math.max(revision, prefs.getLong("cloudRequiredRevision", 0L))).apply();
-            }
-        }
+        markCloudDirtyRevision(context, true);
     }
 
     static long markCloudDirtyRevision(Context context) {
+        return markCloudDirtyRevision(context, false);
+    }
+
+    private static long markCloudDirtyRevision(Context context, boolean required) {
         initialize(context);
         boolean shouldSchedule = false;
         synchronized (LOCK) {
@@ -178,7 +181,7 @@ public final class CloudSyncClient {
             }
         }
         if (!shouldSchedule) return -1L;
-        long revision = persistDirtyMarker(context);
+        long revision = persistDirtyMarker(context, required);
         ProgressSyncJobService.schedule(context);
         return revision;
     }
@@ -317,9 +320,7 @@ public final class CloudSyncClient {
             synchronized (LOCK) {
                 if (saveGeneration != cloudGeneration) return;
             }
-            long revision = persistDirtyMarker(context);
-            if (revision >= 0L) context.getSharedPreferences("r2_sync_identity", Context.MODE_PRIVATE)
-                    .edit().putLong("cloudRequiredRevision", revision).apply();
+            long revision = persistDirtyMarker(context, true);
             synchronized (LOCK) {
                 if (saveGeneration == cloudGeneration && saveVersion == captureVersion)
                     publishedRevision = revision;
