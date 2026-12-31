@@ -8,6 +8,7 @@ final class PlaybackSaveGuard {
     private String name;
     private String episode;
     private long position;
+    private final java.util.HashMap<String, Long> blocks = new java.util.HashMap<>();
     private String blockedName;
     private long blockedModified;
     private SharedPreferences prefs;
@@ -21,6 +22,7 @@ final class PlaybackSaveGuard {
         position = prefs.getLong("position", 0);
         blockedName = prefs.getString("blockedName", null);
         blockedModified = prefs.getLong("blockedModified", 0);
+        if (blockedName != null) blocks.put(blockedName, blockedModified);
         initialized = true;
     }
 
@@ -34,30 +36,39 @@ final class PlaybackSaveGuard {
     }
 
     synchronized boolean shouldSkip(String name, String episode, long position, boolean playing) {
-        return isDuplicate(name, episode, position) || (!playing && name != null && name.equals(blockedName));
+        return isDuplicate(name, episode, position) || (!playing && blocksFlush(name));
     }
 
     synchronized void remoteUpdated(String name, long modified) {
+        block(name, modified);
+        persistBlock();
+    }
+
+    synchronized void block(String name, long modified) {
         if (name == null || name.isEmpty()) return;
-        if (name.equals(blockedName) && modified <= blockedModified) return;
+        blocks.put(name, modified);
         blockedName = name;
         blockedModified = modified;
-        if (prefs != null) prefs.edit().putString("blockedName", name).putLong("blockedModified", modified).apply();
+    }
+
+    synchronized void persistBlock() {
+        if (prefs != null) prefs.edit().putString("blockedName", blockedName).putLong("blockedModified", blockedModified).apply();
     }
 
     synchronized boolean isBlockedByRemote(String name, long modified) {
-        return name != null && name.equals(blockedName) && modified <= blockedModified;
+        return blocksFlush(name) && modified <= blocks.get(name);
     }
 
     synchronized boolean blocksFlush(String name) {
-        return name != null && name.equals(blockedName);
+        return blocks.containsKey(name);
     }
 
     synchronized void onUserPlay(String name) {
+        blocks.remove(name);
         if (name != null && name.equals(blockedName)) {
             blockedName = null;
             blockedModified = 0;
-            if (prefs != null) prefs.edit().remove("blockedName").remove("blockedModified").apply();
+            persistBlock();
         }
     }
 
@@ -66,7 +77,8 @@ final class PlaybackSaveGuard {
     }
 
     synchronized boolean committedIfCurrent(String name, String episode, long position, long modified) {
-        if (name != null && name.equals(blockedName) && modified <= blockedModified) return false;
+        if (isBlockedByRemote(name, modified)) return false;
+        blocks.remove(name);
         this.name = name;
         this.episode = episode;
         this.position = position;

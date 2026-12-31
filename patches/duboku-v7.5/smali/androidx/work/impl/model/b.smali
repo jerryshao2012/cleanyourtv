@@ -2214,7 +2214,7 @@
     .line 4
     .line 5
     .line 6
-    const-string v0, "INSERT OR REPLACE INTO `records` (`id`,`name`,`episode`,`progressInMillis`,`durationInMillis`,`createdAt`,`modifiedAt`,`videoPageUrl`,`detailPageUrl`,`posterUrl`) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10 WHERE NOT EXISTS (SELECT 1 FROM `records` WHERE (`id` = ?1 OR `name` = ?2 OR (`detailPageUrl` != '' AND `detailPageUrl` = ?9)) AND `modifiedAt` > ?7)"
+    const-string v0, "INSERT OR REPLACE INTO `records` (`id`,`name`,`episode`,`progressInMillis`,`durationInMillis`,`createdAt`,`modifiedAt`,`videoPageUrl`,`detailPageUrl`,`posterUrl`) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10 WHERE NOT EXISTS (SELECT 1 FROM `records` WHERE (`id` = ?1 OR `name` = ?2 OR (`detailPageUrl` != '' AND `detailPageUrl` = ?9)) AND `modifiedAt` >= ?7)"
 
     .line 7
     .line 8

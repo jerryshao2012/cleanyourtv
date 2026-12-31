@@ -592,14 +592,14 @@ public class LanSyncManager {
                     String localDeviceId = null;
                     boolean shouldBumpUi = false;
                     try {
+                        SyncVersionSqlStore.migrateLegacy(mContext);
+                        PlaybackSaveGuard.INSTANCE.initialize(mContext);
                         synchronized (LanSyncManager.class) {
                             if (!isLanSyncEnabled()) return;
                             SQLiteDatabase db = null;
                             try {
                                 db = mContext.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
                                 if (db == null) return;
-                                // Migrate legacy preference clocks before acquiring the record transaction.
-                                SyncVersionSqlStore.migrateLegacy(mContext);
                                 db.beginTransaction();
                                 try {
 
@@ -735,6 +735,7 @@ public class LanSyncManager {
                                     db.endTransaction();
                                 }
                                 if ("applied".equals(ackStatus)) {
+                                    acceptRemote(name, episode, progressInMillis, finalVideo, effectiveModifiedAt, committedRemoteVersion);
                                     // Release SQLite before notifying Room and playback observers.
                                     db.close();
                                     db = null;
@@ -750,15 +751,14 @@ public class LanSyncManager {
                             completeIncomingProgress(fromDevice, dedupeKey, "already_current");
                             if (wireMessageId != null) sendProgressAck(fromDevice, wireMessageId, senderIp, "already_current");
                         } else if ("applied".equals(ackStatus)) {
-                            onRemoteProgress(name, effectiveModifiedAt);
-                            sHandoff.offer(name, episode, progressInMillis, finalVideo, remoteModifiedAt);
+                            onRemoteProgress(name, committedRemoteVersion);
                             SyncVersionStore.rememberRemote(mContext, name, finalDetail, committedRemoteVersion, localDeviceId);
                             completeIncomingProgress(fromDevice, dedupeKey, "applied");
                             if (wireMessageId != null) sendProgressAck(fromDevice, wireMessageId, senderIp, "applied");
                             if (shouldBumpUi) {
                                 bumpSyncVersion();
                             }
-                            applyLiveHandoffIfActive();
+
                             Log.i(TAG, "Synced newer remote progress for: " + name + " " + episode + " @" + (progressInMillis/1000) + "s from " + fromDevice + " (bumpUi=" + shouldBumpUi + ")");
                         }
                     } catch (Exception e) {
@@ -786,7 +786,8 @@ public class LanSyncManager {
                     if (!isLanSyncEnabled()) return;
                     db = mContext.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
                     if (db == null) return;
-                    c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
+                    SyncVersionSqlStore.migrateLegacy(mContext);
+                    c = db.rawQuery("SELECT id, name, episode, progressInMillis, durationInMillis, createdAt, modifiedAt, videoPageUrl, detailPageUrl, posterUrl, utcMillis, logicalCounter, deviceId FROM records LEFT JOIN cloud_sync_versions ON rowName=name AND rowDetail=detailPageUrl AND recordModifiedAt=modifiedAt ORDER BY modifiedAt DESC LIMIT 20", null);
                     if (c != null) {
                         while (c.moveToNext()) {
                             if (!isLanSyncEnabled()) break;
@@ -799,8 +800,9 @@ public class LanSyncManager {
                             json.put("durationInMillis", c.getLong(4));
                             json.put("createdAt", c.getLong(5));
                             json.put("modifiedAt", c.getLong(6));
-                            json.put("clockVersion", SyncVersionStore.toJson(SyncVersionStore.get(mContext,
-                                    c.getString(1), c.getString(8), c.getLong(6), sCurrentDeviceId)));
+                            json.put("clockVersion", SyncVersionStore.toJson(c.getString(12) == null
+                                    ? new SyncVersion(c.getLong(6), 0, sCurrentDeviceId)
+                                    : new SyncVersion(c.getLong(10), c.getLong(11), c.getString(12))));
                             json.put("videoPageUrl", c.getString(7));
                             json.put("detailPageUrl", c.getString(8));
                             json.put("posterUrl", c.getString(9));
@@ -970,6 +972,7 @@ public class LanSyncManager {
                     String messageId = UUID.randomUUID().toString();
 
                     synchronized (sSendDedupeLock) {
+                        if (committedVersion != null && !sHandoff.owns(rec.b, committedVersion)) return;
                         // Only filter if BOTH episode AND progress within 2 seconds are identical
                         if (!critical && dramaName != null && dramaName.equals(sLastSentName)
                                 && episodeName != null && episodeName.equals(sLastSentEpisode)
@@ -987,8 +990,9 @@ public class LanSyncManager {
                         json.put("durationInMillis", rec.e);
                         json.put("modifiedAt", rec.g);
                         SyncVersion version = committedVersion == null
-                                ? SyncVersionStore.get(getAppContext(), rec.b, rec.i, rec.g, sCurrentDeviceId)
+                                ? owner(rec)
                                 : committedVersion;
+                        if (version == null) return;
                         json.put("clockVersion", SyncVersionStore.toJson(version));
                         json.put("messageId", messageId);
                         json.put("videoPageUrl", rec.h);
@@ -1089,7 +1093,7 @@ public class LanSyncManager {
         if (key != null && !key.isEmpty()) return key;
         HandoffProgress.Record pending = sPendingHandoff;
         String pendingName = sPendingHandoffName;
-        if (pending != null && pendingName != null && !pendingName.isEmpty()) {
+        if (pending != null && pendingName != null && !pendingName.isEmpty() && sHandoff.isCurrent(pendingName, pending)) {
             return resumeHoldKey(pendingName, pending.episode);
         }
         Object addr = sActiveVideoAddress;
@@ -1501,6 +1505,8 @@ public class LanSyncManager {
             guard.initialize(context);
             if (guard.blocksFlush(current.b)) return false;
             pa.c record;
+            SyncVersion version;
+            String device = FamilyIdentity.get(context).deviceId();
             synchronized (LanSyncManager.class) {
                 db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
                 cursor = db.rawQuery("SELECT id,name,episode,progressInMillis,durationInMillis,createdAt,modifiedAt,videoPageUrl,detailPageUrl,posterUrl FROM records WHERE name = ? AND episode = ? ORDER BY modifiedAt DESC LIMIT 1",
@@ -1512,7 +1518,7 @@ public class LanSyncManager {
                 cursor.close(); cursor = null;
                 if (duration <= 0 || oldModified == Long.MAX_VALUE) return false;
                 position = PlaybackEvent.finalPosition(position, duration);
-                long modified = Math.max(FamilyClock.now(context), oldModified + 1L);
+                long modified = allocateRevision(Math.max(FamilyClock.now(context), oldModified + 1L));
                 ContentValues values = new ContentValues();
                 values.put("progressInMillis", position); values.put("modifiedAt", modified);
                 db.beginTransaction();
@@ -1520,17 +1526,17 @@ public class LanSyncManager {
                     if (guard.blocksFlush(name)) return false;
                     if (db.update("records", values, "id = ? AND name = ? AND episode = ? AND modifiedAt = ?",
                             new String[]{id, name, episode, Long.toString(oldModified)}) != 1) return false;
-                    CloudSyncClient.markCloudDirty(context);
+                    SyncVersion old = SyncVersionSqlStore.get(db, name, detail, oldModified, device);
+                    version = SyncVersion.next(modified, old.utcMillis, old.logicalCounter, modified, 0, device);
+                    SyncVersionSqlStore.rememberRemote(db, name, detail, version, modified);
                     db.setTransactionSuccessful();
                 } finally { db.endTransaction(); }
                 record = new pa.c(id, name, episode, position, duration, created, modified, video, detail, poster);
             }
             if (db != null) { db.close(); db = null; }
             if (!guard.committedIfCurrent(record.b, record.c, record.d, record.g)) return false;
-            sHandoff.localCommit(record.b, record.g);
+            if (!sHandoff.advance(record.b, version)) return false;
             bumpSyncVersion();
-            SyncVersion version = SyncVersionStore.localCommit(context, record.b, record.i,
-                    record.g, FamilyIdentity.get(context).deviceId());
             publishPlaybackProgress(record, true, version);
             CloudSyncClient.onCommittedSave(true);
             sLastFinalFlushName = record.b;
@@ -1582,28 +1588,80 @@ public class LanSyncManager {
         catch (Throwable t) {
             if (t instanceof LinkageError) Log.e(TAG, "LinkageError in skipUnchangedPlaybackSave", t);
         }
-        return PlaybackSaveGuard.INSTANCE.shouldSkip(rec.b, rec.c, rec.d, playing);
+        if (PlaybackSaveGuard.INSTANCE.shouldSkip(rec.b, rec.c, rec.d, playing)) return true;
+        ensureClockTable();
+        return false;
     }
 
-    public static void onRemoteProgress(String name, long modified) {
+    private static boolean clockReady;
+    private static synchronized void ensureClockTable() {
+        if (!clockReady && getAppContext() != null) {
+            SyncVersionSqlStore.migrateLegacy(getAppContext());
+            clockReady = true;
+        }
+    }
+
+    private static long lastRevision;
+    private static synchronized long allocateRevision(long wall) {
+        return lastRevision = Math.max(wall, lastRevision + 1);
+    }
+
+    public static long nextPlaybackRevision() {
+        return allocateRevision(FamilyClock.now(getAppContext()));
+    }
+
+    static void prepareRemote(Context context) {
+        PlaybackSaveGuard.INSTANCE.initialize(context);
+    }
+
+    // Called only after successful endTransaction, before releasing the merge monitor.
+    static void acceptRemote(String name, String episode, long position, String url, long modified, SyncVersion version) {
+        if (!sHandoff.offer(name, episode, position, url, modified, version)) return;
+        lastRevision = Math.max(lastRevision, modified);
+        Object active = sActiveVideoAddress;
+        if (active instanceof qa.f0 && name.equals(((qa.f0) active).b))
+            PlaybackSaveGuard.INSTANCE.block(name, modified);
+    }
+
+    static void onRemoteProgress(String name, SyncVersion version) {
+        if (!sHandoff.owns(name, version)) return;
+        // Persist the current state only. A play or a later merge may have intervened.
+        PlaybackSaveGuard.INSTANCE.persistBlock();
+        applyLiveHandoffIfActive();
+    }
+
+    private static final java.util.Map<pa.c, SyncVersion> writes =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<pa.c, SyncVersion>());
+
+    static void rememberWrite(pa.c row, SyncVersion version) {
+        writes.put(row, version);
+    }
+
+    private static SyncVersion owner(pa.c row) {
+        SQLiteDatabase db = getAppContext().openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
         try {
-            if (name != null && sActiveVideoAddress != null && name.equals(((qa.f0) sActiveVideoAddress).b)) {
-                PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
-                PlaybackSaveGuard.INSTANCE.remoteUpdated(name, modified);
-            }
-        } catch (Throwable ignored) { }
+            Cursor c = db.rawQuery("SELECT utcMillis,logicalCounter,deviceId FROM records JOIN cloud_sync_versions ON rowName=name AND rowDetail=detailPageUrl AND recordModifiedAt=modifiedAt WHERE id=? AND name=? AND episode=? AND modifiedAt=? AND progressInMillis=? AND detailPageUrl=?",
+                    new String[]{row.a, row.b, row.c, Long.toString(row.g), Long.toString(row.d), row.i});
+            try {
+                return c.moveToFirst() ? new SyncVersion(c.getLong(0), c.getLong(1), c.getString(2)) : null;
+            } finally { c.close(); }
+        } finally { db.close(); }
     }
 
     public static void onPlaybackSaveCommitted(Object record) {
         pa.c rec = (pa.c) record;
-        PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
-        boolean critical = PlaybackSaveGuard.INSTANCE.isNewPlaybackEvent(rec.b, rec.c)
-                || PlaybackEvent.nearEnd(rec.d, rec.e);
-        if (!PlaybackSaveGuard.INSTANCE.committedIfCurrent(rec.b, rec.c, rec.d, rec.g)) return;
-        sHandoff.localCommit(rec.b, rec.g);
-        Context context = getAppContext();
-        String deviceId = FamilyIdentity.get(context).deviceId();
-        SyncVersion version = SyncVersionStore.localCommit(context, rec.b, rec.i, rec.g, deviceId);
+        SyncVersion version = writes.remove(rec);
+        if (version == null) return;
+        boolean critical;
+        synchronized (LanSyncManager.class) {
+            SyncVersion current = owner(rec);
+            if (current == null || SyncVersion.compare(current.utcMillis, current.logicalCounter, current.deviceId,
+                    version.utcMillis, version.logicalCounter, version.deviceId) != 0) return;
+            if (!sHandoff.advance(rec.b, version)) return;
+            critical = PlaybackSaveGuard.INSTANCE.isNewPlaybackEvent(rec.b, rec.c)
+                    || PlaybackEvent.nearEnd(rec.d, rec.e);
+            if (!PlaybackSaveGuard.INSTANCE.committedIfCurrent(rec.b, rec.c, rec.d, rec.g)) return;
+        }
         publishPlaybackProgress(record, critical, version);
         if (critical) CloudSyncClient.onCommittedSave(true);
     }

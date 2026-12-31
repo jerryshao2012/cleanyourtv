@@ -52,6 +52,7 @@ final class CloudSnapshotMerger {
         // Migrate old preference HLC rows before entering the merge monitor. No
         // preference reads or writes are needed while the row transaction is held.
         SyncVersionSqlStore.migrateLegacy(context);
+        LanSyncManager.prepareRemote(context);
         synchronized (LanSyncManager.class) {
             SQLiteDatabase db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
             try {
@@ -105,20 +106,21 @@ final class CloudSnapshotMerger {
                         // This side table is outside Room's entity set and shares
                         // the same SQLite transaction as the records write.
                         SyncVersionSqlStore.rememberRemote(db, name, detail, remoteVersion, storedModified);
-                        handoffs.add(new Object[]{name, episode, progress, video, storedModified});
+                        handoffs.add(new Object[]{name, episode, progress, video, storedModified, remoteVersion});
                         versions.add(new Object[]{name, detail, remoteVersion});
                         changed = true;
                     }
                     db.setTransactionSuccessful();
                 } finally { db.endTransaction(); }
+                for (Object[] h : handoffs) LanSyncManager.acceptRemote((String) h[0], (String) h[1],
+                        (Long) h[2], (String) h[3], (Long) h[4], (SyncVersion) h[5]);
             } finally { db.close(); }
         }
         // Keep global HLC preference bookkeeping off the merge lock. Per-row HLC
         // state already committed atomically with records above.
         for (Object[] version : versions) SyncVersionStore.rememberRemote(context, (String) version[0],
                 (String) version[1], (SyncVersion) version[2], localDevice);
-        for (Object[] handoff : handoffs) LanSyncManager.onRemoteProgress((String) handoff[0], (Long) handoff[4]);
-        for (Object[] handoff : handoffs) LanSyncManager.offerCloudHandoff((String) handoff[0], (String) handoff[1], (Long) handoff[2], (String) handoff[3], (Long) handoff[4]);
+        for (Object[] handoff : handoffs) LanSyncManager.onRemoteProgress((String) handoff[0], (SyncVersion) handoff[5]);
         if (changed) LanSyncManager.bumpSyncVersion();
         return changed;
     }

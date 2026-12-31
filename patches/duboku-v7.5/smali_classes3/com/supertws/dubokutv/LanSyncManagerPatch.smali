@@ -474,9 +474,6 @@
 
     .line 78
     :goto_9
-    move-object/from16 v2, p1
-    move-wide/from16 v3, p6
-    invoke-static {v2, v3, v4}, Lcom/supertws/dubokutv/LanSyncManager;->onRemoteProgress(Ljava/lang/String;J)V
     .line 80
     new-instance v2, Landroid/content/ContentValues;
 

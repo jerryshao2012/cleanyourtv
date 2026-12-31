@@ -65,6 +65,9 @@ public final class CloudSyncClient {
     private static volatile long lastUploadAt;
     private static volatile long pauseUrgentUntilMs;
     private static long captureVersion;
+    // Joined under LOCK, reset on every save and generation change.
+    private static long completedVersion = -1L;
+    private static long publishedRevision = -1L;
     private static long latestVersion;
     private static long retryVersion;
     private static boolean capturePending;
@@ -109,6 +112,7 @@ public final class CloudSyncClient {
             capturePending = false;
             captureImmediate = false;
             captureVersion = 0L;
+            completedVersion = publishedRevision = -1L;
             READ_GATE.requestRead();
             READ_GATE.completeRead(READ_GATE.beginRead(), true);
         }
@@ -130,6 +134,7 @@ public final class CloudSyncClient {
 
     private static void markDirtyLocked() {
         captureVersion++;
+        completedVersion = publishedRevision = -1L;
     }
 
     private static long persistDirtyMarker(final Context context) {
@@ -207,17 +212,36 @@ public final class CloudSyncClient {
         onCommittedSave(true);
     }
 
+    private static void retainDirty(long generation) {
+        synchronized (MARKER_LOCK) {
+            if (generation == cloudGeneration && cloudSyncEnabled())
+                dirtyPrefs().edit().putBoolean("cloudDirty", true).apply();
+        }
+    }
+
+    private static void reconcile(long generation, long version) {
+        long revision;
+        synchronized (LOCK) {
+            if (generation != cloudGeneration || version != captureVersion || completedVersion != version
+                    || publishedRevision < 0 || capturePending || latest != null || retrySnapshot != null
+                    || !READ_GATE.mayUpload() || !cloudSyncEnabled()) return;
+            revision = publishedRevision;
+        }
+        acknowledgeDirtyRevision(appContext, revision);
+    }
+
     public static void onCommittedSave(boolean immediate) {
         Context context = appContext;
         if (context == null) context = LanSyncManager.getAppContext();
         if (context == null) return;
         initialize(context);
         if (!FamilyIdentity.get(context).isCloudSyncEnabled()) return;
-        boolean shouldSchedule = false;
+        long saveGeneration, saveVersion;
         synchronized (LOCK) {
             if (!cloudSyncEnabled()) return;
             markDirtyLocked();
-            shouldSchedule = true;
+            saveGeneration = cloudGeneration;
+            saveVersion = captureVersion;
             captureImmediate |= immediate || SystemClock.elapsedRealtime() < pauseUrgentUntilMs;
             capturePending = true;
             if (!captureWorkerScheduled) {
@@ -245,11 +269,11 @@ public final class CloudSyncClient {
                                         captureCommittedSnapshot(captureContext, urgent, generation, version);
                                     }
                                     synchronized (LOCK) {
-                                        if (generation == cloudGeneration && captureVersion == version) {
+                                        if (generation == cloudGeneration && captureVersion == version)
                                             capturePending = false;
-                                            captureWorkerScheduled = false;
-                                            return;
-                                        }
+                                    }
+                                    reconcile(generation, version);
+                                    synchronized (LOCK) {
                                         if (!capturePending) {
                                             captureWorkerScheduled = false;
                                             return;
@@ -273,10 +297,19 @@ public final class CloudSyncClient {
                 }
             }
         }
-        if (shouldSchedule) {
-            persistDirtyMarker(context);
-            ProgressSyncJobService.schedule(context);
+        // Serialize marker writers, but never do preference I/O under LOCK.
+        synchronized (MARKER_LOCK) {
+            synchronized (LOCK) {
+                if (saveGeneration != cloudGeneration || saveVersion != captureVersion) return;
+            }
+            long revision = persistDirtyMarker(context);
+            synchronized (LOCK) {
+                if (saveGeneration == cloudGeneration && saveVersion == captureVersion)
+                    publishedRevision = revision;
+            }
         }
+        reconcile(saveGeneration, saveVersion);
+        ProgressSyncJobService.schedule(context);
     }
 
     private static void captureCommittedSnapshot(Context context, boolean immediate, long expectedGeneration, long capturedVersion) {
@@ -293,23 +326,27 @@ public final class CloudSyncClient {
             // same monitor. Read both under it, and close the cursor before release.
             synchronized (LanSyncManager.class) {
                 db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
-                cursor = db.rawQuery("SELECT id,name,episode,progressInMillis,durationInMillis,createdAt,modifiedAt,videoPageUrl,detailPageUrl,posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
-                while (cursor.moveToNext()) {
-                    String id = boundedText(cursor.getString(0));
-                    String name = boundedText(cursor.getString(1));
-                    if (id.isEmpty() || name.isEmpty()) continue;
-                    JSONObject row = new JSONObject();
-                    row.put("id", id); row.put("name", name); row.put("episode", boundedText(cursor.getString(2)));
-                    row.put("progressInMillis", cursor.getLong(3)); row.put("durationInMillis", cursor.getLong(4));
-                    row.put("createdAt", cursor.getLong(5)); row.put("modifiedAt", cursor.getLong(6));
-                    row.put("clockVersion", SyncVersionStore.toJson(SyncVersionSqlStore.get(db, name,
-                            cursor.getString(8), cursor.getLong(6), deviceId)));
-                    row.put("videoPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(7)));
-                    row.put("detailPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(8)));
-                    row.put("posterUrl", ProgressSnapshot.normalizeUrl(cursor.getString(9)));
-                    records.put(row);
-                }
-                cursor.close(); cursor = null;
+                db.beginTransaction();
+                try {
+                    cursor = db.rawQuery("SELECT id,name,episode,progressInMillis,durationInMillis,createdAt,modifiedAt,videoPageUrl,detailPageUrl,posterUrl FROM records ORDER BY modifiedAt DESC LIMIT 20", null);
+                    while (cursor.moveToNext()) {
+                        String id = boundedText(cursor.getString(0));
+                        String name = boundedText(cursor.getString(1));
+                        if (id.isEmpty() || name.isEmpty()) continue;
+                        JSONObject row = new JSONObject();
+                        row.put("id", id); row.put("name", name); row.put("episode", boundedText(cursor.getString(2)));
+                        row.put("progressInMillis", cursor.getLong(3)); row.put("durationInMillis", cursor.getLong(4));
+                        row.put("createdAt", cursor.getLong(5)); row.put("modifiedAt", cursor.getLong(6));
+                        row.put("clockVersion", SyncVersionStore.toJson(SyncVersionSqlStore.get(db, name,
+                                cursor.getString(8), cursor.getLong(6), deviceId)));
+                        row.put("videoPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(7)));
+                        row.put("detailPageUrl", ProgressSnapshot.normalizeUrl(cursor.getString(8)));
+                        row.put("posterUrl", ProgressSnapshot.normalizeUrl(cursor.getString(9)));
+                        records.put(row);
+                    }
+                    cursor.close(); cursor = null;
+                    db.setTransactionSuccessful();
+                } finally { db.endTransaction(); }
                 db.close(); db = null;
             }
             if (expectedGeneration != cloudGeneration || !cloudSyncEnabled()) return;
@@ -344,7 +381,9 @@ public final class CloudSyncClient {
         } else if (snapshot == null) {
             return;
         }
+        long directRevision = capturedVersion < 0 ? dirtyPrefs().getLong("cloudDirtyRevision", 0L) : -1L;
         synchronized (LOCK) {
+            if (capturedVersion < 0 && !capturePending) publishedRevision = directRevision;
             if (expectedGeneration >= 0L && expectedGeneration != cloudGeneration) return;
             final long generation = cloudGeneration;
             latest = snapshot;
@@ -439,13 +478,13 @@ public final class CloudSyncClient {
                                 boolean shouldRetry = false;
                                 synchronized (LOCK) {
                                     if (generation != cloudGeneration || myDrainGeneration != drainGeneration || !cloudSyncEnabled()) break;
-                                    dirtyPrefs().edit().putBoolean("cloudDirty", true).apply();
                                     if (!dirtyPrefs().getBoolean("cloudAuthRejected", false)) {
                                         retrySnapshot = current;
                                         retryVersion = sentVersion;
                                         shouldRetry = true;
                                     }
                                 }
+                                retainDirty(generation);
                                 if (shouldRetry) deferMs = nextBackoff();
                                 break;
                             }
@@ -467,10 +506,10 @@ public final class CloudSyncClient {
                                 synchronized (LOCK) {
                                     if (generation == cloudGeneration && myDrainGeneration == drainGeneration
                                             && cloudSyncEnabled()
-                                            && sentVersion == captureVersion && !capturePending && latest == null && retrySnapshot == null && READ_GATE.mayUpload()) {
-                                        dirtyPrefs().edit().putBoolean("cloudDirty", false).apply();
-                                    }
+                                            && sentVersion == captureVersion && latest == null && retrySnapshot == null && READ_GATE.mayUpload())
+                                        completedVersion = sentVersion;
                                 }
+                                reconcile(generation, sentVersion);
                             } else if (isPermanentUploadRejection(status)) {
                                 if (generation != cloudGeneration || !cloudSyncEnabled()) break;
                                 Log.w(TAG, "Cloud upload permanently rejected HTTP " + status + "; dropping snapshot");
@@ -479,17 +518,17 @@ public final class CloudSyncClient {
                                     if (generation != cloudGeneration || myDrainGeneration != drainGeneration || !cloudSyncEnabled()) break;
                                     retrySnapshot = null;
                                     retryVersion = 0L;
-                                    if (sentVersion == captureVersion && !capturePending && latest == null && READ_GATE.mayUpload()) {
-                                        dirtyPrefs().edit().putBoolean("cloudDirty", false).apply();
-                                    }
+                                    if (sentVersion == captureVersion && latest == null && READ_GATE.mayUpload())
+                                        completedVersion = sentVersion;
                                 }
+                                reconcile(generation, sentVersion);
                             } else {
                                 synchronized (LOCK) {
                                     if (generation != cloudGeneration || myDrainGeneration != drainGeneration || !cloudSyncEnabled()) break;
-                                    dirtyPrefs().edit().putBoolean("cloudDirty", true).apply();
                                     retrySnapshot = current;
                                     retryVersion = sentVersion;
                                 }
+                                retainDirty(generation);
                                 deferMs = nextBackoff();
                                 break;
                             }
