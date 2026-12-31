@@ -1228,10 +1228,11 @@ public class LanSyncManager {
                 if (shouldAutoNextOnResume(remote.position, dur, true, va.k)) {
                     Log.i(TAG, "Auto-next on live handoff: " + va.b + " " + va.c + " -> next=" + va.k);
                     ((rb.k) sActiveRefreshCallback).invoke(va.k);
+                    sHandoff.applied(va.b, remote);
                     return;
                 }
             }
-            checkSyncOnPlay(playerObj);
+            applyHandoff(playerObj, false);
         } catch (Throwable t) {
             if (t instanceof LinkageError) Log.e(TAG, "LinkageError in applyLiveHandoffOnMain", t);
             else Log.w(TAG, "applyLiveHandoffOnMain error: " + t.getMessage());
@@ -1239,16 +1240,21 @@ public class LanSyncManager {
     }
 
     public static boolean checkSyncOnPlay(Object playerObj) {
+        return applyHandoff(playerObj, true);
+    }
+
+    private static boolean applyHandoff(Object playerObj, boolean userPlay) {
         try {
             if (playerObj == null || sActiveVideoAddress == null) return false;
             qa.f0 current = (qa.f0) sActiveVideoAddress;
             PlaybackSaveGuard.INSTANCE.initialize(getAppContext());
-            PlaybackSaveGuard.INSTANCE.onUserPlay(current.b);
+            if (userPlay) PlaybackSaveGuard.INSTANCE.onUserPlay(current.b);
             androidx.media3.exoplayer.h0 player = (androidx.media3.exoplayer.h0) playerObj;
             HandoffProgress.Record remote = sHandoff.select(current.b, current.c, player.M());
             if (remote == null) return false;
             if (remote.episode.equals(current.c)) {
                 ((androidx.compose.foundation.layout.s0) player).s(5, remote.position);
+                sHandoff.applied(current.b, remote);
                 showToast("已同步到 " + (remote.position / 1000) + "秒");
                 return false;
             }
@@ -1284,7 +1290,13 @@ public class LanSyncManager {
             if (pending == null || sActiveVideoAddress == null) return;
             qa.f0 current = (qa.f0) sActiveVideoAddress;
             if (!pending.episode.equals(current.c) || !sPendingHandoffName.equals(current.b)) return;
+            if (!sHandoff.isCurrent(current.b, pending)) {
+                sPendingHandoff = null;
+                sPendingHandoffName = null;
+                return;
+            }
             ((androidx.compose.foundation.layout.s0) playerObj).s(5, pending.position);
+            sHandoff.applied(current.b, pending);
             sPendingResumeOffset = pending.position;
             sPendingHandoff = null;
             sPendingHandoffName = null;
@@ -1485,7 +1497,9 @@ public class LanSyncManager {
                 Log.i(TAG, "Skipped duplicate final playback flush");
                 return true;
             }
-            CloudSyncClient.markCloudDirty(context);
+            PlaybackSaveGuard guard = PlaybackSaveGuard.INSTANCE;
+            guard.initialize(context);
+            if (guard.blocksFlush(current.b)) return false;
             pa.c record;
             synchronized (LanSyncManager.class) {
                 db = context.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
@@ -1503,15 +1517,18 @@ public class LanSyncManager {
                 values.put("progressInMillis", position); values.put("modifiedAt", modified);
                 db.beginTransaction();
                 try {
-                    if (db.update("records", values, "id = ?", new String[]{id}) != 1) return false;
+                    if (guard.blocksFlush(name)) return false;
+                    if (db.update("records", values, "id = ? AND name = ? AND episode = ? AND modifiedAt = ?",
+                            new String[]{id, name, episode, Long.toString(oldModified)}) != 1) return false;
+                    CloudSyncClient.markCloudDirty(context);
                     db.setTransactionSuccessful();
                 } finally { db.endTransaction(); }
                 record = new pa.c(id, name, episode, position, duration, created, modified, video, detail, poster);
             }
             if (db != null) { db.close(); db = null; }
+            if (!guard.committedIfCurrent(record.b, record.c, record.d, record.g)) return false;
+            sHandoff.localCommit(record.b, record.g);
             bumpSyncVersion();
-            PlaybackSaveGuard.INSTANCE.initialize(context);
-            PlaybackSaveGuard.INSTANCE.committed(record.b, record.c, record.d);
             SyncVersion version = SyncVersionStore.localCommit(context, record.b, record.i,
                     record.g, FamilyIdentity.get(context).deviceId());
             publishPlaybackProgress(record, true, version);
@@ -1536,23 +1553,6 @@ public class LanSyncManager {
         requestSyncDebounced();
         Context context = getAppContext();
         if (context != null) CloudSyncClient.fetchOnHistory(context);
-    }
-
-    private static void dedupeOtherEpisodes(String dramaName, String detailPageUrl, String keepId) {
-        if ((dramaName == null || dramaName.isEmpty()) && (detailPageUrl == null || detailPageUrl.isEmpty())) return;
-        if (keepId == null || keepId.isEmpty()) return;
-        SQLiteDatabase db = null;
-        try {
-            Context ctx = getAppContext();
-            if (ctx == null) return;
-            db = ctx.openOrCreateDatabase("record_database", Context.MODE_PRIVATE, null);
-            if (db == null) return;
-            db.execSQL("DELETE FROM records WHERE (name = ? OR (detailPageUrl != '' AND detailPageUrl = ?)) AND id != ?",
-                    new Object[]{dramaName != null ? dramaName : "", detailPageUrl != null ? detailPageUrl : "", keepId});
-        } catch (Throwable ignored) {
-        } finally {
-            if (db != null) try { db.close(); } catch (Throwable ignored) {}
-        }
     }
 
     public static boolean skipUnchangedPlaybackSave(Object record) {
@@ -1582,9 +1582,7 @@ public class LanSyncManager {
         catch (Throwable t) {
             if (t instanceof LinkageError) Log.e(TAG, "LinkageError in skipUnchangedPlaybackSave", t);
         }
-        boolean skip = PlaybackSaveGuard.INSTANCE.shouldSkip(rec.b, rec.c, rec.d, playing);
-        if (!skip) dedupeOtherEpisodes(rec.b, rec.i, rec.a);
-        return skip;
+        return PlaybackSaveGuard.INSTANCE.shouldSkip(rec.b, rec.c, rec.d, playing);
     }
 
     public static void onRemoteProgress(String name, long modified) {
@@ -1602,6 +1600,7 @@ public class LanSyncManager {
         boolean critical = PlaybackSaveGuard.INSTANCE.isNewPlaybackEvent(rec.b, rec.c)
                 || PlaybackEvent.nearEnd(rec.d, rec.e);
         if (!PlaybackSaveGuard.INSTANCE.committedIfCurrent(rec.b, rec.c, rec.d, rec.g)) return;
+        sHandoff.localCommit(rec.b, rec.g);
         Context context = getAppContext();
         String deviceId = FamilyIdentity.get(context).deviceId();
         SyncVersion version = SyncVersionStore.localCommit(context, rec.b, rec.i, rec.g, deviceId);

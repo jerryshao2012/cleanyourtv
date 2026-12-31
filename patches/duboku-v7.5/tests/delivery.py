@@ -24,6 +24,25 @@ PATHS = {
 }
 
 
+CHINA_MARKERS = (b"cleanyourtv-img-proxy", b"wsrv.nl", b"119.29.29.29", b"executeImageRequest")
+MAIN_FORBIDDEN = CHINA_MARKERS + (b"weserv.nl", b"resolveHost", b"isChinaEnvironment",
+                                  b"rewriteChinaImageUrl", b"duboku_net_cache.properties")
+
+
+def check_variant(apk, variant):
+    with zipfile.ZipFile(apk) as archive:
+        found = set()
+        for name in archive.namelist():
+            if re.fullmatch(r"classes[0-9]*\.dex", name):
+                data = archive.read(name)
+                for token in MAIN_FORBIDDEN + (b"Dbg$", b"192.168.87.39"):
+                    if token in data:
+                        found.add(token)
+    if found.intersection((b"Dbg$", b"192.168.87.39")) or (
+            found if variant == "main" else not found.issuperset(CHINA_MARKERS)):
+        raise ValueError(f"{apk}: unexpected variant markers for {variant}: {sorted(found)}")
+
+
 def check_markers(apk):
     with zipfile.ZipFile(apk) as archive:
         classes = {}
@@ -142,10 +161,31 @@ def check_lan_layout(apk):
                 raise ValueError(f"{apk}: unexpected LanSyncManager definitions in {dex}")
 
 
+def sync_sibling_notes(root):
+    """Import only the sibling record from the shared, checksum-verified release."""
+    revisions = read_manifest(root)
+    if (root / MANIFEST).read_bytes() != render(root, revisions):
+        raise ValueError("checksum or format mismatch")
+    sibling = next(key for key in PATHS if key != VARIANT)
+    apk = root / PATHS[sibling][0]
+    check_variant(apk, sibling)
+    check_markers(apk)
+    check_lan_layout(apk)
+    path = PATCH / NOTES
+    line = release_line(apk, sibling, revisions[sibling])
+    notes, count = re.subn(rf"^- 本次 APK SHA-256 为 .*构建源码：`cleanyourtv {re.escape(sibling)} .*$",
+                           line, path.read_text(), flags=re.MULTILINE)
+    if count != 1:
+        raise ValueError("expected one sibling record")
+    validate_notes(root, revisions, notes)
+    path.write_text(notes)
+
+
 def preflight(root, candidate):
     revisions = read_manifest(root, rebuilding=True)
     check_markers(candidate)
     check_lan_layout(candidate)
+    check_variant(candidate, VARIANT)
     revisions[VARIANT] = source_revision()
     notes = release_notes(candidate, revisions[VARIANT])
     validate_notes(root, revisions, notes, candidate)
@@ -164,6 +204,7 @@ def delivery(root, candidate=None):
             try:
                 check_markers(apk)
                 check_lan_layout(apk)
+                check_variant(apk, variant)
             except (ValueError, OSError, KeyError, IndexError, struct.error, zipfile.BadZipFile) as exc:
                 raise ValueError(f"{variant} ({apk}): {exc}") from exc
         source_revision(revisions[VARIANT])
@@ -193,11 +234,15 @@ def delivery(root, candidate=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--candidate", type=Path)
-    parser.add_argument("--publish", type=Path)
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--sync-sibling-notes", action="store_true")
+    options.add_argument("--candidate", type=Path)
+    options.add_argument("--publish", type=Path)
     args = parser.parse_args()
     try:
-        if args.candidate:
+        if args.sync_sibling_notes:
+            sync_sibling_notes(ROOT)
+        elif args.candidate:
             preflight(ROOT, args.candidate)
         else:
             delivery(ROOT, args.publish)

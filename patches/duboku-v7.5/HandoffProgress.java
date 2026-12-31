@@ -26,6 +26,19 @@ final class HandoffProgress {
         }
     }
 
+    synchronized boolean isCurrent(String name, Record selected) {
+        return records.get(name) == selected;
+    }
+
+    synchronized void applied(String name, Record selected) {
+        if (isCurrent(name, selected)) records.remove(name);
+    }
+
+    synchronized void localCommit(String name, long modified) {
+        Record pending = records.get(name);
+        if (pending != null && pending.modified < modified) records.remove(name);
+    }
+
     synchronized Record select(String name, String episode, long position) {
         Record remote = records.get(name);
         if (remote == null || episode == null) return null;

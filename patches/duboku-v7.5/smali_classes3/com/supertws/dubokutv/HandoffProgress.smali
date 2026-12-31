@@ -62,6 +62,123 @@
 
 
 # virtual methods
+.method declared-synchronized applied(Ljava/lang/String;Lcom/supertws/dubokutv/HandoffProgress$Record;)V
+    .locals 0
+
+    monitor-enter p0
+
+    .line 34
+    :try_start_0
+    invoke-virtual {p0, p1, p2}, Lcom/supertws/dubokutv/HandoffProgress;->isCurrent(Ljava/lang/String;Lcom/supertws/dubokutv/HandoffProgress$Record;)Z
+
+    move-result p2
+
+    if-eqz p2, :cond_0
+
+    iget-object p2, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
+
+    invoke-virtual {p2, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 35
+    :cond_0
+    monitor-exit p0
+
+    return-void
+
+    .line 33
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+
+    throw p1
+.end method
+
+.method declared-synchronized isCurrent(Ljava/lang/String;Lcom/supertws/dubokutv/HandoffProgress$Record;)Z
+    .locals 1
+
+    monitor-enter p0
+
+    .line 30
+    :try_start_0
+    iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
+
+    invoke-virtual {v0, p1}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p1
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    if-ne p1, p2, :cond_0
+
+    const/4 p1, 0x1
+
+    goto :goto_0
+
+    :cond_0
+    const/4 p1, 0x0
+
+    :goto_0
+    monitor-exit p0
+
+    return p1
+
+    .line 30
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+
+    throw p1
+.end method
+
+.method declared-synchronized localCommit(Ljava/lang/String;J)V
+    .locals 3
+
+    monitor-enter p0
+
+    .line 38
+    :try_start_0
+    iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
+
+    invoke-virtual {v0, p1}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, Lcom/supertws/dubokutv/HandoffProgress$Record;
+
+    .line 39
+    if-eqz v0, :cond_0
+
+    iget-wide v0, v0, Lcom/supertws/dubokutv/HandoffProgress$Record;->modified:J
+
+    cmp-long v2, v0, p2
+
+    if-gez v2, :cond_0
+
+    iget-object p2, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
+
+    invoke-virtual {p2, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 40
+    :cond_0
+    monitor-exit p0
+
+    return-void
+
+    .line 37
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+
+    throw p1
+.end method
+
 .method declared-synchronized offer(Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;J)V
     .locals 11
 
@@ -181,7 +298,7 @@
 
     monitor-enter p0
 
-    .line 30
+    .line 43
     :try_start_0
     iget-object v0, p0, Lcom/supertws/dubokutv/HandoffProgress;->records:Ljava/util/HashMap;
 
@@ -191,7 +308,7 @@
 
     check-cast p1, Lcom/supertws/dubokutv/HandoffProgress$Record;
 
-    .line 31
+    .line 44
     const/4 v0, 0x0
 
     if-eqz p1, :cond_6
@@ -200,7 +317,7 @@
 
     goto :goto_3
 
-    .line 32
+    .line 45
     :cond_0
     iget-object v1, p1, Lcom/supertws/dubokutv/HandoffProgress$Record;->episode:Ljava/lang/String;
 
@@ -232,7 +349,7 @@
 
     return-object p1
 
-    .line 33
+    .line 46
     :cond_2
     :try_start_1
     sget-object p3, Lcom/supertws/dubokutv/HandoffProgress;->NUMBER:Ljava/util/regex/Pattern;
@@ -247,7 +364,7 @@
 
     move-result-object p3
 
-    .line 34
+    .line 47
     invoke-virtual {p2}, Ljava/util/regex/Matcher;->find()Z
 
     move-result p4
@@ -264,7 +381,7 @@
 
     goto :goto_2
 
-    .line 36
+    .line 49
     :cond_3
     const/4 p4, 0x1
 
@@ -302,30 +419,30 @@
 
     return-object p1
 
-    .line 37
+    .line 50
     :catch_0
     move-exception p1
 
-    .line 38
+    .line 51
     monitor-exit p0
 
     return-object v0
 
-    .line 34
+    .line 47
     :cond_5
     :goto_2
     monitor-exit p0
 
     return-object v0
 
-    .line 31
+    .line 44
     :cond_6
     :goto_3
     monitor-exit p0
 
     return-object v0
 
-    .line 29
+    .line 42
     :catchall_0
     move-exception p1
 
